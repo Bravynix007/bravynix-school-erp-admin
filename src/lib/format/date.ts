@@ -36,6 +36,15 @@ export function formatInstant(instant: string | Date): string {
   return `${part(d, 'day')}-${part(d, 'month')}-${part(d, 'year')} ${part(t, 'hour')}:${part(t, 'minute')}`;
 }
 
+const secondParts = new Intl.DateTimeFormat('en-GB', { timeZone: IST, second: '2-digit' });
+
+/** Like `formatInstant`, with seconds, for the audit log where order within a minute matters. */
+export function formatInstantSeconds(instant: string | Date): string {
+  const date = typeof instant === 'string' ? new Date(instant) : instant;
+  if (Number.isNaN(date.getTime())) return String(instant);
+  return `${formatInstant(date)}:${part(secondParts.formatToParts(date), 'second').padStart(2, '0')}`;
+}
+
 /** "R. Nair · 23-10-2026 10:15"; background jobs show as "System" (API design 7.6). */
 export function formatStamp(actor: Actor | null | undefined, at: string): string {
   const name = actor?.id ? actor.displayName : 'System';
