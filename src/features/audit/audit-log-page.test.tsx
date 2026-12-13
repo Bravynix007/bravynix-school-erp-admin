@@ -246,6 +246,64 @@ describe('AuditLogPage', () => {
     expect(screen.getByText('The platform', { selector: 'dd' })).toBeInTheDocument();
   });
 
+  it('shows "System" for an entry no person made, in the list and in the sheet', async () => {
+    const user = userEvent.setup();
+    audit.list.mockResolvedValue(
+      page([
+        entry({
+          action: 'import.finished',
+          societyId: null,
+          entityType: null,
+          entityId: null,
+          requestId: null,
+          actor: { userId: null, roleCode: null, displayName: null, viaSupportAccess: false },
+        }),
+      ]),
+    );
+    renderScreen(<AuditLogPage />);
+    const row = (await screen.findAllByRole('row'))[1]!;
+    expect(row).toHaveTextContent('System');
+    expect(row).toHaveTextContent('Background job');
+    expect(within(row).queryByRole('button', { name: 'System' })).not.toBeInTheDocument();
+    await user.click(await screen.findByText('10-12-2026 10:15:30'));
+    const sheet = await screen.findByRole('dialog', { name: 'Import finished' });
+    expect(within(sheet).getByText('System')).toBeInTheDocument();
+    expect(within(sheet).queryByText('Request ID')).not.toBeInTheDocument();
+    expect(within(sheet).queryByText('Record')).not.toBeInTheDocument();
+  });
+
+  it('names the person of a link from the entries it reads', async () => {
+    window.history.replaceState(null, '', '/audit-log/?person=u1');
+    renderScreen(<AuditLogPage />);
+    expect(
+      await screen.findByRole('button', { name: 'Remove filter Person: Ananya Rao' }),
+    ).toBeInTheDocument();
+    expect(lastQuery()).toEqual({ actorId: 'u1', limit: 50 });
+  });
+
+  it('takes the Institution away when its chip is removed', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/audit-log/?institution=i1');
+    renderScreen(<AuditLogPage />);
+    const chip = await screen.findByRole('button', {
+      name: 'Remove filter Institution: Sri Vidya High School',
+    });
+    await waitFor(() => expect(lastQuery()).toEqual({ institutionId: 'i1', limit: 50 }));
+    await user.click(chip);
+    await waitFor(() => expect(lastQuery()).toEqual({ limit: 50 }));
+    expect(window.location.search).not.toContain('institution');
+  });
+
+  it('gives the reason of an entry that was refused', async () => {
+    const user = userEvent.setup();
+    audit.list.mockResolvedValue(page([entry({ outcome: 2, reason: 'Only a Super Admin may do this' })]));
+    renderScreen(<AuditLogPage />);
+    await user.click(await screen.findByText('10-12-2026 10:15:30'));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText('Reason')).toBeInTheDocument();
+    expect(within(sheet).getByText('Only a Super Admin may do this')).toBeInTheDocument();
+  });
+
   it('opens with the filters of its address', async () => {
     window.history.replaceState(null, '', '/audit-log/?society=s2&role=2&range=today&person=u9&q=owner.add');
     renderScreen(<AuditLogPage />);
