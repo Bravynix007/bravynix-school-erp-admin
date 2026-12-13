@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInstant, formatSchoolDate, formatStamp, todayIst } from './date';
+import { formatInstant, formatInstantSeconds, formatSchoolDate, formatStamp, todayIst } from './date';
 
 describe('dates', () => {
   it('formats a school day without a time zone shift', () => {
@@ -28,5 +28,12 @@ describe('todayIst', () => {
     expect(todayIst(new Date('2026-10-23T18:29:00.000Z'))).toBe('2026-10-23');
     expect(todayIst(new Date('2026-10-23T18:30:00.000Z'))).toBe('2026-10-24');
     expect(todayIst(new Date('2026-12-31T20:00:00.000Z'))).toBe('2027-01-01');
+  });
+});
+
+describe('formatInstantSeconds', () => {
+  it('adds the seconds, in India time', () => {
+    expect(formatInstantSeconds('2026-10-23T04:45:07.000Z')).toBe('23-10-2026 10:15:07');
+    expect(formatInstantSeconds('not a time')).toBe('not a time');
   });
 });
