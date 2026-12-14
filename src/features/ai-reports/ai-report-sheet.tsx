@@ -193,11 +193,6 @@ function Actions({ report, onReload }: { report: AiReportDetail; onReload: () =>
         </Button>
       ) : null}
       <Button onClick={() => setDialog('resolve')}>Resolve</Button>
-      {change.isError && dialog === null ? (
-        <div className="basis-full">
-          <WriteError error={change.error} onReload={onReload} overrides={REPORT_ERROR_COPY} />
-        </div>
-      ) : null}
       {report.reportStatus === 1 ? (
         <ConfirmDialog
           open={dialog === 'review'}
