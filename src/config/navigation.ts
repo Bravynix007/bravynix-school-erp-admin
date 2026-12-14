@@ -6,6 +6,7 @@ import {
   IconReceipt2,
   IconSchool,
   IconShieldCheck,
+  IconSparkles,
   IconUsers,
   IconHistory,
   type Icon,
@@ -22,7 +23,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** The sidebar: the only global navigation, 8 destinations (DESIGN.md 9, 13). */
+/** The sidebar: the only global navigation, 9 destinations (DESIGN.md 9, 13). */
 export const navigation: NavGroup[] = [
   {
     title: 'Overview',
@@ -37,7 +38,10 @@ export const navigation: NavGroup[] = [
   },
   {
     title: 'Money',
-    items: [{ label: 'Dues and pricing', href: '/dues', icon: IconReceipt2 }],
+    items: [
+      { label: 'Dues and pricing', href: '/dues', icon: IconReceipt2 },
+      { label: 'AI usage', href: '/ai-usage', icon: IconSparkles },
+    ],
   },
   {
     title: 'Safety',
