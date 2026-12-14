@@ -143,8 +143,8 @@ function ChatCopy({ lines, marksReported }: { lines: ChatLine[] | null; marksRep
     <section aria-label="Chat copy" className="flex flex-col gap-3">
       <h3 className="text-h3 font-semibold">Chat copy</h3>
       <p className="text-caption text-ink-secondary">
-        The day’s chat up to the reported answer. Only you see it, and it is deleted when you resolve the
-        report.
+        The day’s chat up to the reported answer. Only Super Admins see it, and it is deleted when you resolve
+        the report.
       </p>
       <ol className="flex flex-col gap-3">
         {lines.map((line, index) => {
@@ -161,7 +161,7 @@ function ChatCopy({ lines, marksReported }: { lines: ChatLine[] | null; marksRep
               }
             >
               <p className="text-caption text-ink-secondary">
-                {line.sender === 'user' ? 'Parent' : 'AI'} ·{' '}
+                {line.sender === 'user' ? 'Student or parent' : 'AI'} ·{' '}
                 <span className="tabular">{formatInstant(line.createdAt)}</span>
                 {reported ? ' · Reported answer' : ''}
               </p>

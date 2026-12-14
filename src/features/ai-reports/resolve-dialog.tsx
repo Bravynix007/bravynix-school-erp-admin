@@ -30,7 +30,7 @@ export function ResolveDialog({
   return (
     <FormDialog
       title="Resolve this report"
-      description="What you write here is kept with the report."
+      description="The Owners and Admins of the school will read this note."
       submitLabel="Resolve"
       write={write}
       onClose={onClose}
@@ -57,7 +57,7 @@ export function ResolveDialog({
           setNote(event.target.value);
         }}
         error={error ?? server.of('resolutionNote')}
-        hint="For example, what was wrong and what was changed. The Owners and Admins of the school do not see the chat."
+        hint="For example, what was wrong and what was changed. The chat copy is not shown to them."
       />
     </FormDialog>
   );

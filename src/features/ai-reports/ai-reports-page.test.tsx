@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as SocietiesApiModule from '@/features/societies/societies-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import { chat, detail, report } from '@/test/ai-reports';
+import { ToastProvider } from '@/components/ui/toast';
 import { renderScreen } from '@/test/render';
 import { summary } from '@/test/societies';
 import { AiReportsPage } from './ai-reports-page';
@@ -82,9 +84,23 @@ describe('AiReportsPage', () => {
       .mockResolvedValueOnce(page([report()], 'c2'))
       .mockResolvedValueOnce(page([report({ id: 'r2' })]));
     renderScreen(<AiReportsPage />);
+    // More pages remain, so the count is not the whole queue.
+    expect(await screen.findByText('1 report so far')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.anything(), 'c2'));
     expect(await screen.findByText('That is every report for these filters.')).toBeInTheDocument();
+    expect(screen.getByText('2 reports')).toBeInTheDocument();
+  });
+
+  it('keeps the reports it has and says why when the next page cannot be read', async () => {
+    api.list
+      .mockResolvedValueOnce(page([report()], 'c2'))
+      .mockRejectedValueOnce(new ApiError(400, 'CURSOR_INVALID', 'x', 'r9'));
+    renderScreen(<AiReportsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText(/The queue changed while you were reading it/)).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'AI reports' })).toHaveTextContent('Sri Vidya High School');
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
   });
 
   it('says so when there is no report, and when a filter leaves none', async () => {
@@ -118,7 +134,7 @@ describe('AiReportsPage', () => {
       expect(within(sheet).getByRole('link', { name: 'Sri Vidya Educational Society' })).toBeInTheDocument();
       const lines = within(within(sheet).getByRole('region', { name: 'Chat copy' })).getAllByRole('listitem');
       expect(lines).toHaveLength(2);
-      expect(lines[0]).toHaveTextContent('Parent');
+      expect(lines[0]).toHaveTextContent('Student or parent');
       expect(lines[0]).toHaveTextContent('What is the capital of France?');
       expect(lines[1]).toHaveTextContent('AI');
       expect(lines[1]).toHaveTextContent('Reported answer');
@@ -236,6 +252,135 @@ describe('AiReportsPage', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Start the review?' });
       await userEvent.click(within(dialog).getByRole('button', { name: 'Start review' }));
       expect(await within(dialog).findByText(/already moved on/)).toBeInTheDocument();
+    });
+
+    it('refreshes the queue and the dashboard counts after a status change', async () => {
+      api.changeStatus.mockResolvedValue(detail({ reportStatus: 2, version: 2 }));
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+      });
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+      window.history.replaceState(null, '', '/ai-reports/?report=r1');
+      render(
+        <QueryClientProvider client={client}>
+          <ToastProvider>
+            <AiReportsPage />
+          </ToastProvider>
+        </QueryClientProvider>,
+      );
+      const sheet = await screen.findByRole('dialog', { name: 'Report from Sri Vidya High School' });
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Start review' }));
+      await userEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Start the review?' })).getByRole('button', {
+          name: 'Start review',
+        }),
+      );
+      await waitFor(() => expect(api.list.mock.calls.length).toBeGreaterThan(1));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ai-reports', 'list'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['dashboard'] });
+    });
+
+    describe('the resolution note', () => {
+      const openResolve = async () => {
+        const sheet = await open();
+        await userEvent.click(await within(sheet).findByRole('button', { name: 'Resolve' }));
+        return screen.findByRole('dialog', { name: 'Resolve this report' });
+      };
+
+      it('says that the Owners and Admins of the school will read it', async () => {
+        const dialog = await openResolve();
+        expect(
+          within(dialog).getByText(/Owners and Admins of the school will read this note/),
+        ).toBeInTheDocument();
+      });
+
+      it('is sent without the spaces around it', async () => {
+        api.changeStatus.mockResolvedValue(detail({ reportStatus: 3, version: 2, chatCopy: null }));
+        const dialog = await openResolve();
+        await userEvent.type(within(dialog).getByLabelText(/Resolution note/), '  Fixed  ');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+        await waitFor(() =>
+          expect(api.changeStatus).toHaveBeenCalledWith('r1', {
+            version: 1,
+            reportStatus: 3,
+            resolutionNote: 'Fixed',
+          }),
+        );
+      });
+
+      it('takes 2,000 characters and refuses one more before anything is sent', async () => {
+        api.changeStatus.mockResolvedValue(detail({ reportStatus: 3, version: 2, chatCopy: null }));
+        const dialog = await openResolve();
+        const field = within(dialog).getByLabelText(/Resolution note/);
+        await userEvent.click(field);
+        await userEvent.paste('a'.repeat(2001));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+        expect(await within(dialog).findByText('Use at most 2000 characters.')).toBeInTheDocument();
+        expect(api.changeStatus).not.toHaveBeenCalled();
+        await userEvent.clear(field);
+        await userEvent.click(field);
+        await userEvent.paste('a'.repeat(2000));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+        await waitFor(() => expect(api.changeStatus).toHaveBeenCalledTimes(1));
+      });
+    });
+
+    it('starts again from the latest version after Reload, with the old refusal gone', async () => {
+      api.changeStatus.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'x', 'r2'));
+      const sheet = await open();
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Start review' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Start the review?' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Start review' }));
+      expect(await within(dialog).findByText(/Someone changed this record/)).toBeInTheDocument();
+      // The report is still New, but someone else touched it: only the version moved.
+      api.get.mockResolvedValue(detail({ version: 2 }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Reload' }));
+      await waitFor(() => expect(screen.queryByText(/Someone changed this record/)).not.toBeInTheDocument());
+      expect(screen.queryByRole('dialog', { name: 'Start the review?' })).not.toBeInTheDocument();
+      api.changeStatus.mockResolvedValue(detail({ reportStatus: 2, version: 3 }));
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Start review' }));
+      await userEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Start the review?' })).getByRole('button', {
+          name: 'Start review',
+        }),
+      );
+      await waitFor(() =>
+        expect(api.changeStatus).toHaveBeenLastCalledWith('r1', { version: 2, reportStatus: 2 }),
+      );
+    });
+
+    it('names a reporter with no name, and says where a resolved chat went and when', async () => {
+      api.get.mockResolvedValue(
+        detail({
+          reporter: { id: 'u1', displayName: '' },
+          reportStatus: 3,
+          chatCopy: null,
+          reportedAnswer: null,
+          resolutionNote: 'Done',
+          statusChangedBy: null,
+          statusChangedAt: '2026-12-14T07:00:00.000Z',
+          chatPurgedAt: '2026-12-14T07:00:00.000Z',
+        }),
+      );
+      const sheet = await open();
+      const resolution = await within(sheet).findByRole('region', { name: 'Resolution' });
+      expect(within(sheet).getByText('Unnamed')).toBeInTheDocument();
+      expect(resolution).toHaveTextContent('Unknown · 14-12-2026 12:30');
+      expect(resolution).toHaveTextContent('deleted when the report was resolved on 14-12-2026 12:30.');
+    });
+
+    it('does not make up a date when the chat copy has no purge time', async () => {
+      api.get.mockResolvedValue(
+        detail({ reportStatus: 3, chatCopy: null, reportedAnswer: null, resolutionNote: 'Done' }),
+      );
+      const sheet = await open();
+      const resolution = await within(sheet).findByRole('region', { name: 'Resolution' });
+      expect(resolution).toHaveTextContent('deleted when the report was resolved.');
+    });
+
+    it('says only Super Admins see the chat copy', async () => {
+      const sheet = await open();
+      expect(await within(sheet).findByText(/Only Super Admins see it/)).toBeInTheDocument();
     });
 
     it('shows a report that cannot be read in its own state', async () => {

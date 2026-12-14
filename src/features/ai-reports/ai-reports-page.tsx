@@ -86,7 +86,7 @@ export function AiReportsPage() {
     <>
       <PageHeader
         title="AI reports"
-        meta="Answers that parents reported, newest first. Open one to read the chat and set its status."
+        meta="Answers that students or parents reported, newest first. Open one to read the chat and set its status."
       />
       <div role="group" aria-label="AI reports" className="flex flex-col gap-4">
         <FilterBar
@@ -130,7 +130,7 @@ export function AiReportsPage() {
               ) : (
                 <EmptyState
                   title="No reports yet"
-                  description="A report appears here when a parent reports an answer of the AI assistant."
+                  description="A report appears here when a student or parent reports an answer of the AI assistant."
                 />
               )
             }

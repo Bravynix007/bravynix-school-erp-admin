@@ -15,6 +15,7 @@ function setup(...replies: Parameters<typeof fakeFetch>) {
       method: init?.method ?? 'GET',
       params: Object.fromEntries(parsed.searchParams),
       body: init?.body,
+      cache: init?.cache,
     };
   };
   return { api, call };
@@ -38,6 +39,19 @@ describe('ai reports api', () => {
     const page = await api.list({ limit: 25 }, 'c2');
     expect(call(0).params).toEqual({ limit: '25', cursor: 'c2' });
     expect(page.nextCursor).toBeNull();
+  });
+
+  it('ends the queue when hasMore is false, whatever cursor comes with it', async () => {
+    const { api } = setup(reply({ limit: 25, nextCursor: 'stale', hasMore: false }));
+    expect((await api.list({ limit: 25 })).nextCursor).toBeNull();
+  });
+
+  it('never reads the queue or a report from the browser cache', async () => {
+    const { api, call } = setup(reply({ limit: 25, nextCursor: null, hasMore: false }), ok(detail()));
+    await api.list({ limit: 25 });
+    await api.get('r1');
+    expect(call(0).cache).toBe('no-cache');
+    expect(call(1).cache).toBe('no-cache');
   });
 
   it('refuses a page that has no cursor meta', async () => {

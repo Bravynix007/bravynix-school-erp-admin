@@ -19,6 +19,21 @@ export interface FilterDef {
   onChange: (value: string) => void;
 }
 
+/** A list the API can search gives all of the search props; a list it cannot search gives none of them. */
+type SearchProps =
+  | {
+      searchLabel: string;
+      searchPlaceholder?: string;
+      search: string;
+      onSearchChange: (value: string) => void;
+    }
+  | {
+      searchLabel?: undefined;
+      searchPlaceholder?: undefined;
+      search?: undefined;
+      onSearchChange?: undefined;
+    };
+
 /**
  * Above a table: search (320 px, press "/" to jump to it), filter chips,
  * applied filters as removable chips, Clear, and the result count at right
@@ -31,19 +46,13 @@ export function FilterBar({
   onSearchChange,
   filters,
   countLabel,
-}: {
-  /** A list the API cannot search leaves the three search props out, and the bar has filters only. */
-  searchLabel?: string;
-  searchPlaceholder?: string;
-  search?: string;
-  onSearchChange?: (value: string) => void;
+}: SearchProps & {
   filters: FilterDef[];
   /** "142 Institutions". */
   countLabel: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const searchable = onSearchChange !== undefined;
   /** Where focus goes when the control that had it disappears: the search box, or the first filter without one. */
   const focusBar = () => (searchRef.current ?? barRef.current?.querySelector('select'))?.focus();
 
@@ -65,16 +74,16 @@ export function FilterBar({
   return (
     <div className="mb-3 flex flex-col gap-3">
       <div ref={barRef} className="flex flex-wrap items-center gap-2">
-        {searchable ? (
+        {onSearchChange ? (
           <TextField
             ref={searchRef}
-            label={searchLabel ?? 'Search'}
+            label={searchLabel}
             hideLabel
             type="search"
             // The API refuses a search of more than 100 characters (API design 13.1).
             maxLength={100}
             placeholder={searchPlaceholder ?? (shortcuts ? `${searchLabel} (press /)` : searchLabel)}
-            value={search ?? ''}
+            value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             prefix={<IconSearch size={16} aria-hidden="true" />}
             className="w-full md:w-80"
