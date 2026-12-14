@@ -15,10 +15,10 @@ vi.mock('next/navigation', () => ({
 const api = vi.hoisted(() => ({ list: vi.fn(), setSettings: vi.fn() }));
 vi.mock('./ai-usage-api', () => ({ aiUsageApi: api }));
 
-const page = (items = [usageRow()], paused = false): Page => ({
+const page = (items = [usageRow()], paused = false, defaultCap = 3000): Page => ({
   items,
   meta: { page: 1, limit: 20, totalItems: items.length, totalPages: 1 },
-  platform: { defaultMonthlyQuestionCap: 3000, paused },
+  platform: { defaultMonthlyQuestionCap: defaultCap, paused },
 });
 const lastQuery = () => api.list.mock.calls.at(-1)![0] as Record<string, unknown>;
 
@@ -109,6 +109,34 @@ describe('AiUsagePage', () => {
     expect(await screen.findByText(/don.t have access|access/i)).toBeInTheDocument();
   });
 
+  it('goes back to the first page when the month or the order changes', async () => {
+    window.history.replaceState(null, '', '/ai-usage/?page=2');
+    renderScreen(<AiUsagePage />);
+    await screen.findByRole('table', { name: 'AI usage' });
+    expect(lastQuery()).toMatchObject({ page: 2 });
+    await user().selectOptions(screen.getByRole('combobox', { name: 'This month' }), 'November 2026');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ month: '2026-11', page: 1 }));
+  });
+
+  it('goes back to the first page when the order changes', async () => {
+    window.history.replaceState(null, '', '/ai-usage/?page=2');
+    renderScreen(<AiUsagePage />);
+    await screen.findByRole('table', { name: 'AI usage' });
+    expect(lastQuery()).toMatchObject({ page: 2 });
+    await user().selectOptions(
+      screen.getByRole('combobox', { name: 'Most questions first' }),
+      'Most of the cap used',
+    );
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'capUsedPercent', page: 1 }));
+  });
+
+  it('says no Institutions match when a filter leaves none', async () => {
+    api.list.mockResolvedValue(page([]));
+    window.history.replaceState(null, '', '/ai-usage/?month=2026-11');
+    renderScreen(<AiUsagePage />);
+    expect(await screen.findByText('No Institutions match')).toBeInTheDocument();
+  });
+
   describe('settings dialog', () => {
     const open = async () => {
       renderScreen(<AiUsagePage />);
@@ -165,6 +193,62 @@ describe('AiUsagePage', () => {
       expect(
         within(dialog).getByText(/has asked 1,200 questions this month, so this cap stops the assistant/),
       ).toBeInTheDocument();
+    });
+
+    it('warns at a cap equal to this month’s use too, which already stops the assistant', async () => {
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '1201');
+      expect(within(dialog).queryByText(/so this cap/)).not.toBeInTheDocument();
+      await user().clear(within(dialog).getByLabelText(/Questions a month/));
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '1200');
+      expect(within(dialog).getByText(/so this cap/)).toBeInTheDocument();
+    });
+
+    it('does not warn for an earlier month, whose use is not what the cap is measured against', async () => {
+      window.history.replaceState(null, '', '/ai-usage/?month=2026-11');
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '100');
+      expect(within(dialog).queryByText(/so this cap/)).not.toBeInTheDocument();
+    });
+
+    it('does not warn while the switch is off, since the assistant is stopped already', async () => {
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /AI assistant is on/ }));
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '100');
+      expect(within(dialog).queryByText(/so this cap/)).not.toBeInTheDocument();
+    });
+
+    it('warns when the platform default is below this month’s use and the default is chosen', async () => {
+      api.list.mockResolvedValue(
+        page([usageRow({ monthlyQuestionCap: 5000, effectiveCap: 5000 })], false, 1000),
+      );
+      const dialog = await open();
+      expect(within(dialog).queryByText(/so this cap/)).not.toBeInTheDocument();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default \(1,000/ }));
+      expect(within(dialog).getByText(/so this cap/)).toBeInTheDocument();
+    });
+
+    it('warns at once when the Institution uses the platform default and the default is below this month’s use', async () => {
+      api.list.mockResolvedValue(page([usageRow()], false, 1000));
+      const dialog = await open();
+      expect(within(dialog).getByText(/so this cap/)).toBeInTheDocument();
+    });
+
+    it('reads the list again after a save, so the row shows the new cap', async () => {
+      api.setSettings.mockResolvedValue(usageRow({ version: 4, monthlyQuestionCap: 1500 }));
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '1500');
+      const reads = api.list.mock.calls.length;
+      api.list.mockResolvedValue(
+        page([usageRow({ version: 4, monthlyQuestionCap: 1500, effectiveCap: 1500, capUsedPercent: 80 })]),
+      );
+      await user().click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.list.mock.calls.length).toBeGreaterThan(reads));
+      expect(await screen.findByText('80% of 1,500')).toBeInTheDocument();
     });
 
     it('offers Reload after a version conflict, and starts again from the latest settings', async () => {

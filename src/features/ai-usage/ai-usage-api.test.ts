@@ -17,7 +17,8 @@ function setup(...replies: Parameters<typeof fakeFetch>) {
       body: init?.body,
     };
   };
-  return { api, call };
+  const init = (index: number) => fetch.mock.calls[index]![1];
+  return { api, call, init };
 }
 
 const meta = {
@@ -45,6 +46,12 @@ describe('ai usage api', () => {
       method: 'GET',
       params: { sort: 'questionsThisMonth', page: '1', limit: '20' },
     });
+  });
+
+  it('never takes the list from the browser cache, as the numbers move with every question', async () => {
+    const { api, init } = setup(reply());
+    await api.list(query);
+    expect(init(0)?.cache).toBe('no-cache');
   });
 
   it('sends the month, and a search only from two characters', async () => {

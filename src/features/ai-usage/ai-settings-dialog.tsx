@@ -44,7 +44,7 @@ export function AiSettingsDialog({
   };
   const cap = form.useDefault ? platform.defaultMonthlyQuestionCap : Number(form.cap);
   const belowUse =
-    isThisMonth && form.enabled && (form.useDefault || form.cap !== '') && cap < row.questionsThisMonth;
+    isThisMonth && form.enabled && (form.useDefault || form.cap !== '') && cap <= row.questionsThisMonth;
 
   return (
     <FormDialog
@@ -85,7 +85,7 @@ export function AiSettingsDialog({
             value={form.cap}
             onChange={(event) => change({ cap: event.target.value.replace(/\D/g, '') }, 'monthlyQuestionCap')}
             error={errors.monthlyQuestionCap ?? server.of('monthlyQuestionCap')}
-            hint="0 stops the assistant for this Institution. Each student can ask 20 questions a day on top of this."
+            hint="0 stops the assistant for this Institution. Each student also has a daily limit."
           />
         )}
       </div>
