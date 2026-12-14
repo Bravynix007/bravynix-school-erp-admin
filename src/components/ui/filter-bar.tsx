@@ -32,15 +32,20 @@ export function FilterBar({
   filters,
   countLabel,
 }: {
-  searchLabel: string;
+  /** A list the API cannot search leaves the three search props out, and the bar has filters only. */
+  searchLabel?: string;
   searchPlaceholder?: string;
-  search: string;
-  onSearchChange: (value: string) => void;
+  search?: string;
+  onSearchChange?: (value: string) => void;
   filters: FilterDef[];
   /** "142 Institutions". */
   countLabel: string;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const searchable = onSearchChange !== undefined;
+  /** Where focus goes when the control that had it disappears: the search box, or the first filter without one. */
+  const focusBar = () => (searchRef.current ?? barRef.current?.querySelector('select'))?.focus();
 
   useSearchShortcut(searchRef);
   const shortcuts = useShortcutsEnabled();
@@ -48,31 +53,33 @@ export function FilterBar({
   const applied = filters
     .filter((f) => f.value !== '')
     .map((f) => ({ filter: f, text: f.options.find((o) => o.value === f.value)?.label ?? f.value }));
-  const anyApplied = applied.length > 0 || search !== '';
+  const anyApplied = applied.length > 0 || (search ?? '') !== '';
 
   function clear() {
-    onSearchChange('');
+    onSearchChange?.('');
     for (const f of filters) f.onChange('');
     // The Clear button disappears with the filters, so focus moves to the search box (WCAG 2.4.3).
-    searchRef.current?.focus();
+    focusBar();
   }
 
   return (
     <div className="mb-3 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <TextField
-          ref={searchRef}
-          label={searchLabel}
-          hideLabel
-          type="search"
-          // The API refuses a search of more than 100 characters (API design 13.1).
-          maxLength={100}
-          placeholder={searchPlaceholder ?? (shortcuts ? `${searchLabel} (press /)` : searchLabel)}
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          prefix={<IconSearch size={16} aria-hidden="true" />}
-          className="w-full md:w-80"
-        />
+      <div ref={barRef} className="flex flex-wrap items-center gap-2">
+        {searchable ? (
+          <TextField
+            ref={searchRef}
+            label={searchLabel ?? 'Search'}
+            hideLabel
+            type="search"
+            // The API refuses a search of more than 100 characters (API design 13.1).
+            maxLength={100}
+            placeholder={searchPlaceholder ?? (shortcuts ? `${searchLabel} (press /)` : searchLabel)}
+            value={search ?? ''}
+            onChange={(event) => onSearchChange(event.target.value)}
+            prefix={<IconSearch size={16} aria-hidden="true" />}
+            className="w-full md:w-80"
+          />
+        ) : null}
         {filters.map((f) => (
           <label
             key={f.key}
@@ -115,7 +122,7 @@ export function FilterBar({
                 onClick={() => {
                   filter.onChange('');
                   // This chip goes away; keep focus in the bar instead of dropping it to the page.
-                  searchRef.current?.focus();
+                  focusBar();
                 }}
                 aria-label={`Remove filter ${filter.label}: ${text}`}
                 className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary-tint px-3 text-caption font-medium text-primary hover:brightness-95"
