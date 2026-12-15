@@ -59,6 +59,24 @@ describe('InstitutionWorkspace', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
+  it('shows the Institution’s logo in the header and says the Institution sets it in the app', async () => {
+    const logoUrl = 'https://cdn.test/public/s1/i1/2/f1';
+    api.get.mockResolvedValue(institutionDetail({ logoFileId: 'f1', logoUrl }));
+    renderScreen(<InstitutionWorkspace />);
+    expect(await screen.findByText('Set by the Institution in the app')).toBeInTheDocument();
+    expect(document.querySelector('img')).toHaveAttribute('src', logoUrl);
+    expect(screen.queryByRole('button', { name: /logo/i })).not.toBeInTheDocument();
+  });
+
+  it('says where a logo is added when the Institution has none', async () => {
+    api.get.mockResolvedValue(institutionDetail());
+    renderScreen(<InstitutionWorkspace />);
+    expect(
+      await screen.findByText('None. Its Owners and Admins can add one in the app.'),
+    ).toBeInTheDocument();
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('opens the Pricing tab, keeps it in the URL and reads the rates only then', async () => {
     api.get.mockResolvedValue(institutionDetail());
     renderScreen(<InstitutionWorkspace />);

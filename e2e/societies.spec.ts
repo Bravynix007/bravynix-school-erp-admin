@@ -27,6 +27,8 @@ const detail = (changes: object = {}) => ({
   address: { line1: '12 MG Road', line2: null, pincode: '560001' },
   version: 3,
   blockedSections: [],
+  logoFileId: null,
+  logoUrl: null,
   institutions: [{ id: 'i1', code: 'SVHS', name: 'Sri Vidya High School', status: 1, blockedSections: [] }],
   owners: [{ id: 'o1', displayName: 'Asha Rao', email: 'asha@example.org', accountStatus: 1 }],
   ...changes,
@@ -151,4 +153,97 @@ test('the open tab and the list search survive a refresh', async ({ page }) => {
   await expect(page).toHaveURL(/\?q=vidya$/);
   await page.reload();
   await expect(page.getByLabel('Search Societies')).toHaveValue('vidya');
+});
+
+/** A 1×1 PNG: the smallest picture a browser can decode. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('the operator uploads a Society logo, which is sent to the store, confirmed and set', async ({
+  page,
+}) => {
+  const logoUrl = 'https://cdn.test/public/s1/_society/1/f9';
+  let current: object = detail();
+  const calls: string[] = [];
+  let ticket: unknown;
+  let stored = 0;
+  let set: unknown;
+  await signIn(page);
+  await mockApi(page, 'platform/societies/s1', () => envelope(current));
+  await mockApi(page, 'files/uploads', (route) => {
+    calls.push('FIL-01');
+    ticket = route.request().postDataJSON();
+    return envelope({
+      fileId: 'f9',
+      upload: {
+        url: 'https://store.test/upload/f9',
+        method: 'PUT',
+        fields: {},
+        headers: { 'Content-Type': 'image/png' },
+      },
+    });
+  });
+  await page.route('https://store.test/upload/f9', async (route) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'PUT',
+    };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    calls.push('store');
+    stored = route.request().postDataBuffer()?.length ?? 0;
+    return route.fulfill({ status: 200, headers: cors });
+  });
+  await mockApi(page, 'files/f9/confirm', () => {
+    calls.push('FIL-02');
+    return envelope({ id: 'f9', url: logoUrl });
+  });
+  await mockApi(page, 'platform/societies/s1/logo', (route) => {
+    calls.push('PLT-48');
+    set = route.request().postDataJSON();
+    current = detail({ logoFileId: 'f9', logoUrl });
+    return envelope(current);
+  });
+  await page.route('https://cdn.test/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
+  );
+
+  await page.goto('/societies/workspace/?id=s1');
+  await expect(page.getByText(/No logo yet/)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page
+    .getByLabel('Logo picture')
+    .setInputFiles({ name: 'crest.png', mimeType: 'image/png', buffer: PNG });
+
+  await expect(page.getByText('Logo saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Replace logo' })).toBeVisible();
+  await expect(page.locator(`img[src="${logoUrl}"]`)).toHaveCount(2);
+  expect(calls).toEqual(['FIL-01', 'store', 'FIL-02', 'PLT-48']);
+  expect(ticket).toEqual({
+    purpose: 1,
+    societyId: 's1',
+    contentType: 'image/png',
+    sizeBytes: PNG.length,
+    fileName: 'crest.png',
+  });
+  expect(stored).toBe(PNG.length);
+  expect(set).toEqual({ logoFileId: 'f9' });
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('a refused logo upload says why and leaves the Society as it was', async ({ page }) => {
+  await signIn(page);
+  await mockApi(page, 'platform/societies/s1', () => envelope(detail()));
+  await mockApi(page, 'files/uploads', () => failure(415, 'FILE_TYPE_NOT_ALLOWED'), 415);
+
+  await page.goto('/societies/workspace/?id=s1');
+  await page
+    .getByLabel('Logo picture')
+    .setInputFiles({ name: 'crest.gif', mimeType: 'image/gif', buffer: PNG });
+
+  await expect(page.getByText("This type of file can't be used here.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload logo' })).toBeVisible();
 });

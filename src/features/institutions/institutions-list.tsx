@@ -9,6 +9,7 @@ import { TenantStatusChip } from '@/components/shell/tenant-status-chip';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
+import { LogoImage } from '@/components/ui/logo-image';
 import { Mono } from '@/components/ui/mono';
 import { Pagination } from '@/components/ui/pagination';
 import { BlockedSectionChips } from '@/features/blocks/blocked-section-chips';
@@ -65,10 +66,13 @@ export function InstitutionsList() {
       sortable: true,
       primary: true,
       cell: (row) => (
-        <>
-          <span className="block font-medium">{row.name}</span>
-          <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
-        </>
+        <span className="flex items-center gap-3">
+          <LogoImage name={row.name} url={row.logoUrl} />
+          <span className="min-w-0">
+            <span className="block font-medium">{row.name}</span>
+            <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
+          </span>
+        </span>
       ),
     },
     {

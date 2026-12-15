@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import { renderScreen } from '@/test/render';
 import type * as BlocksApiModule from '@/features/blocks/blocks-api';
+import type * as UploadFileModule from '@/lib/files/upload-file';
 import { block } from '@/test/blocks';
 import { society } from '@/test/societies';
 import { SocietyWorkspace } from './society-workspace';
@@ -24,10 +25,17 @@ const api = vi.hoisted(() => ({
   deactivate: vi.fn(),
   addOwner: vi.fn(),
   removeOwner: vi.fn(),
+  setLogo: vi.fn(),
 }));
 vi.mock('./societies-api', async (original) => ({
   ...(await original<typeof SocietiesApiModule>()),
   societiesApi: api,
+}));
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/upload-file', async (original) => ({
+  ...(await original<typeof UploadFileModule>()),
+  uploadFile: upload,
 }));
 
 const blocks = vi.hoisted(() => ({ list: vi.fn(), block: vi.fn(), unblock: vi.fn() }));
@@ -37,7 +45,7 @@ vi.mock('@/features/blocks/blocks-api', async (original) => ({
 }));
 
 beforeEach(() => {
-  for (const fn of [...Object.values(api), ...Object.values(blocks)]) fn.mockReset();
+  for (const fn of [...Object.values(api), ...Object.values(blocks), upload]) fn.mockReset();
   blocks.list.mockResolvedValue({ items: [], meta: { page: 1, limit: 100, totalItems: 0, totalPages: 1 } });
   replace.mockReset();
   push.mockReset();
@@ -285,5 +293,95 @@ describe('SocietyWorkspace', () => {
     renderScreen(<SocietyWorkspace />);
     expect(screen.getByText(/no longer exists/)).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
+  });
+  describe('logo (PLT-48)', () => {
+    const logoUrl = 'https://cdn.test/public/s1/_society/1/f9';
+    const picture = new File(['png'], 'crest.png', { type: 'image/png' });
+    const logoInput = () => screen.getByLabelText<HTMLInputElement>('Logo picture');
+
+    it('shows the initials and offers an upload when the Society has no logo', async () => {
+      api.get.mockResolvedValue(society());
+      renderScreen(<SocietyWorkspace />);
+      expect(await screen.findByText(/No logo yet/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Remove logo' })).not.toBeInTheDocument();
+      expect(logoInput()).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
+    });
+
+    it('uploads the picture for this Society, sets it as the logo and shows it', async () => {
+      api.get.mockResolvedValueOnce(society()).mockResolvedValue(society({ logoFileId: 'f9', logoUrl }));
+      upload.mockResolvedValue({ id: 'f9', url: logoUrl });
+      api.setLogo.mockResolvedValue(society({ logoFileId: 'f9', logoUrl }));
+      renderScreen(<SocietyWorkspace />);
+      await screen.findByRole('button', { name: 'Upload logo' });
+
+      await userEvent.upload(logoInput(), picture);
+
+      expect(upload).toHaveBeenCalledWith({ purpose: 1, societyId: 's1' }, picture);
+      await waitFor(() => expect(api.setLogo).toHaveBeenCalledWith('s1', 'f9'));
+      expect(await screen.findByText('Logo saved')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Replace logo' })).toBeInTheDocument();
+      expect(document.querySelector(`img[src="${logoUrl}"]`)).not.toBeNull();
+    });
+
+    it('removes the logo with null', async () => {
+      api.get.mockResolvedValueOnce(society({ logoFileId: 'f9', logoUrl })).mockResolvedValue(society());
+      api.setLogo.mockResolvedValue(society());
+      renderScreen(<SocietyWorkspace />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+      expect(api.setLogo).toHaveBeenCalledWith('s1', null);
+      expect(upload).not.toHaveBeenCalled();
+      expect(await screen.findByText('Logo removed')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
+    });
+
+    it('shows why an upload was refused, keeps the old logo, and lets the same picture be tried again', async () => {
+      api.get.mockResolvedValue(society());
+      upload
+        .mockRejectedValueOnce(new ApiError(413, 'FILE_TOO_LARGE', 'too large', 'req-9'))
+        .mockResolvedValue({ id: 'f9', url: logoUrl });
+      api.setLogo.mockResolvedValue(society({ logoFileId: 'f9', logoUrl }));
+      renderScreen(<SocietyWorkspace />);
+      await screen.findByRole('button', { name: 'Upload logo' });
+
+      await userEvent.upload(logoInput(), picture);
+      expect(
+        await screen.findByText('This file is larger than 5 MB. Choose a smaller one.'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('FILE_TOO_LARGE')).toBeInTheDocument();
+      expect(api.setLogo).not.toHaveBeenCalled();
+      expect(logoInput().value).toBe('');
+
+      await userEvent.upload(logoInput(), picture);
+      await waitFor(() => expect(api.setLogo).toHaveBeenCalledWith('s1', 'f9'));
+      expect(upload).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks the upload busy while it runs and sends one picture at a time', async () => {
+      api.get.mockResolvedValue(society());
+      let finish: (value: unknown) => void = () => undefined;
+      upload.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      api.setLogo.mockResolvedValue(society({ logoFileId: 'f9', logoUrl }));
+      renderScreen(<SocietyWorkspace />);
+      await screen.findByRole('button', { name: 'Upload logo' });
+
+      await userEvent.upload(logoInput(), picture);
+      const button = screen.getByRole('button', { name: 'Upload logo' });
+      await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
+      await userEvent.upload(logoInput(), picture);
+      expect(upload).toHaveBeenCalledTimes(1);
+
+      await act(async () => finish({ id: 'f9', url: logoUrl }));
+      await waitFor(() => expect(api.setLogo).toHaveBeenCalledTimes(1));
+    });
+
+    it('shows a deactivated Society’s logo without letting it change', async () => {
+      api.get.mockResolvedValue(society({ status: 0, logoFileId: 'f9', logoUrl }));
+      renderScreen(<SocietyWorkspace />);
+      expect(await screen.findByText(/Shown in the app/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Replace logo' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Remove logo' })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Logo picture')).not.toBeInTheDocument();
+    });
   });
 });

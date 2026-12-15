@@ -27,6 +27,7 @@ export const institution = (changes: Partial<InstitutionSummary> = {}): Institut
   boardCode: null,
   status: 1,
   blockedSections: [],
+  logoUrl: null,
   createdBy: actor,
   createdAt: '2026-10-01T04:30:00.000Z',
   updatedBy: actor,

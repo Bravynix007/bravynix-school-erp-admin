@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { LinkButton } from '@/components/ui/link-button';
+import { LogoImage } from '@/components/ui/logo-image';
 import { Mono } from '@/components/ui/mono';
 import { SeatMeter } from '@/components/ui/seat-meter';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,6 +32,7 @@ import { useGuardedWrite, useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { MAX_OWNERS } from './owner-rows';
 import { SocietyAccess } from './society-access';
+import { SocietyLogo } from './society-logo';
 import type { SocietyDetail } from './types';
 import { useAddOwner, useDeactivateSociety, useRemoveOwner, useSociety } from './use-societies';
 
@@ -117,6 +119,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
     <>
       <PageHeader
         title={society.name}
+        leading={<LogoImage name={society.name} url={society.logoUrl} size="lg" />}
         breadcrumb={
           <Breadcrumbs items={[{ label: 'Societies', href: '/societies' }, { label: society.name }]} />
         }
@@ -190,6 +193,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
                 { label: 'Description', value: society.description ?? '—' },
               ]}
             />
+            <SocietyLogo society={society} />
             <StampBlock
               createdBy={society.createdBy}
               createdAt={society.createdAt}
