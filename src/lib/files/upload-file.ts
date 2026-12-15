@@ -1,9 +1,6 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/api-error';
 
-/** The largest file the API takes (PRD 11.2, API design 15.4). */
-export const MAX_FILE_BYTES = 5_242_880;
-
 /** The picture types every image purpose takes (API design 15.2). */
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
