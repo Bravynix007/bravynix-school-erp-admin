@@ -46,6 +46,20 @@ describe('InstitutionsList', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/institutions/workspace?id=i1'));
   });
 
+  it('shows the Institution’s logo beside its name, and no picture for one without', async () => {
+    api.list.mockResolvedValue(
+      page([
+        institution({ logoUrl: 'https://cdn.example/svhs.png' }),
+        institution({ id: 'i2', code: 'SVPS', name: 'Sri Vidya Primary' }),
+      ]),
+    );
+    const { container } = renderScreen(<InstitutionsList />);
+    await screen.findByText('Sri Vidya Primary');
+    expect(Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'https://cdn.example/svhs.png',
+    ]);
+  });
+
   it('lists the Institutions with their Society, status and blocked sections', async () => {
     api.list.mockResolvedValue(
       page([

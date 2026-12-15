@@ -14,6 +14,7 @@ const society: Society = {
   id: 's1',
   code: 'SVES',
   name: 'Sri Vidya',
+  logoUrl: null,
   description: 'A trust',
   email: 'office@svs.example.org',
   phone: { countryCode: '91', number: '9876543210' },

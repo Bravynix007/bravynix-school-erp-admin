@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { AccountStatusChip } from '@/components/shell/account-status-chip';
 import { LoadFailed } from '@/components/shell/load-failed';
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { PageHeader } from '@/components/shell/page-header';
 import { RecordNotFound } from '@/components/shell/status-panels';
 import { TenantStatusChip } from '@/components/shell/tenant-status-chip';
@@ -116,6 +117,9 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
   return (
     <>
       <PageHeader
+        leading={
+          <EntityAvatar name={society.name} imageUrl={society.logoUrl} shape="square" size="lg" decorative />
+        }
         title={society.name}
         breadcrumb={
           <Breadcrumbs items={[{ label: 'Societies', href: '/societies' }, { label: society.name }]} />

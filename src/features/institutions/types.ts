@@ -9,6 +9,8 @@ export interface InstitutionSummary extends Stamped {
   societyStatus: number;
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   place: string | null;
   boardCode: number | null;
   /** 1 active, 0 deactivated. */
@@ -24,6 +26,8 @@ export interface InstitutionDetail extends Stamped {
   societyStatus: number;
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   place: string | null;
   boardCode: number | null;
   affiliationNumber: string | null;
