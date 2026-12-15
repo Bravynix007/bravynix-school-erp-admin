@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
-import { LogoImage } from '@/components/ui/logo-image';
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { useToast } from '@/components/ui/toast';
 import { IMAGE_TYPES } from '@/lib/files/upload-file';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
@@ -34,7 +34,7 @@ export function SocietyLogo({ society }: { society: Society }) {
         Logo
       </h2>
       <div className="flex flex-wrap items-center gap-4">
-        <LogoImage name={society.name} url={society.logoUrl} size="lg" />
+        <EntityAvatar name={society.name} imageUrl={society.logoUrl} shape="square" size="lg" decorative />
         <p className="min-w-0 flex-1 text-caption text-ink-secondary">
           {hasLogo
             ? 'Shown in the app beside the Society’s name.'

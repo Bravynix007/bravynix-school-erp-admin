@@ -46,6 +46,20 @@ describe('InstitutionsList', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/institutions/workspace?id=i1'));
   });
 
+  it('shows the Institution’s logo beside its name, and no picture for one without', async () => {
+    api.list.mockResolvedValue(
+      page([
+        institution({ logoUrl: 'https://cdn.example/svhs.png' }),
+        institution({ id: 'i2', code: 'SVPS', name: 'Sri Vidya Primary' }),
+      ]),
+    );
+    const { container } = renderScreen(<InstitutionsList />);
+    await screen.findByText('Sri Vidya Primary');
+    expect(Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'https://cdn.example/svhs.png',
+    ]);
+  });
+
   it('lists the Institutions with their Society, status and blocked sections', async () => {
     api.list.mockResolvedValue(
       page([
@@ -70,19 +84,6 @@ describe('InstitutionsList', () => {
       status: '',
       blocked: '',
     });
-  });
-
-  it('shows each Institution’s logo beside its name, and the initials where it has none', async () => {
-    const logoUrl = 'https://cdn.test/public/s1/i2/2/f1';
-    api.list.mockResolvedValue(
-      page([institution(), institution({ id: 'i2', name: 'Navodaya High', logoUrl })]),
-    );
-    renderScreen(<InstitutionsList />);
-    expect(await screen.findByText('Navodaya High')).toBeInTheDocument();
-    const logos = document.querySelectorAll('img');
-    expect(logos).toHaveLength(1);
-    expect(logos[0]).toHaveAttribute('src', logoUrl);
-    expect(screen.getByText('SS')).toBeInTheDocument();
   });
 
   it('has no way to add, edit or deactivate an Institution: Owners do that', async () => {

@@ -3,13 +3,13 @@
 import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { LoadFailed } from '@/components/shell/load-failed';
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { PageHeader } from '@/components/shell/page-header';
 import { RecordNotFound } from '@/components/shell/status-panels';
 import { TenantStatusChip } from '@/components/shell/tenant-status-chip';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { KeyValueList } from '@/components/ui/key-value-list';
-import { LogoImage } from '@/components/ui/logo-image';
 import { Mono } from '@/components/ui/mono';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StampBlock } from '@/components/ui/stamp-block';
@@ -68,8 +68,16 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
   return (
     <>
       <PageHeader
+        leading={
+          <EntityAvatar
+            name={institution.name}
+            imageUrl={institution.logoUrl}
+            shape="square"
+            size="lg"
+            decorative
+          />
+        }
         title={institution.name}
-        leading={<LogoImage name={institution.name} url={institution.logoUrl} size="lg" />}
         breadcrumb={
           <Breadcrumbs
             items={[

@@ -1,20 +1,21 @@
 import type { ReactNode } from 'react';
 
-/** Breadcrumb → h1 + status → meta → actions on the right (DESIGN.md 8); `leading`, such as a logo, sits before the title. */
+/** Breadcrumb → h1 + status → meta → actions on the right (DESIGN.md 8). */
 export function PageHeader({
+  leading,
   title,
   breadcrumb,
   meta,
   status,
   actions,
-  leading,
 }: {
+  /** Something before the title, such as the logo of the school it names. */
+  leading?: ReactNode;
   title: string;
   breadcrumb?: ReactNode;
   meta?: ReactNode;
   status?: ReactNode;
   actions?: ReactNode;
-  leading?: ReactNode;
 }) {
   return (
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">

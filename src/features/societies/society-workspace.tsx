@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { AccountStatusChip } from '@/components/shell/account-status-chip';
 import { LoadFailed } from '@/components/shell/load-failed';
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { PageHeader } from '@/components/shell/page-header';
 import { RecordNotFound } from '@/components/shell/status-panels';
 import { TenantStatusChip } from '@/components/shell/tenant-status-chip';
@@ -17,7 +18,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { LinkButton } from '@/components/ui/link-button';
-import { LogoImage } from '@/components/ui/logo-image';
 import { Mono } from '@/components/ui/mono';
 import { SeatMeter } from '@/components/ui/seat-meter';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -118,8 +118,10 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
   return (
     <>
       <PageHeader
+        leading={
+          <EntityAvatar name={society.name} imageUrl={society.logoUrl} shape="square" size="lg" decorative />
+        }
         title={society.name}
-        leading={<LogoImage name={society.name} url={society.logoUrl} size="lg" />}
         breadcrumb={
           <Breadcrumbs items={[{ label: 'Societies', href: '/societies' }, { label: society.name }]} />
         }

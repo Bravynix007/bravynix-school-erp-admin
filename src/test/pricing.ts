@@ -35,6 +35,7 @@ export const institutionDetail = (changes: Partial<InstitutionDetail> = {}): Ins
   societyStatus: 1,
   code: 'SVHS',
   name: 'Sri Vidya High School',
+  logoUrl: null,
   place: 'Whitefield',
   boardCode: 2,
   affiliationNumber: 'KA-089',
@@ -48,7 +49,6 @@ export const institutionDetail = (changes: Partial<InstitutionDetail> = {}): Ins
   version: 2,
   blockedSections: [],
   logoFileId: null,
-  logoUrl: null,
   ...stamps,
   ...changes,
 });

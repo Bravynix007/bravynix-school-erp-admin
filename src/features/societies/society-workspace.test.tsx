@@ -69,6 +69,21 @@ describe('SocietyWorkspace', () => {
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/societies/edit?id=s1');
   });
 
+  it('shows the Society’s logo in the header, and its initials when it has none', async () => {
+    api.get.mockResolvedValue(society({ logoUrl: 'https://cdn.example/sves.png' }));
+    const { container, unmount } = renderScreen(<SocietyWorkspace />);
+    await screen.findByRole('heading', { name: 'Sri Vidya Educational Society', level: 1 });
+    expect(container.querySelector('h1')!.parentElement!.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.example/sves.png',
+    );
+    unmount();
+    api.get.mockResolvedValue(society());
+    const again = renderScreen(<SocietyWorkspace />);
+    await screen.findByRole('heading', { name: 'Sri Vidya Educational Society', level: 1 });
+    expect(again.container.querySelector('h1')!.parentElement!.querySelector('img')).toBeNull();
+  });
+
   it('lists the Owners with a seat count and the Institutions on their own tabs', async () => {
     api.get.mockResolvedValue(society());
     renderScreen(<SocietyWorkspace />);

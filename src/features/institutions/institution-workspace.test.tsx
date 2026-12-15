@@ -59,12 +59,11 @@ describe('InstitutionWorkspace', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
-  it('shows the Institution’s logo in the header and says the Institution sets it in the app', async () => {
+  it('says the Institution sets its logo in the app, and offers no way to change it here', async () => {
     const logoUrl = 'https://cdn.test/public/s1/i1/2/f1';
     api.get.mockResolvedValue(institutionDetail({ logoFileId: 'f1', logoUrl }));
     renderScreen(<InstitutionWorkspace />);
     expect(await screen.findByText('Set by the Institution in the app')).toBeInTheDocument();
-    expect(document.querySelector('img')).toHaveAttribute('src', logoUrl);
     expect(screen.queryByRole('button', { name: /logo/i })).not.toBeInTheDocument();
   });
 
@@ -75,6 +74,16 @@ describe('InstitutionWorkspace', () => {
       await screen.findByText('None. Its Owners and Admins can add one in the app.'),
     ).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('shows the Institution’s logo in the header', async () => {
+    api.get.mockResolvedValue(institutionDetail({ logoUrl: 'https://cdn.example/svhs.png' }));
+    const { container } = renderScreen(<InstitutionWorkspace />);
+    await screen.findByRole('heading', { name: 'Sri Vidya High School', level: 1 });
+    expect(container.querySelector('h1')!.parentElement!.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.example/svhs.png',
+    );
   });
 
   it('opens the Pricing tab, keeps it in the URL and reads the rates only then', async () => {

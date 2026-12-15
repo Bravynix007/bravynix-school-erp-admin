@@ -9,13 +9,13 @@ export interface InstitutionSummary extends Stamped {
   societyStatus: number;
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   place: string | null;
   boardCode: number | null;
   /** 1 active, 0 deactivated. */
   status: number;
   blockedSections: ('staff' | 'students')[];
-  /** The Institution's logo, a public image its Owners or Admins set in the app (INS-11); `null` when it has none. */
-  logoUrl: string | null;
 }
 
 /** PLT-45: one Institution of any Society, as Super Admin reads it (API design 10.4c). */
@@ -26,6 +26,8 @@ export interface InstitutionDetail extends Stamped {
   societyStatus: number;
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   place: string | null;
   boardCode: number | null;
   affiliationNumber: string | null;
@@ -39,6 +41,6 @@ export interface InstitutionDetail extends Stamped {
   status: number;
   version: number;
   blockedSections: ('staff' | 'students')[];
+  /** The file the logo is, which its Owners or Admins set in the app (INS-11); `null` when there is none. */
   logoFileId: string | null;
-  logoUrl: string | null;
 }

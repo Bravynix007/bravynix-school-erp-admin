@@ -1,5 +1,6 @@
 'use client';
 
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { IconPlus } from '@tabler/icons-react';
@@ -50,10 +51,13 @@ export function SocietiesList() {
       sortable: true,
       primary: true,
       cell: (row) => (
-        <>
-          <span className="block font-medium">{row.name}</span>
-          <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
-        </>
+        <span className="flex items-center gap-3">
+          <EntityAvatar name={row.name} imageUrl={row.logoUrl} shape="square" decorative />
+          <span className="min-w-0">
+            <span className="block font-medium">{row.name}</span>
+            <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
+          </span>
+        </span>
       ),
     },
     {

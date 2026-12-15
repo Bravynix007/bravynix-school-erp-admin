@@ -15,6 +15,8 @@ export interface Address {
 export interface SocietySummary extends Stamped {
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   /** 1 active, 0 deactivated. */
   status: number;
   institutionCount: number;
@@ -26,6 +28,8 @@ export interface SocietySummary extends Stamped {
 export interface Society extends Stamped {
   code: string;
   name: string;
+  /** The public address of the logo, or `null` while there is none (API design 10.4g). */
+  logoUrl: string | null;
   description: string | null;
   email: string | null;
   phone: Phone | null;
@@ -37,9 +41,8 @@ export interface Society extends Stamped {
   version: number;
   /** `['owners']` while the Society's Owners are blocked. */
   blockedSections: 'owners'[];
-  /** The Society's logo (PLT-48), a public image; `null` when it has none. */
+  /** The file the logo is (PLT-48); `null` when there is none. */
   logoFileId: string | null;
-  logoUrl: string | null;
 }
 
 export interface SocietyDetail extends Society {
