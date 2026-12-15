@@ -59,6 +59,16 @@ describe('InstitutionWorkspace', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
+  it('shows the Institution’s logo in the header', async () => {
+    api.get.mockResolvedValue(institutionDetail({ logoUrl: 'https://cdn.example/svhs.png' }));
+    const { container } = renderScreen(<InstitutionWorkspace />);
+    await screen.findByRole('heading', { name: 'Sri Vidya High School', level: 1 });
+    expect(container.querySelector('h1')!.parentElement!.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.example/svhs.png',
+    );
+  });
+
   it('opens the Pricing tab, keeps it in the URL and reads the rates only then', async () => {
     api.get.mockResolvedValue(institutionDetail());
     renderScreen(<InstitutionWorkspace />);

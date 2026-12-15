@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -45,6 +45,27 @@ describe('EntityAvatar', () => {
     expect(screen.getByRole('img', { name: 'Asha Rao' })).toBeInTheDocument();
     rerender(<EntityAvatar name="Asha Rao" decorative />);
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('shows a picture in a rounded square, and the initials when there is none or it does not load', () => {
+    const { container, rerender } = render(
+      <EntityAvatar name="Green Valley School" imageUrl="https://cdn.example/logo.png" shape="square" />,
+    );
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.example/logo.png');
+    expect(screen.getByRole('img', { name: 'Green Valley School' })).toHaveClass('rounded-md');
+    expect(screen.queryByText('GS')).toBeNull();
+
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('GS')).toBeInTheDocument();
+
+    // A new address is tried again; no address shows the initials from the start.
+    rerender(<EntityAvatar name="Green Valley School" imageUrl="https://cdn.example/new.png" />);
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.example/new.png');
+    rerender(<EntityAvatar name="Green Valley School" imageUrl={null} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('GS')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Green Valley School' })).toHaveClass('rounded-full');
   });
 
   it('keeps one colour per person', () => {

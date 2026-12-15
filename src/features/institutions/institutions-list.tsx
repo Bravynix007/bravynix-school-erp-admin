@@ -1,5 +1,6 @@
 'use client';
 
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef } from 'react';
@@ -65,10 +66,13 @@ export function InstitutionsList() {
       sortable: true,
       primary: true,
       cell: (row) => (
-        <>
-          <span className="block font-medium">{row.name}</span>
-          <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
-        </>
+        <span className="flex items-center gap-3">
+          <EntityAvatar name={row.name} imageUrl={row.logoUrl} shape="square" decorative />
+          <span className="min-w-0">
+            <span className="block font-medium">{row.name}</span>
+            <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
+          </span>
+        </span>
       ),
     },
     {

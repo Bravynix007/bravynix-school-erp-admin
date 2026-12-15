@@ -3,6 +3,7 @@
 import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
 import { LoadFailed } from '@/components/shell/load-failed';
+import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { PageHeader } from '@/components/shell/page-header';
 import { RecordNotFound } from '@/components/shell/status-panels';
 import { TenantStatusChip } from '@/components/shell/tenant-status-chip';
@@ -67,6 +68,15 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
   return (
     <>
       <PageHeader
+        leading={
+          <EntityAvatar
+            name={institution.name}
+            imageUrl={institution.logoUrl}
+            shape="square"
+            size="lg"
+            decorative
+          />
+        }
         title={institution.name}
         breadcrumb={
           <Breadcrumbs

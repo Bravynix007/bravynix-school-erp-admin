@@ -46,6 +46,20 @@ describe('SocietiesList', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/societies/workspace?id=s1'));
   });
 
+  it('shows the Society’s logo beside its name, and no picture for one without', async () => {
+    api.list.mockResolvedValue(
+      page([
+        summary({ logoUrl: 'https://cdn.example/sves.png' }),
+        summary({ id: 's2', code: 'NSS', name: 'Navodaya' }),
+      ]),
+    );
+    const { container } = renderScreen(<SocietiesList />);
+    await screen.findByText('Navodaya');
+    expect(Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'https://cdn.example/sves.png',
+    ]);
+  });
+
   it('marks a Society whose Owners are blocked', async () => {
     api.list.mockResolvedValue(
       page([summary({ blocked: true }), summary({ id: 's2', code: 'NSS', name: 'Navodaya' })]),

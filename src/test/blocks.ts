@@ -23,6 +23,7 @@ export const institution = (changes: Partial<InstitutionSummary> = {}): Institut
   societyStatus: 1,
   code: 'SVHS',
   name: 'Sri Vidya High School',
+  logoUrl: null,
   place: 'Bengaluru',
   boardCode: null,
   status: 1,
