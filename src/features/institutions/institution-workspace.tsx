@@ -127,6 +127,13 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
             <KeyValueList
               items={[
                 { label: 'Society', value: institution.societyName },
+                {
+                  label: 'Logo',
+                  // INS-11: the Institution's Owners and Admins set it in the app, not here.
+                  value: institution.logoUrl
+                    ? 'Set by the Institution in the app'
+                    : 'None. Its Owners and Admins can add one in the app.',
+                },
                 { label: 'Board', value: board ?? '—' },
                 { label: 'Affiliation number', value: institution.affiliationNumber ?? '—' },
                 { label: 'GSTIN', value: institution.gstin ?? '—' },

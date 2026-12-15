@@ -20,6 +20,17 @@ describe('societies api', () => {
     expect(String(fetch.mock.calls[0]![0])).toContain('/v1/platform/societies/a%2F..%2Fb%3Fx%3D1');
   });
 
+  it('sets the logo with PLT-48, and clears it with null', async () => {
+    const fetch = fakeFetch(ok({}), ok({}));
+    const api = createSocietiesApi(new ApiClient({ baseUrl: 'http://api.test/v1', fetch }));
+    await api.setLogo('s1', 'f9');
+    await api.setLogo('s1', null);
+    expect(String(fetch.mock.calls[0]![0])).toBe('http://api.test/v1/platform/societies/s1/logo');
+    expect(fetch.mock.calls[0]![1]?.method).toBe('PUT');
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ logoFileId: 'f9' });
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ logoFileId: null });
+  });
+
   it('asks for the page, limit and sort it was given', async () => {
     const params = await listed(base);
     expect(params.get('page')).toBe('2');

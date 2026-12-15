@@ -34,7 +34,14 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/lib/api/client.ts', '**/*.test.ts', '**/*.test.tsx', 'e2e/**'],
+    // upload-file.ts sends a file straight to the store with FIL-01's presigned request, which is not the API.
+    files: [
+      'src/lib/api/client.ts',
+      'src/lib/files/upload-file.ts',
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      'e2e/**',
+    ],
     rules: { 'no-restricted-syntax': 'off' },
   },
   globalIgnores([

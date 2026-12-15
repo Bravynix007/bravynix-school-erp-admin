@@ -25,6 +25,7 @@ const society: Society = {
   institutionCount: 2,
   version: 3,
   blockedSections: [],
+  logoFileId: null,
   createdBy: actor,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedBy: actor,

@@ -36,6 +36,7 @@ export const society = (changes: Partial<SocietyDetail> = {}): SocietyDetail => 
   institutionCount: 1,
   version: 3,
   blockedSections: [],
+  logoFileId: null,
   institutions: [{ id: 'i1', code: 'SVHS', name: 'Sri Vidya High School', status: 1, blockedSections: [] }],
   owners: [{ id: 'o1', displayName: 'Asha Rao', email: 'asha@example.org', accountStatus: 1 }],
   ...stamps,

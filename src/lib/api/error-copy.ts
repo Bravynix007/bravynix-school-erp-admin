@@ -28,6 +28,12 @@ const COPY: Record<string, string> = {
   AUTHENTICATOR_LOCKED: 'Their authenticator is locked after wrong codes. Unlock their sign-in first.',
   ROLE_CONFLICT: 'Super Admin and Owner are separate roles. This person already holds the other one.',
   NOT_LOCKED: 'This person is not locked out, so there is nothing to unlock.',
+  FILE_TOO_LARGE: 'This file is larger than 5 MB. Choose a smaller one.',
+  FILE_TYPE_NOT_ALLOWED: "This type of file can't be used here.",
+  FILE_CHECK_FAILED: "This file isn't what its type says, or it is damaged. Choose another.",
+  FILE_NOT_READY: "The file hasn't finished uploading. Try again.",
+  UPLOAD_NOT_FOUND: 'The upload ran out of time before it finished. Try again.',
+  UPLOAD_FAILED: "The upload didn't go through. Try again.",
 };
 
 export function apiErrorMessage(error: unknown, overrides: Record<string, string> = {}): string {

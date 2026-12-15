@@ -32,6 +32,7 @@ import { useGuardedWrite, useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { MAX_OWNERS } from './owner-rows';
 import { SocietyAccess } from './society-access';
+import { SocietyLogo } from './society-logo';
 import type { SocietyDetail } from './types';
 import { useAddOwner, useDeactivateSociety, useRemoveOwner, useSociety } from './use-societies';
 
@@ -194,6 +195,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
                 { label: 'Description', value: society.description ?? '—' },
               ]}
             />
+            <SocietyLogo society={society} />
             <StampBlock
               createdBy={society.createdBy}
               createdAt={society.createdAt}

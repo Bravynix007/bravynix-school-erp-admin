@@ -59,6 +59,23 @@ describe('InstitutionWorkspace', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
+  it('says the Institution sets its logo in the app, and offers no way to change it here', async () => {
+    const logoUrl = 'https://cdn.test/public/s1/i1/2/f1';
+    api.get.mockResolvedValue(institutionDetail({ logoFileId: 'f1', logoUrl }));
+    renderScreen(<InstitutionWorkspace />);
+    expect(await screen.findByText('Set by the Institution in the app')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /logo/i })).not.toBeInTheDocument();
+  });
+
+  it('says where a logo is added when the Institution has none', async () => {
+    api.get.mockResolvedValue(institutionDetail());
+    renderScreen(<InstitutionWorkspace />);
+    expect(
+      await screen.findByText('None. Its Owners and Admins can add one in the app.'),
+    ).toBeInTheDocument();
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('shows the Institution’s logo in the header', async () => {
     api.get.mockResolvedValue(institutionDetail({ logoUrl: 'https://cdn.example/svhs.png' }));
     const { container } = renderScreen(<InstitutionWorkspace />);

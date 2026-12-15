@@ -41,4 +41,6 @@ export interface InstitutionDetail extends Stamped {
   status: number;
   version: number;
   blockedSections: ('staff' | 'students')[];
+  /** The file the logo is, which its Owners or Admins set in the app (INS-11); `null` when there is none. */
+  logoFileId: string | null;
 }

@@ -41,6 +41,8 @@ export interface Society extends Stamped {
   version: number;
   /** `['owners']` while the Society's Owners are blocked. */
   blockedSections: 'owners'[];
+  /** The file the logo is (PLT-48); `null` when there is none. */
+  logoFileId: string | null;
 }
 
 export interface SocietyDetail extends Society {
