@@ -79,6 +79,9 @@ API, and the CORS policy of both R2 buckets, because files go straight from the 
 the backend's `docs/DEPLOY_GCP.md`, section 7. A sign-in or an upload that stops with `NETWORK_ERROR` usually means one
 of them is missing.
 
+The API must also be on the console's own domain (`api.<domain>` beside `admin.<domain>`), so build with that address:
+the session cookie is `SameSite=Strict`, and with the API on another domain a page reload signs you out.
+
 ### Supported browsers
 
 The current and previous major versions of Chrome, Edge, Firefox and Safari (Safari 16.4 or
