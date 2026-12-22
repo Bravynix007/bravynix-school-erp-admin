@@ -72,6 +72,16 @@ Read at build time and inlined into the bundle, so each environment gets its own
 does not, so a deploy that forgets them fails instead of shipping a local build. Nothing secret
 belongs here: everything `NEXT_PUBLIC_*` ends up in the browser.
 
+### The API and the file store must allow the console's address
+
+A deployed console signs in and uploads logos only once its own address is allowed in two places: `CORS_ORIGINS` on the
+API, and the CORS policy of the public R2 bucket, because files go straight from the browser to the store. The steps are in
+the backend's `docs/DEPLOY_GCP.md`, section 8. A sign-in or an upload that stops with `NETWORK_ERROR` usually means one
+of them is missing.
+
+The API must also be on the console's own domain (`api.<domain>` beside `admin.<domain>`), so build with that address:
+the session cookie is `SameSite=Strict`, and with the API on another domain a page reload signs you out.
+
 ### Supported browsers
 
 The current and previous major versions of Chrome, Edge, Firefox and Safari (Safari 16.4 or
