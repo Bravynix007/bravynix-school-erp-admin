@@ -78,7 +78,7 @@ Read at build time and inlined into the bundle, so each environment gets its own
 
 | Variable                     | Example                             | Notes                                                                                                                                                                                                                  |
 | ---------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_BASE_URL`   | `https://api.bravynix.in/v1`        | Must include `/v1`. Required and `https` (never a local host) for staging and production builds, which fail otherwise; a local build defaults to `http://localhost:3000/v1`                                            |
+| `NEXT_PUBLIC_API_BASE_URL`   | `https://api.bravynix.com/v1`       | Must include `/v1`. Required and `https` (never a local host) for staging and production builds, which fail otherwise; a local build defaults to `http://localhost:3000/v1`                                            |
 | `NEXT_PUBLIC_FILES_BASE_URL` | `https://school-files.bravynix.com` | The backend's public file address (`R2_PUBLIC_BASE_URL`), the only place a deployed page loads pictures from. Required for staging and production builds, whose header step fails otherwise; not used by a local build |
 | `NEXT_PUBLIC_APP_ENV`        | `local`, `staging`, `production`    | Required for every build, which fails without it. Shows an environment badge unless `production`                                                                                                                       |
 
@@ -101,6 +101,25 @@ the session cookie is `SameSite=Strict`, and with the API on another domain a pa
 The current and previous major versions of Chrome, Edge, Firefox and Safari (Safari 16.4 or
 later, the oldest Next.js 16 supports). All of them have Web Locks and BroadcastChannel, which
 keep tabs from refreshing at once and sign every tab out together.
+
+## Deploying
+
+The console is hosted on Cloudflare Pages, beside the domain's DNS and the R2 file store. Pages reads `out/_headers`,
+so every page carries the security headers above, and it costs nothing at this size. Do this once the API answers at
+`api.<domain>` (the backend's `docs/DEPLOY_GCP.md`, step 7):
+
+1. Cloudflare, Workers & Pages, Create, Pages, connect this repository. Production branch `main`, framework preset
+   None, build command `npm run build`, build output directory `out`. Pages takes the Node version from `.nvmrc`.
+2. Under the project's Settings, Variables and Secrets, for Production, add the three `NEXT_PUBLIC_*` variables
+   (Configuration above): `https://api.<domain>/v1`, `https://school-files.bravynix.com` and `production`.
+3. Under Settings, Builds, Branch control, set preview branches to None. A preview build would get no variables and
+   fail, and the API would refuse its `*.pages.dev` address anyway.
+4. Under Custom domains, add `admin.<domain>`. Cloudflare adds the DNS record and the certificate itself.
+5. Allow the address on the API and on the public bucket (Configuration, "The API and the file store must allow the console's address"), then check the headers with
+   `curl -sI https://admin.<domain>/login/` and sign in.
+
+Each merge to `main` then builds and publishes the console; Deployments lists every build, and Rollback on an earlier
+one restores it.
 
 ## Layout
 
