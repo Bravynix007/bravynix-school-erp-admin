@@ -180,6 +180,13 @@ describe('Super Admins', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers no Change name for a Super Admin, whom the server would not find', async () => {
+    renderScreen(<UsersPage />);
+    const sheet = await openSuperAdmin('Ananya Rao');
+    expect(within(sheet).getByRole('button', { name: 'Change email' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: 'Change name' })).not.toBeInTheDocument();
+  });
+
   it('does not send an email that is the same as the current one', async () => {
     renderScreen(<UsersPage />);
     const sheet = await openSuperAdmin('Ananya Rao');
@@ -346,6 +353,33 @@ describe('Society Owners', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
     expect(await within(dialog).findByText('Enter a first name.')).toBeInTheDocument();
     expect(api.changeName).not.toHaveBeenCalled();
+  });
+
+  it('does not send a name over 100 characters', async () => {
+    const dialog = await openRename();
+    for (const label of [/First name/, /Last name/]) {
+      const field = within(dialog).getByLabelText(label);
+      await userEvent.clear(field);
+      await userEvent.click(field);
+      await userEvent.paste('a'.repeat(101));
+    }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
+    expect(await within(dialog).findAllByText('Use at most 100 characters.')).toHaveLength(2);
+    expect(api.changeName).not.toHaveBeenCalled();
+  });
+
+  it('shows the API’s message under the name it is about', async () => {
+    api.changeName.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'x', 'req-9', [
+        { field: 'firstName', code: 'NotBlank', message: 'Refused first name' },
+        { field: 'lastName', code: 'NotBlank', message: 'Refused last name' },
+      ]),
+    );
+    const dialog = await openRename();
+    await userEvent.type(within(dialog).getByLabelText(/First name/), 'x');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
+    expect(await within(dialog).findByText('Refused first name')).toBeInTheDocument();
+    expect(within(dialog).getByText('Refused last name')).toBeInTheDocument();
   });
 
   it('says no Owners match a search that finds nothing', async () => {
