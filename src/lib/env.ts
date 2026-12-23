@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+// Zod would otherwise try `new Function` once to see whether it may compile its checks, and the console's Content
+// Security Policy refuses that (src/lib/security-headers.ts). Set before the first parse, here and for the whole app.
+z.config({ jitless: true });
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const LOCAL_API = 'http://localhost:3000/v1';
 

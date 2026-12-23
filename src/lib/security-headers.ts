@@ -1,0 +1,69 @@
+/**
+ * The response headers every page of the console is served with (SDD 13.1). The console is a static export, so
+ * Next.js cannot send headers itself (`headers()` needs a server): `scripts/write-headers.mjs` writes this list next
+ * to the pages after each build, for the host and for the local server.
+ *
+ * The policy follows the Next.js guide for pages without nonces (`content-security-policy.md`, "Without Nonces"):
+ * statically exported pages carry inline scripts that no nonce can mark, so scripts and styles need `'unsafe-inline'`.
+ * What it still closes: no other site may frame the console, no plugin or `<base>` can be injected, forms post only
+ * here, and the page may talk only to itself, the API and the file store, so injected code cannot send data elsewhere.
+ *
+ * Plain TypeScript with no imports, so Node runs it as it is from the build script.
+ */
+
+export interface SecurityHeader {
+  key: string;
+  value: string;
+}
+
+/** The file store's upload links (FIL-01): Cloudflare R2's S3 address, with or without the bucket in the host. */
+export const UPLOAD_ORIGIN = 'https://*.r2.cloudflarestorage.com';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Two years, the value browsers' preload lists ask for. */
+const HSTS_SECONDS = 63_072_000;
+
+/**
+ * The headers for a build that calls `apiBaseUrl`. A local build (an API on this machine, over HTTP) also uploads to
+ * that API, whose local file store takes the files, and gets no HTTPS-only header, which would break it.
+ */
+export function securityHeaders(apiBaseUrl: string): SecurityHeader[] {
+  const api = new URL(apiBaseUrl);
+  const local = LOCAL_HOSTS.has(api.hostname);
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    // Logos and pictures come from the public file address, which the API names (API design 15.1).
+    "img-src 'self' data: blob: https:",
+    "font-src 'self'",
+    `connect-src 'self' ${api.origin} ${UPLOAD_ORIGIN}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(local ? [] : ['upgrade-insecure-requests']),
+  ].join('; ');
+  return [
+    { key: 'Content-Security-Policy', value: policy },
+    { key: 'X-Frame-Options', value: 'DENY' },
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'Referrer-Policy', value: 'no-referrer' },
+    { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+    ...(local
+      ? []
+      : [{ key: 'Strict-Transport-Security', value: `max-age=${HSTS_SECONDS}; includeSubDomains` }]),
+  ];
+}
+
+/** The `_headers` file Cloudflare Pages and Netlify read: every path gets the list. */
+export function headersFile(headers: SecurityHeader[]): string {
+  return ['/*', ...headers.map(({ key, value }) => `  ${key}: ${value}`), ''].join('\n');
+}
+
+/** The `serve.json` of the `serve` package, which `npm start` and the Playwright checks use. */
+export function serveConfig(headers: SecurityHeader[]): string {
+  return `${JSON.stringify({ headers: [{ source: '**', headers }] }, null, 2)}\n`;
+}

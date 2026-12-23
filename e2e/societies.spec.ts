@@ -178,14 +178,14 @@ test('the operator uploads a Society logo, which is sent to the store, confirmed
     return envelope({
       fileId: 'f9',
       upload: {
-        url: 'https://store.test/upload/f9',
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f9',
         method: 'PUT',
         fields: {},
         headers: { 'Content-Type': 'image/png' },
       },
     });
   });
-  await page.route('https://store.test/upload/f9', async (route) => {
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f9', async (route) => {
     const cors = {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': '*',
