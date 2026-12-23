@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoadFailed } from '@/components/shell/load-failed';
 import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
@@ -46,6 +46,15 @@ export function ExportTab({
   const toast = useToast();
   const attempt = useGuardedWrite();
   const [starting, setStarting] = useState(false);
+  // After a start the Export data button is disabled while the run goes, so focus goes to the list the run joins.
+  const recentHeading = useRef<HTMLHeadingElement>(null);
+  // Set by a start; the render that closes the dialog moves focus after the dialog has given it back to the button.
+  const focusRecent = useRef(false);
+  useEffect(() => {
+    if (!focusRecent.current) return;
+    focusRecent.current = false;
+    recentHeading.current?.focus();
+  });
 
   // Only a list that never loaded replaces the tab: a failed poll keeps the runs shown and any open dialog.
   if (recent.isError && !recent.data) {
@@ -129,7 +138,9 @@ export function ExportTab({
       {download.isError ? <WriteError error={download.error} overrides={DOWNLOAD_OVERRIDES} /> : null}
 
       <section aria-label="Recent exports" className="flex flex-col gap-3">
-        <h2 className="text-h3 font-semibold">Recent exports</h2>
+        <h2 ref={recentHeading} tabIndex={-1} className="text-h3 font-semibold">
+          Recent exports
+        </h2>
         <DataTable
           caption="Recent exports"
           columns={columns}
@@ -161,6 +172,7 @@ export function ExportTab({
               (settled) => start.mutate({ body, key }, settled),
               () => {
                 setStarting(false);
+                focusRecent.current = true;
                 toast.success('Export started. It appears below when it is ready.');
               },
             )

@@ -96,6 +96,8 @@ describe('ExportTab', () => {
     expect(await screen.findByText('Export started. It appears below when it is ready.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.recent).toHaveBeenCalledTimes(2);
+    // The Export data button is about to be disabled while the run goes, so focus goes to the list instead.
+    expect(screen.getByRole('heading', { name: 'Recent exports' })).toHaveFocus();
   });
 
   it('needs a reason for a legal request before it asks the API, and sends it trimmed', async () => {
