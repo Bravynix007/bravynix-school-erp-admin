@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './confirm-dialog';
 import { Dialog } from './dialog';
@@ -55,6 +55,21 @@ describe('Dialog', () => {
     );
     fireEvent.click(screen.getByRole('dialog'));
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stays open when React mounts it twice, as `next dev` does', async () => {
+    const onClose = vi.fn();
+    render(
+      <StrictMode>
+        <Dialog open onClose={onClose} title="Set new rate">
+          x
+        </Dialog>
+      </StrictMode>,
+    );
+    // The first mount's close event is queued, and arrives after the dialog is shown again.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toHaveAttribute('open');
   });
 
   it('is 480 px to confirm and 640 px for a form, and a bottom sheet on a phone', () => {
