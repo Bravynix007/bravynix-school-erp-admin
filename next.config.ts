@@ -1,13 +1,14 @@
 import type { NextConfig } from 'next';
 
 /**
- * The console is a static export served from S3 behind CloudFront
- * (SDD 6.1, ADR-14): no Node server, no middleware, no server actions.
- * Security headers (CSP, HSTS, frame-ancestors) are set by CloudFront.
+ * The console is a static export (SDD 6.1, ADR-14): no Node server, no
+ * middleware, no server actions. A static export cannot send headers, so the
+ * security headers (CSP, HSTS, frame-ancestors; src/lib/security-headers.ts)
+ * are written next to the pages after the build, for the host to serve.
  */
 const nextConfig: NextConfig = {
   output: 'export',
-  // `/societies/` → `/societies/index.html`, which S3 serves without rewrites.
+  // `/societies/` → `/societies/index.html`, which any static host serves without rewrites.
   trailingSlash: true,
   typedRoutes: true,
   reactStrictMode: true,

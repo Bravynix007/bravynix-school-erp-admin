@@ -5,8 +5,8 @@ dues and pricing, access pause, AI reports and the audit log. Only Super Admins 
 sign in here; everyone else uses the Flutter app.
 
 Built with Next.js 16 (App Router, TypeScript) and **statically exported**: `npm run build`
-writes plain HTML, CSS and JS to `out/`, which is served from S3 behind CloudFront (system
-design 6.1, ADR-14). There is no Node server in production.
+writes plain HTML, CSS and JS to `out/`, which a static host serves (system design 6.1,
+ADR-14). There is no Node server in production.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ code arrives in Mailpit at http://localhost:8025.
 | Script                 | What it does                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `npm run dev`          | Dev server on port 3001 (Turbopack)                                                      |
-| `npm run build`        | Static export to `out/`; needs `NEXT_PUBLIC_APP_ENV` set (see Configuration)             |
+| `npm run build`        | Static export to `out/` plus its security headers; needs `NEXT_PUBLIC_APP_ENV` set       |
 | `npm run build:local`  | The same, with `.env.development`: a local build for the e2e tests                       |
 | `npm start`            | Serves `out/` on port 3001                                                               |
 | `npm run lint`         | ESLint (Next core web vitals, TypeScript, project rules)                                 |
@@ -37,6 +37,18 @@ code arrives in Mailpit at http://localhost:8025.
 is installed (as in Claude Code cloud sessions), point Playwright at it and run that project:
 `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:e2e -- --project=chromium`. CI
 runs all three.
+
+## Security headers
+
+A static export cannot send headers, so after each build `scripts/write-headers.mjs` writes the
+list in `src/lib/security-headers.ts` next to the pages: `out/_headers` (the format Cloudflare
+Pages and Netlify read) and `out/serve.json` (for `npm start` and the Playwright checks, so every
+e2e spec runs under the real policy). The list holds a Content Security Policy (the page talks only
+to itself, the API and the R2 upload address; nothing may frame it), `X-Frame-Options`,
+`nosniff`, `Referrer-Policy`, `Permissions-Policy` and, outside local builds, HSTS. Whatever host
+serves the console must send them on every page; a host that reads neither file needs the same
+list set in its own configuration. Check them on the live address with
+`curl -sI https://admin.<domain>/login/`.
 
 ## Live checks against a real API
 
@@ -110,6 +122,8 @@ e2e/                      Playwright specs and API mocks
 - **Static export only.** No middleware or proxy, server actions, cookies(), headers(),
   rewrites, or route handlers that need a server. Dynamic records use query parameters
   (`/societies/workspace/?id=...`) rather than `[id]` segments.
+- **Security headers come from `src/lib/security-headers.ts`.** A new address the page must
+  reach (another API, a file store) goes in its policy, or the browser blocks it.
 - **The API is the security boundary.** The console's route guard is a convenience; every call
   is authorised by the API's role policy.
 - **Tokens stay in memory.** The access token lives in `lib/auth/token-store.ts`; the refresh
