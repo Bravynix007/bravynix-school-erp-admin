@@ -43,8 +43,9 @@ runs all three.
 A static export cannot send headers, so after each build `scripts/write-headers.mjs` writes the
 list in `src/lib/security-headers.ts` next to the pages: `out/_headers` (the format Cloudflare
 Pages and Netlify read) and `out/serve.json` (for `npm start` and the Playwright checks, so every
-e2e spec runs under the real policy). The list holds a Content Security Policy (the page talks only
-to itself, the API and the R2 upload address; nothing may frame it), `X-Frame-Options`,
+e2e spec runs under the real policy). The list holds a Content Security Policy (the page calls only
+itself, the API and the R2 upload address, loads pictures only from the public file address, and
+nothing may frame it), `X-Frame-Options`,
 `nosniff`, `Referrer-Policy`, `Permissions-Policy` and, outside local builds, HSTS. Whatever host
 serves the console must send them on every page; a host that reads neither file needs the same
 list set in its own configuration. Check them on the live address with
@@ -75,10 +76,11 @@ code requests per email in 15 minutes, so the specs share one signed-in session 
 
 Read at build time and inlined into the bundle, so each environment gets its own build.
 
-| Variable                   | Example                          | Notes                                                                                                                                                                       |
-| -------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_BASE_URL` | `https://api.bravynix.in/v1`     | Must include `/v1`. Required and `https` (never a local host) for staging and production builds, which fail otherwise; a local build defaults to `http://localhost:3000/v1` |
-| `NEXT_PUBLIC_APP_ENV`      | `local`, `staging`, `production` | Required for every build, which fails without it. Shows an environment badge unless `production`                                                                            |
+| Variable                     | Example                             | Notes                                                                                                                                                                                                                  |
+| ---------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`   | `https://api.bravynix.in/v1`        | Must include `/v1`. Required and `https` (never a local host) for staging and production builds, which fail otherwise; a local build defaults to `http://localhost:3000/v1`                                            |
+| `NEXT_PUBLIC_FILES_BASE_URL` | `https://school-files.bravynix.com` | The backend's public file address (`R2_PUBLIC_BASE_URL`), the only place a deployed page loads pictures from. Required for staging and production builds, whose header step fails otherwise; not used by a local build |
+| `NEXT_PUBLIC_APP_ENV`        | `local`, `staging`, `production`    | Required for every build, which fails without it. Shows an environment badge unless `production`                                                                                                                       |
 
 `npm run dev` and `npm run build:local` read both from `.env.development`; `npm run build`
 does not, so a deploy that forgets them fails instead of shipping a local build. Nothing secret
