@@ -17,6 +17,7 @@ import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { BlockedSectionChips } from '@/features/blocks/blocked-section-chips';
 import { DuesLedger } from '@/features/billing/dues-ledger';
 import { PricingTab } from '@/features/billing/pricing-tab';
+import { ExportTab } from '@/features/exports/export-tab';
 import { societyWorkspaceHref } from '@/features/societies/societies-list';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { boardName } from './board';
@@ -24,12 +25,12 @@ import type { InstitutionDetail } from './types';
 import { useInstitution } from './use-institutions';
 
 const TAB_PREFIX = 'institution';
-const TABS = ['overview', 'pricing', 'dues'];
+const TABS = ['overview', 'pricing', 'dues', 'export'];
 
 export const institutionWorkspaceHref = (id: string, tab?: string) =>
   `/institutions/workspace?id=${id}${tab ? `&tab=${tab}` : ''}` as Route;
 
-/** PLT-45: one Institution with its profile, its Pricing tab and its Dues. The ID is a query parameter, because the console is a static export. */
+/** PLT-45: one Institution with its profile, its Pricing tab, its Dues and its full Export. The ID is a query parameter, because the console is a static export. */
 export function InstitutionWorkspace() {
   // An empty `?id=` is no ID: it would fetch the list as if it were one Institution.
   const id = useSearchParams().get('id') || null;
@@ -119,6 +120,7 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
             { value: 'overview', label: 'Overview' },
             { value: 'pricing', label: 'Pricing' },
             { value: 'dues', label: 'Dues' },
+            { value: 'export', label: 'Export' },
           ]}
         />
 
@@ -182,6 +184,10 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
               canRaise: !deactivated,
             }}
           />
+        </TabPanel>
+
+        <TabPanel idPrefix={TAB_PREFIX} value="export" active={tab === 'export'}>
+          <ExportTab institutionId={institution.id} institutionName={institution.name} />
         </TabPanel>
       </div>
     </>
