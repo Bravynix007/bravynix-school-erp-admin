@@ -4,6 +4,7 @@ import type * as DuesApiModule from '@/features/billing/dues-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import { dueLine } from '@/test/dues';
+import { exportPage, exportRun } from '@/test/exports';
 import { history, institutionDetail } from '@/test/pricing';
 import { renderScreen } from '@/test/render';
 import { InstitutionWorkspace } from './institution-workspace';
@@ -21,6 +22,9 @@ vi.mock('./institutions-api', () => ({ institutionsApi: api }));
 const pricing = vi.hoisted(() => ({ history: vi.fn(), set: vi.fn() }));
 vi.mock('@/features/billing/pricing-api', () => ({ pricingApi: pricing }));
 
+const exportsApi = vi.hoisted(() => ({ recent: vi.fn(), start: vi.fn(), downloadLink: vi.fn() }));
+vi.mock('@/features/exports/exports-api', () => ({ exportsApi }));
+
 const dues = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('@/features/billing/dues-api', async (original) => ({
   ...(await original<typeof DuesApiModule>()),
@@ -34,6 +38,7 @@ beforeEach(() => {
     meta: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
   });
   pricing.history.mockReset().mockResolvedValue(history());
+  exportsApi.recent.mockReset().mockResolvedValue(exportPage([exportRun()]));
   id = 'i1';
   window.history.replaceState(null, '', '/institutions/workspace/?id=i1');
 });
@@ -95,6 +100,24 @@ describe('InstitutionWorkspace', () => {
     expect(window.location.search).toBe('?id=i1&tab=pricing');
     expect(await screen.findByRole('region', { name: 'Rate in force' })).toBeInTheDocument();
     expect(pricing.history).toHaveBeenCalledWith('i1');
+  });
+
+  it('opens the Export tab, keeps it in the URL and reads the runs only then', async () => {
+    api.get.mockResolvedValue(institutionDetail());
+    renderScreen(<InstitutionWorkspace />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(exportsApi.recent).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('tab', { name: 'Export' }));
+    expect(window.location.search).toBe('?id=i1&tab=export');
+    expect(await screen.findByRole('table', { name: 'Recent exports' })).toBeInTheDocument();
+    expect(exportsApi.recent).toHaveBeenCalledWith('i1');
+  });
+
+  it('still offers the export of a deactivated Institution, as for a school that leaves', async () => {
+    window.history.replaceState(null, '', '/institutions/workspace/?id=i1&tab=export');
+    api.get.mockResolvedValue(institutionDetail({ status: 0 }));
+    renderScreen(<InstitutionWorkspace />);
+    expect(await screen.findByRole('button', { name: 'Export data' })).toBeEnabled();
   });
 
   it('opens the Pricing tab from a shared link', async () => {
