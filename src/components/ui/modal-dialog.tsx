@@ -96,9 +96,10 @@ export function ModalDialog({
   }
 
   // The browser closed it on its own (a repeated Esc under close-watcher rules): tell the owner, and if the
-  // owner keeps it open, show it again so the page and the state stay in step.
+  // owner keeps it open, show it again so the page and the state stay in step. The event is queued, so one from a
+  // close already undone (Strict Mode mounts twice) finds the dialog open again and says nothing.
   function onNativeClose() {
-    if (!openRef.current) return;
+    if (!openRef.current || ref.current?.open) return;
     onClose();
     setTimeout(() => {
       const dialog = ref.current;

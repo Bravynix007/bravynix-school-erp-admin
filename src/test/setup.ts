@@ -5,7 +5,8 @@ import { afterEach, vi } from 'vitest';
 afterEach(() => cleanup());
 
 // jsdom has no modal <dialog>. This shim keeps `open` and the close event, which is all the unit tests need;
-// focus trapping and Esc are checked in a real browser (e2e/overlays.spec.ts).
+// focus trapping and Esc are checked in a real browser (e2e/overlays.spec.ts). As in a browser, the close event is
+// queued, so it can arrive after the dialog has been shown again.
 if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal !== 'function') {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -13,7 +14,7 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
     if (!this.hasAttribute('open')) return;
     this.removeAttribute('open');
-    this.dispatchEvent(new Event('close'));
+    setTimeout(() => this.dispatchEvent(new Event('close')), 0);
   };
 }
 
