@@ -6,7 +6,8 @@
  * The policy follows the Next.js guide for pages without nonces (`content-security-policy.md`, "Without Nonces"):
  * statically exported pages carry inline scripts that no nonce can mark, so scripts and styles need `'unsafe-inline'`.
  * What it still closes: no other site may frame the console, no plugin or `<base>` can be injected, forms post only
- * here, and the page may talk only to itself, the API and the file store, so injected code cannot send data elsewhere.
+ * here, the page may call only itself, the API and the upload address, and a deployed build loads pictures only from
+ * the public file address. So injected code has no other address to send data to.
  *
  * Plain TypeScript with no imports, so Node runs it as it is from the build script.
  */
@@ -25,18 +26,26 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const HSTS_SECONDS = 63_072_000;
 
 /**
- * The headers for a build that calls `apiBaseUrl`. A local build (an API on this machine, over HTTP) also uploads to
- * that API, whose local file store takes the files, and gets no HTTPS-only header, which would break it.
+ * The headers for a build that calls `apiBaseUrl` and shows logos from `filesBaseUrl`, the backend's public file address
+ * (`R2_PUBLIC_BASE_URL`). A deployed build must name it. A local build (an API on this machine, over HTTP) gets no
+ * HTTPS-only header, which would break it, and takes pictures from its API's local file store or any https address,
+ * because a developer's backend may use either.
  */
-export function securityHeaders(apiBaseUrl: string): SecurityHeader[] {
+export function securityHeaders(apiBaseUrl: string, filesBaseUrl?: string): SecurityHeader[] {
   const api = new URL(apiBaseUrl);
   const local = LOCAL_HOSTS.has(api.hostname);
+  if (!local && !filesBaseUrl) {
+    throw new Error(
+      'NEXT_PUBLIC_FILES_BASE_URL is required for a build that is not local: the public file address',
+    );
+  }
+  const pictures = local ? `${api.origin} https:` : new URL(filesBaseUrl!).origin;
   const policy = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    // Logos and pictures come from the public file address, which the API names (API design 15.1).
-    "img-src 'self' data: blob: https:",
+    // Logos come from the public file address (API design 15.1).
+    `img-src 'self' data: blob: ${pictures}`,
     "font-src 'self'",
     `connect-src 'self' ${api.origin} ${UPLOAD_ORIGIN}`,
     "object-src 'none'",
