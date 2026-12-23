@@ -143,9 +143,11 @@ test('Super Admin starts a legal export of an Institution, watches it finish and
   await expect(page.getByRole('button', { name: 'Export data' })).toBeEnabled();
   expect(await axeViolations(page)).toEqual([]);
 
-  const download = page.waitForEvent('download');
+  // The console hands the short-lived link to the browser, which saves the attachment. WebKit raises no download
+  // event for a response the test fulfils, so the check is that the browser asked for the file itself.
+  const fileRequest = page.waitForRequest(FILE_URL);
   await table.getByRole('button', { name: /Download the export started/ }).click();
-  expect((await download).suggestedFilename()).toBe('institution-export-SVHS-2026-12-23.zip');
+  expect((await fileRequest).isNavigationRequest()).toBe(true);
 });
 
 test('the API refuses a second export while one runs, and the dialog says so', async ({ page }) => {
