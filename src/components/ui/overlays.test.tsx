@@ -72,6 +72,36 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('open');
   });
 
+  it('tells its owner of a close by the browser, and shows itself again while the owner keeps it open', async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Edit">
+        x
+      </Dialog>,
+    );
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+    dialog.close();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(dialog).toHaveAttribute('open');
+  });
+
+  it('says nothing when its owner closes it', async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Dialog open onClose={onClose} title="Edit">
+        x
+      </Dialog>,
+    );
+    rerender(
+      <Dialog open={false} onClose={onClose} title="Edit">
+        x
+      </Dialog>,
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('is 480 px to confirm and 640 px for a form, and a bottom sheet on a phone', () => {
     const { rerender } = render(
       <Dialog open onClose={() => {}} title="A">
