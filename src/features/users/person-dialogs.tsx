@@ -4,7 +4,14 @@ import { useState } from 'react';
 import { FormDialog, useServerErrors, type WriteState } from '@/components/shell/form-dialog';
 import { TextField } from '@/components/ui/text-field';
 import { Textarea } from '@/components/ui/textarea';
-import { emailProblem, emptyPerson, personBody, personErrors, type PersonForm } from './person-form';
+import {
+  emailProblem,
+  emptyPerson,
+  nameProblem,
+  personBody,
+  personErrors,
+  type PersonForm,
+} from './person-form';
 import type { NewPerson } from './types';
 
 /** PLT-09, PLT-13: a person by email, with the names the welcome email can use. Mounted only while open. */
@@ -174,6 +181,70 @@ export function ChangeEmailDialog({
         }}
         error={error ?? server.of('email')}
       />
+    </FormDialog>
+  );
+}
+
+/** PLT-53: an Owner added with a wrong name, or none. They stay signed in and are not told. */
+export function ChangeNameDialog({
+  current,
+  write,
+  onSubmit,
+  onClose,
+}: {
+  current: { firstName: string | null; lastName: string | null };
+  write: WriteState;
+  onSubmit: (name: { firstName: string; lastName: string | null }) => void;
+  onClose: () => void;
+}) {
+  const [firstName, setFirstName] = useState(current.firstName ?? '');
+  const [lastName, setLastName] = useState(current.lastName ?? '');
+  const [errors, setErrors] = useState<{ firstName?: string; lastName?: string }>({});
+  const server = useServerErrors(write.error);
+  return (
+    <FormDialog
+      title="Change name"
+      description="The new name shows in the app and the console. The person stays signed in."
+      submitLabel="Change name"
+      write={write}
+      onClose={onClose}
+      onSubmit={() => {
+        const first = firstName.trim();
+        const last = lastName.trim() || null;
+        const unchanged = first === current.firstName && last === current.lastName;
+        const found = {
+          firstName:
+            first === '' ? 'Enter a first name.' : unchanged ? 'Enter a different name.' : nameProblem(first),
+          lastName: nameProblem(lastName),
+        };
+        setErrors(found);
+        if (!found.firstName && !found.lastName) onSubmit({ firstName: first, lastName: last });
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="First name"
+          autoComplete="off"
+          autoFocus
+          requiredMark
+          value={firstName}
+          onChange={(event) => {
+            server.edit('firstName');
+            setFirstName(event.target.value);
+          }}
+          error={errors.firstName ?? server.of('firstName')}
+        />
+        <TextField
+          label="Last name"
+          autoComplete="off"
+          value={lastName}
+          onChange={(event) => {
+            server.edit('lastName');
+            setLastName(event.target.value);
+          }}
+          error={errors.lastName ?? server.of('lastName')}
+        />
+      </div>
     </FormDialog>
   );
 }

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   owners: vi.fn(),
   block: vi.fn(),
   unblock: vi.fn(),
+  changeName: vi.fn(),
   changeEmail: vi.fn(),
   resetAuthenticator: vi.fn(),
   unlock: vi.fn(),
@@ -312,6 +313,39 @@ describe('Society Owners', () => {
     expect(within(sheet).getByRole('button', { name: 'Block' })).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Remove Super Admin' })).not.toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Reset authenticator' })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Change name' })).toBeInTheDocument();
+  });
+
+  async function openRename() {
+    await openOwners();
+    await userEvent.click(screen.getByRole('button', { name: /Asha Rao/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Asha Rao' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Change name' }));
+    return screen.getByRole('dialog', { name: 'Change name' });
+  }
+
+  it('changes an Owner’s name with the version, and clears a last name left empty', async () => {
+    api.changeName.mockResolvedValue(owner());
+    const dialog = await openRename();
+    const first = within(dialog).getByLabelText(/First name/);
+    await userEvent.clear(first);
+    await userEvent.type(first, '  Meena ');
+    await userEvent.clear(within(dialog).getByLabelText(/Last name/));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
+    await waitFor(() =>
+      expect(api.changeName).toHaveBeenCalledWith('o1', { firstName: 'Meena', lastName: null, version: 2 }),
+    );
+    expect(await screen.findByText('Name changed')).toBeInTheDocument();
+  });
+
+  it('does not send the same name, or none', async () => {
+    const dialog = await openRename();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
+    expect(await within(dialog).findByText('Enter a different name.')).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText(/First name/));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change name' }));
+    expect(await within(dialog).findByText('Enter a first name.')).toBeInTheDocument();
+    expect(api.changeName).not.toHaveBeenCalled();
   });
 
   it('says no Owners match a search that finds nothing', async () => {

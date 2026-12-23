@@ -3,6 +3,8 @@ import type { SocietyOwner, SuperAdmin } from '@/features/users/types';
 export const superAdmin = (changes: Partial<SuperAdmin> = {}): SuperAdmin => ({
   id: 'u1',
   email: 'ananya.rao@bravynix.in',
+  firstName: 'Ananya',
+  lastName: 'Rao',
   displayName: 'Ananya Rao',
   accountStatus: 1,
   blockedAt: null,
@@ -17,6 +19,8 @@ export const superAdmin = (changes: Partial<SuperAdmin> = {}): SuperAdmin => ({
 export const owner = (changes: Partial<SocietyOwner> = {}): SocietyOwner => ({
   id: 'o1',
   email: 'asha@example.org',
+  firstName: 'Asha',
+  lastName: 'Rao',
   displayName: 'Asha Rao',
   accountStatus: 1,
   blockedAt: null,
