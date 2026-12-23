@@ -47,7 +47,8 @@ export function ExportTab({
   const attempt = useGuardedWrite();
   const [starting, setStarting] = useState(false);
 
-  if (recent.isError) {
+  // Only a list that never loaded replaces the tab: a failed poll keeps the runs shown and any open dialog.
+  if (recent.isError && !recent.data) {
     return (
       <div className="pt-4">
         <LoadFailed

@@ -192,6 +192,39 @@ describe('ExportTab', () => {
     expect(openDownload).not.toHaveBeenCalled();
   });
 
+  it('keeps the runs shown when a later poll of the list fails', async () => {
+    api.recent
+      .mockResolvedValueOnce(
+        exportPage([exportRun({ runStatus: 1, result: null, createdAt: new Date().toISOString() })]),
+      )
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+    show();
+    expect(await screen.findByText('Waiting to start')).toBeInTheDocument();
+    await waitFor(() => expect(api.recent).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(screen.getByRole('table', { name: 'Recent exports' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Try again|Retry/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog, the typed reason and its key when the connection drops at Start export', async () => {
+    api.recent.mockResolvedValueOnce(exportPage([])).mockRejectedValue(new TypeError('Failed to fetch'));
+    api.start
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ exportId: 'e9', runStatus: 1 });
+    show();
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByLabelText(/Legal request/));
+    await userEvent.type(within(dialog).getByLabelText(/Reason for the legal request/), LEGAL);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start export' }));
+    // The start fails and the list asked again after it fails too; the dialog stays as it was.
+    await waitFor(() => expect(api.recent).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).getByLabelText(/Reason for the legal request/)).toHaveValue(LEGAL);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start export' }));
+    await waitFor(() => expect(api.start).toHaveBeenCalledTimes(2));
+    const [first, second] = api.start.mock.calls;
+    expect(second![2]).toBe(first![2]);
+  });
+
   it('says the list could not be loaded, with a retry', async () => {
     api.recent.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-1'));
     show();
