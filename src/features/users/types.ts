@@ -1,7 +1,9 @@
-/** The account fields PLT-12 and PLT-11 share, and what PLT-15 to PLT-17 answer (API design 10.4d). */
+/** The account fields PLT-12 and PLT-11 share, and what PLT-15 to PLT-17 and PLT-53 answer (API design 10.4d). */
 export interface Account {
   id: string;
   email: string;
+  firstName: string | null;
+  lastName: string | null;
   displayName: string;
   /** 1 active, 2 blocked, 0 inactive (a Pending account is reported Active). */
   accountStatus: number;

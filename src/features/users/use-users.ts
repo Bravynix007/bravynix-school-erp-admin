@@ -45,6 +45,10 @@ export const useUnblockAccount = (userId: string) =>
   useUserWrite((body: { version: number }) => usersApi.unblock(userId, body));
 export const useChangeEmail = (userId: string) =>
   useUserWrite((body: { email: string; version: number }) => usersApi.changeEmail(userId, body));
+export const useChangeName = (userId: string) =>
+  useUserWrite((body: { firstName: string; lastName: string | null; version: number }) =>
+    usersApi.changeName(userId, body),
+  );
 export const useResetAuthenticator = (userId: string) =>
   useUserWrite(() => usersApi.resetAuthenticator(userId));
 export const useUnlockAccount = (userId: string) =>

@@ -3,6 +3,8 @@ import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from 
 const admin = (changes: object = {}) => ({
   id: 'u1',
   email: 'ananya.rao@bravynix.in',
+  firstName: 'Ananya',
+  lastName: 'Rao',
   displayName: 'Ananya Rao',
   accountStatus: 1,
   blockedAt: null,
@@ -16,6 +18,8 @@ const admin = (changes: object = {}) => ({
 const owner = {
   id: 'o1',
   email: 'asha@example.org',
+  firstName: 'Asha',
+  lastName: 'Rao',
   displayName: 'Asha Rao',
   accountStatus: 1,
   blockedAt: null,
@@ -84,6 +88,29 @@ test('Society Owners are listed with their Society, and open to their account ac
   const sheet = page.getByRole('dialog', { name: 'Asha Rao' });
   await expect(sheet.getByRole('link', { name: 'Sri Vidya Educational Society' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Remove Super Admin' })).toHaveCount(0);
+});
+
+test('an Owner’s name is changed from their panel', async ({ page }) => {
+  await signIn(page);
+  let renamed: unknown;
+  await mockApi(page, 'platform/super-admins', () => envelope([admin()]));
+  await mockApi(page, 'platform/society-owners*', () => ({
+    ...envelope([owner]),
+    meta: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+  }));
+  await mockApi(page, 'platform/users/o1/name', (route) => {
+    renamed = route.request().postDataJSON();
+    return envelope(owner);
+  });
+  await page.goto('/users/?tab=owners');
+  await page.getByRole('button', { name: /Asha Rao/ }).click();
+  await page.getByRole('dialog', { name: 'Asha Rao' }).getByRole('button', { name: 'Change name' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change name' });
+  await dialog.getByLabel(/First name/).fill('Meena');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Change name' }).click();
+  await expect(page.getByText('Name changed')).toBeVisible();
+  expect(renamed).toEqual({ firstName: 'Meena', lastName: 'Rao', version: 2 });
 });
 
 test('focus goes back to what opened a dialog, and to the row when the sheet closes', async ({ page }) => {

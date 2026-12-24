@@ -10,7 +10,7 @@ export interface OwnerListQuery {
   q: string;
 }
 
-/** The people and account calls PLT-09 to PLT-18 and PLT-41 (API design 10.4d). */
+/** The people and account calls PLT-09 to PLT-18, PLT-41 and PLT-53 (API design 10.4d). */
 export function createUsersApi(client: ApiClient = api) {
   const platform = 'platform';
   return {
@@ -37,6 +37,8 @@ export function createUsersApi(client: ApiClient = api) {
       client.data<Account>(`${platform}/users/${userId}/unblock`, { method: 'POST', body }),
     changeEmail: (userId: string, body: { email: string; version: number }) =>
       client.data<Account>(`${platform}/users/${userId}/email`, { method: 'PUT', body }),
+    changeName: (userId: string, body: { firstName: string; lastName: string | null; version: number }) =>
+      client.data<Account>(`${platform}/users/${userId}/name`, { method: 'PUT', body }),
     resetAuthenticator: (userId: string) =>
       client.data<{ id: string; authenticatorSetUp: false }>(`${platform}/users/${userId}/mfa`, {
         method: 'DELETE',

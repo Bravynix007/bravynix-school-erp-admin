@@ -13,22 +13,24 @@ import { useToast } from '@/components/ui/toast';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { societyWorkspaceHref } from '@/features/societies/societies-list';
 import { formatInstant } from '@/lib/format/date';
-import { ChangeEmailDialog, ReasonDialog } from './person-dialogs';
+import { ChangeEmailDialog, ChangeNameDialog, ReasonDialog } from './person-dialogs';
 import { ACCOUNT_BLOCKED, isSuperAdmin, type Person } from './types';
 import {
   useBlockAccount,
   useChangeEmail,
+  useChangeName,
   useRemoveSuperAdmin,
   useResetAuthenticator,
   useUnblockAccount,
   useUnlockAccount,
 } from './use-users';
 
-type Action = 'block' | 'unblock' | 'email' | 'unlock' | 'reset' | 'remove';
+type Action = 'block' | 'unblock' | 'name' | 'email' | 'unlock' | 'reset' | 'remove';
 
 /**
  * One person and what the Super Admin can do to the account: block, unblock, change email, support unlock
- * (PLT-15 to PLT-17, PLT-41), and for a Super Admin reset the authenticator and remove the role (PLT-18, PLT-14).
+ * (PLT-15 to PLT-17, PLT-41), for an Owner change the name (PLT-53), and for a Super Admin reset the authenticator
+ * and remove the role (PLT-18, PLT-14).
  * `reload` refetches the list, so a version conflict is answered with the latest account.
  */
 export function PersonSheet({
@@ -47,12 +49,13 @@ export function PersonSheet({
   const [action, setAction] = useState<Action | null>(null);
   const block = useBlockAccount(person.id);
   const unblock = useUnblockAccount(person.id);
+  const changeName = useChangeName(person.id);
   const changeEmail = useChangeEmail(person.id);
   const unlock = useUnlockAccount(person.id);
   const reset = useResetAuthenticator(person.id);
   const remove = useRemoveSuperAdmin();
 
-  const writes = { block, unblock, email: changeEmail, unlock, reset, remove };
+  const writes = { block, unblock, name: changeName, email: changeEmail, unlock, reset, remove };
   const blocked = person.accountStatus === ACCOUNT_BLOCKED;
   const admin = isSuperAdmin(person);
 
@@ -95,6 +98,11 @@ export function PersonSheet({
             ) : (
               <Button variant="secondary" onClick={() => setAction('block')}>
                 Block
+              </Button>
+            )}
+            {admin ? null : (
+              <Button variant="secondary" onClick={() => setAction('name')}>
+                Change name
               </Button>
             )}
             <Button variant="secondary" onClick={() => setAction('email')}>
@@ -187,6 +195,20 @@ export function PersonSheet({
             />
           ) : null}
         </ConfirmDialog>
+      ) : null}
+
+      {action === 'name' ? (
+        <ChangeNameDialog
+          current={person}
+          write={write('name')}
+          onClose={close}
+          onSubmit={(name) =>
+            attempt(
+              (settled) => changeName.mutate({ ...name, version: person.version }, settled),
+              () => finish('Name changed'),
+            )
+          }
+        />
       ) : null}
 
       {action === 'email' ? (
