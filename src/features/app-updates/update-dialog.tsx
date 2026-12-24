@@ -76,8 +76,10 @@ export function UpdateDialog({
         }}
         onConfirm={() => send(body)}
       >
-        <p className="rounded-md border border-line bg-sunken p-3 text-body break-all">{body.updateUrl}</p>
-        {save.isError ? <WriteError error={save.error} onReload={onReload} /> : null}
+        <div className="flex flex-col gap-3">
+          {save.isError ? <WriteError error={save.error} onReload={onReload} /> : null}
+          <p className="rounded-md border border-line bg-sunken p-3 text-body break-all">{body.updateUrl}</p>
+        </div>
       </ConfirmDialog>
     );
   }
