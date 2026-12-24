@@ -1,4 +1,4 @@
-import type { SetRateBody } from './types';
+import type { PriceRate, SetRateBody } from './types';
 
 /** The rate dialog's fields as typed (API design 10.22, PLT-23). */
 export interface RateForm {
@@ -8,6 +8,13 @@ export interface RateForm {
 }
 
 export const emptyRate = (): RateForm => ({ rate: '', effectiveFrom: '', note: '' });
+
+/** The form as a rate already holds it, for editing that rate. */
+export const rateFormOf = (rate: PriceRate): RateForm => ({
+  rate: rate.ratePerStudentAmount,
+  effectiveFrom: rate.effectiveFromDate,
+  note: rate.note ?? '',
+});
 
 const NOTE_LIMIT = 500;
 /** The column holds eight whole digits. */

@@ -6,12 +6,14 @@ import { history, rate } from '@/test/pricing';
 import { renderScreen } from '@/test/render';
 import { PricingTab } from './pricing-tab';
 
-const api = vi.hoisted(() => ({ history: vi.fn(), set: vi.fn() }));
+const api = vi.hoisted(() => ({ history: vi.fn(), set: vi.fn(), replace: vi.fn(), remove: vi.fn() }));
 vi.mock('./pricing-api', () => ({ pricingApi: api }));
 
 beforeEach(() => {
   api.history.mockReset();
   api.set.mockReset();
+  api.replace.mockReset();
+  api.remove.mockReset();
 });
 
 const show = (canChange = true) =>
@@ -191,5 +193,123 @@ describe('PricingTab', () => {
     api.history.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'x', 'req-4'));
     show();
     expect(await screen.findByText("You don't have access to this")).toBeInTheDocument();
+  });
+
+  const EDIT = 'Edit the rate that starts 01-04-2027';
+  const DELETE = 'Delete the rate that starts 01-04-2027';
+
+  it('offers Edit and Delete on a scheduled rate only, and only Delete for a deactivated Institution', async () => {
+    api.history.mockResolvedValue(history());
+    const view = show();
+    const timeline = await screen.findByRole('list', { name: 'Rate history' });
+    const [scheduled, inForce, closed] = within(timeline).getAllByRole('listitem');
+    expect(within(scheduled!).getByRole('button', { name: EDIT })).toBeInTheDocument();
+    expect(within(scheduled!).getByRole('button', { name: DELETE })).toBeInTheDocument();
+    expect(within(inForce!).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(closed!).queryByRole('button')).not.toBeInTheDocument();
+    view.unmount();
+
+    show(false);
+    expect(await screen.findByRole('button', { name: DELETE })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: EDIT })).not.toBeInTheDocument();
+  });
+
+  it('edits a scheduled rate: the form opens with what it holds and saves what it now says', async () => {
+    api.history.mockResolvedValue([
+      rate({ id: 'r3', effectiveFromDate: '2027-04-01', inForce: false, note: 'Free first' }),
+      rate(),
+    ]);
+    api.replace.mockResolvedValue(rate({ id: 'r9' }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: EDIT }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit the rate of Sri Vidya High School' });
+    expect(within(dialog).getByLabelText(/Rate per student/)).toHaveValue('50.00');
+    expect(within(dialog).getByLabelText(/In force from/)).toHaveValue('2027-04-01');
+    expect(within(dialog).getByLabelText('Note')).toHaveValue('Free first');
+    await userEvent.clear(within(dialog).getByLabelText(/Rate per student/));
+    await userEvent.type(within(dialog).getByLabelText(/Rate per student/), '40');
+    await userEvent.clear(within(dialog).getByLabelText('Note'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save rate' }));
+    await waitFor(() =>
+      expect(api.replace).toHaveBeenCalledWith('i1', 'r3', {
+        ratePerStudentAmount: '40.00',
+        effectiveFromDate: '2027-04-01',
+      }),
+    );
+    expect(await screen.findByText('Rate saved')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.history).toHaveBeenCalledTimes(2);
+  });
+
+  it('deletes a scheduled rate after asking, and keeps focus on the pricing', async () => {
+    api.history.mockResolvedValueOnce(history());
+    api.history.mockResolvedValue(history().slice(1));
+    api.remove.mockResolvedValue({ id: 'r3', status: 0 });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: DELETE }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete this rate?' });
+    expect(dialog).toHaveTextContent('₹55.00 per student, due to start on 01-04-2027, will not be charged.');
+    expect(api.remove).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete rate' }));
+    expect(await screen.findByText('Rate deleted')).toBeInTheDocument();
+    expect(api.remove).toHaveBeenCalledWith('i1', 'r3');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/2 rates on file/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Pricing' })).toHaveFocus());
+  });
+
+  it('deletes nothing when the question is cancelled', async () => {
+    api.history.mockResolvedValue(history());
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: DELETE }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['RATE_IN_USE', 'A due was raised with this rate. Cancel that due first; a paid due keeps its rate.'],
+    ['RATE_STARTED', 'This rate has already started, so it can no longer be edited or deleted.'],
+    ['NOT_FOUND', 'This rate is no longer here. It may already have been edited or deleted.'],
+  ])('explains %s when a delete is refused, and reads the list again', async (code, message) => {
+    api.history.mockResolvedValue(history());
+    api.remove.mockRejectedValue(new ApiError(409, code, 'x', 'req-5'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: DELETE }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete rate' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(api.history).toHaveBeenCalledTimes(2);
+    // Cancel closes it, and the next question starts without the old refusal.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: DELETE }));
+    expect(within(screen.getByRole('dialog')).queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['RATE_IN_USE', 'A due was raised with this rate. Cancel that due first; a paid due keeps its rate.'],
+    ['INVALID_STATE', 'This Institution or its Society is deactivated, so its rates cannot be edited.'],
+    ['DUPLICATE', 'A rate already starts on this date. Choose another day.'],
+  ])('explains %s when an edit is refused', async (code, message) => {
+    api.history.mockResolvedValue(history());
+    api.replace.mockRejectedValue(new ApiError(409, code, 'x', 'req-6'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: EDIT }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save rate' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+  });
+
+  it('sends one delete when Delete rate is clicked twice', async () => {
+    api.history.mockResolvedValue(history());
+    api.remove.mockImplementation(() => new Promise(() => {}));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: DELETE }));
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete rate' });
+    await act(async () => {
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+    });
+    expect(api.remove).toHaveBeenCalledTimes(1);
   });
 });

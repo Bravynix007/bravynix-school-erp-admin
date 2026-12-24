@@ -135,6 +135,57 @@ test('Super Admin opens an Institution from the list, reads its rate history and
   expect(await axeViolations(page)).toEqual([]);
 });
 
+test('Super Admin edits a scheduled rate, then deletes it', async ({ page }) => {
+  await signIn(page);
+  await mockApi(page, 'platform/institutions/i1', () => envelope(institution));
+  let rates = [
+    rate('r2', '90.00', '2099-01-01', false, 'First offer'),
+    rate('r1', '50.00', '2026-06-01', true),
+  ];
+  const writes: { method: string; path: string; body: object | null }[] = [];
+  await page.route(`${API}/platform/institutions/i1/price-rates**`, async (route: Route) => {
+    const request = route.request();
+    const method = request.method();
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (method === 'GET') return route.fulfill({ status: 200, headers: cors, json: envelope(rates) });
+    const path = new URL(request.url()).pathname.split('/price-rates/')[1]!;
+    writes.push({ method, path, body: method === 'POST' ? request.postDataJSON() : null });
+    if (method === 'DELETE') {
+      rates = rates.filter((r) => r.id !== 'r3');
+      return route.fulfill({ status: 200, headers: cors, json: envelope({ id: 'r3', status: 0 }) });
+    }
+    const edited = rate('r3', '80.00', '2099-01-01', false, 'First offer');
+    rates = [edited, rates[1]!];
+    return route.fulfill({ status: 200, headers: cors, json: envelope(edited) });
+  });
+
+  await page.goto('/institutions/workspace/?id=i1&tab=pricing');
+  await page.getByRole('button', { name: 'Edit the rate that starts 01-01-2099' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(/Rate per student/)).toHaveValue('90.00');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByLabel(/Rate per student/).fill('80');
+  await dialog.getByRole('button', { name: 'Save rate' }).click();
+  await expect(page.getByText('Rate saved')).toBeVisible();
+  await expect(page.getByText('₹80.00')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete the rate that starts 01-01-2099' }).click();
+  await expect(dialog).toContainText('₹80.00 per student, due to start on 01-01-2099, will not be charged.');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Delete rate' }).click();
+  await expect(page.getByText('Rate deleted')).toBeVisible();
+  await expect(page.getByText('1 rate on file.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Pricing' })).toBeFocused();
+  expect(writes).toEqual([
+    {
+      method: 'POST',
+      path: 'r2/replace',
+      body: { ratePerStudentAmount: '80.00', effectiveFromDate: '2099-01-01', note: 'First offer' },
+    },
+    { method: 'DELETE', path: 'r3', body: null },
+  ]);
+});
+
 test('a deactivated Institution shows its rates and offers no new one', async ({ page }) => {
   await signIn(page);
   await mockApi(page, 'platform/institutions/i1', () => envelope({ ...institution, status: 0 }));

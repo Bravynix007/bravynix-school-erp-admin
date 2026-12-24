@@ -16,13 +16,28 @@ export function useRateHistory(institutionId: string) {
   });
 }
 
-/** A new rate refreshes the history; a due quote built from it (C2) is keyed under the same root. */
-export function useSetRate(institutionId: string) {
+/**
+ * A write to the rates reads the history again, and any due quote built from it (C2), which is keyed under the same
+ * root. A refused write too: the refusal means the list on screen is out of date.
+ */
+function useRateWrite<V, T>(mutationFn: (variables: V) => Promise<T>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: SetRateBody) => pricingApi.set(institutionId, body),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: pricingKeys.all });
-    },
+    mutationFn,
+    onSettled: () => client.invalidateQueries({ queryKey: pricingKeys.all }),
   });
+}
+
+export function useSetRate(institutionId: string) {
+  return useRateWrite((body: SetRateBody) => pricingApi.set(institutionId, body));
+}
+
+export function useEditRate(institutionId: string) {
+  return useRateWrite(({ rateId, body }: { rateId: string; body: SetRateBody }) =>
+    pricingApi.replace(institutionId, rateId, body),
+  );
+}
+
+export function useDeleteRate(institutionId: string) {
+  return useRateWrite((rateId: string) => pricingApi.remove(institutionId, rateId));
 }

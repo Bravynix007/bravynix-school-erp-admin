@@ -37,4 +37,24 @@ describe('pricing api', () => {
       note: 'Renewal',
     });
   });
+
+  it('edits a rate with the whole new values (PLT-59)', async () => {
+    const { api, call } = setup(ok(rate({ id: 'r9' })));
+    const body = { ratePerStudentAmount: '60.00', effectiveFromDate: '2027-04-01' };
+    expect(await api.replace('i1', 'r3', body)).toMatchObject({ id: 'r9' });
+    expect(call(0)).toMatchObject({
+      path: '/v1/platform/institutions/i1/price-rates/r3/replace',
+      method: 'POST',
+    });
+    expect(JSON.parse(String(call(0).body))).toEqual(body);
+  });
+
+  it('deletes a rate (PLT-60), with the rate ID encoded in the path', async () => {
+    const { api, call } = setup(ok({ id: 'a/../b', status: 0 }));
+    await api.remove('i1', 'a/../b');
+    expect(call(0)).toMatchObject({
+      path: '/v1/platform/institutions/i1/price-rates/a%2F..%2Fb',
+      method: 'DELETE',
+    });
+  });
 });
