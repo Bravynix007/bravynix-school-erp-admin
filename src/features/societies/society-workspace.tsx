@@ -34,7 +34,13 @@ import { MAX_OWNERS } from './owner-rows';
 import { SocietyAccess } from './society-access';
 import { SocietyLogo } from './society-logo';
 import type { SocietyDetail } from './types';
-import { useAddOwner, useDeactivateSociety, useRemoveOwner, useSociety } from './use-societies';
+import {
+  useAddOwner,
+  useDeactivateSociety,
+  useReactivateSociety,
+  useRemoveOwner,
+  useSociety,
+} from './use-societies';
 
 type Institution = SocietyDetail['institutions'][number];
 type Owner = SocietyDetail['owners'][number];
@@ -80,6 +86,8 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
   const [tab, setTab] = useUrlState('tab', 'overview', (value) => TABS.includes(value));
   const [deactivating, setDeactivating] = useState(false);
   const deactivate = useDeactivateSociety(society.id);
+  const [reactivating, setReactivating] = useState(false);
+  const reactivate = useReactivateSociety(society.id);
   const addOwner = useAddOwner(society.id);
   const removeOwner = useRemoveOwner(society.id);
   const [addingOwner, setAddingOwner] = useState(false);
@@ -88,6 +96,8 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
   const attempt = useGuardedWrite();
   // Where focus lands when a removed Owner's own button is gone (DESIGN.md 15).
   const ownersRef = useRef<HTMLDivElement>(null);
+  // Likewise for the Reactivate button, which the Society's other actions replace.
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const deactivated = society.status === 0;
 
@@ -138,23 +148,34 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
           </>
         }
         actions={
-          deactivated ? undefined : (
-            <>
-              <LinkButton href={societyEditHref(society.id)} variant="secondary">
-                Edit
-              </LinkButton>
-              <Button variant="secondary" onClick={() => setDeactivating(true)}>
-                Deactivate
-              </Button>
-            </>
-          )
+          <div
+            ref={actionsRef}
+            role="group"
+            aria-label="Society actions"
+            tabIndex={-1}
+            className="flex gap-2"
+          >
+            {deactivated ? (
+              <Button onClick={() => setReactivating(true)}>Reactivate</Button>
+            ) : (
+              <>
+                <LinkButton href={societyEditHref(society.id)} variant="secondary">
+                  Edit
+                </LinkButton>
+                <Button variant="secondary" onClick={() => setDeactivating(true)}>
+                  Deactivate
+                </Button>
+              </>
+            )}
+          </div>
         }
       />
 
       <div className="flex flex-col gap-4">
         {deactivated ? (
           <InlineAlert tone="info">
-            This Society is deactivated. Its people can no longer sign in to it, and nothing was deleted.
+            This Society is deactivated. Its people cannot sign in to it until you reactivate it, and nothing
+            was deleted.
           </InlineAlert>
         ) : null}
         <Tabs
@@ -340,7 +361,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
       <ConfirmDialog
         open={deactivating}
         title={`Deactivate ${society.name}?`}
-        consequence="Its Owners, Institution Admins and staff are signed out and can no longer sign in to it. Nothing is deleted, but it cannot be reactivated from the console yet."
+        consequence="Its Owners, Institution Admins and staff are signed out and can no longer sign in to it. Nothing is deleted, and you can reactivate it later."
         confirmLabel="Deactivate Society"
         tone="danger"
         loading={deactivate.isPending}
@@ -366,6 +387,40 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
             error={deactivate.error}
             onReload={() => {
               deactivate.reset();
+              reload();
+            }}
+          />
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={reactivating}
+        title={`Reactivate ${society.name}?`}
+        consequence="Its Owners, Institution Admins and staff can sign in to it again. Blocks on it stay as they are."
+        confirmLabel="Reactivate Society"
+        loading={reactivate.isPending}
+        onCancel={() => {
+          reactivate.reset();
+          setReactivating(false);
+        }}
+        onConfirm={() =>
+          attempt(
+            (settled) => reactivate.mutate(undefined, settled),
+            () => {
+              setReactivating(false);
+              toast.success(`${society.name} reactivated`);
+              window.setTimeout(() => actionsRef.current?.focus(), 0);
+            },
+          )
+        }
+      >
+        {reactivate.isError ? (
+          <WriteError
+            error={reactivate.error}
+            overrides={{ INVALID_STATE: 'This Society is already active. Reload to see it.' }}
+            onReload={() => {
+              reactivate.reset();
+              setReactivating(false);
               reload();
             }}
           />

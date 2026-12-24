@@ -20,7 +20,7 @@ export function statusQuery(status: string): { status?: number } {
   return {};
 }
 
-/** The Society calls PLT-02 to PLT-06 (API design 10.4b), its logo PLT-48 and the Owner seats PLT-09, PLT-10. */
+/** The Society calls PLT-02 to PLT-06 and PLT-54 (API design 10.4b), its logo PLT-48 and the Owner seats PLT-09, PLT-10. */
 export function createSocietiesApi(client: ApiClient = api) {
   const base = 'platform/societies';
   return {
@@ -43,6 +43,10 @@ export function createSocietiesApi(client: ApiClient = api) {
       client.data<Society>(`${base}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
     deactivate: (id: string) =>
       client.data<{ id: string; status: 0 }>(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    reactivate: (id: string) =>
+      client.data<{ id: string; status: 1 }>(`${base}/${encodeURIComponent(id)}/reactivate`, {
+        method: 'POST',
+      }),
     /** PLT-48: sets the Society's logo to an uploaded Ready file, or clears it with `null`. */
     setLogo: (id: string, logoFileId: string | null) =>
       client.data<Society>(`${base}/${encodeURIComponent(id)}/logo`, { method: 'PUT', body: { logoFileId } }),

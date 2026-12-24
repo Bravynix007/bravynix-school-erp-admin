@@ -31,6 +31,15 @@ describe('societies api', () => {
     expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ logoFileId: null });
   });
 
+  it('reactivates with a POST that carries no body (PLT-54)', async () => {
+    const fetch = fakeFetch(ok({ id: 's1', status: 1 }));
+    const api = createSocietiesApi(new ApiClient({ baseUrl: 'http://api.test/v1', fetch }));
+    await expect(api.reactivate('s1')).resolves.toEqual({ id: 's1', status: 1 });
+    expect(String(fetch.mock.calls[0]![0])).toBe('http://api.test/v1/platform/societies/s1/reactivate');
+    expect(fetch.mock.calls[0]![1]?.method).toBe('POST');
+    expect(fetch.mock.calls[0]![1]?.body).toBeUndefined();
+  });
+
   it('asks for the page, limit and sort it was given', async () => {
     const params = await listed(base);
     expect(params.get('page')).toBe('2');

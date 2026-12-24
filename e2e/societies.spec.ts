@@ -136,6 +136,26 @@ test('deactivating asks first, says what happens, and returns to the list', asyn
   expect(deactivated).toBe(true);
 });
 
+test('a deactivated Society can be reactivated from its page', async ({ page }) => {
+  await signIn(page);
+  let status = 0;
+  await mockApi(page, 'platform/societies/s1', () => envelope(detail({ status })));
+  await mockApi(page, 'platform/societies/s1/reactivate', (route) => {
+    expect(route.request().method()).toBe('POST');
+    status = 1;
+    return envelope({ id: 's1', status: 1 });
+  });
+
+  await page.goto('/societies/workspace/?id=s1');
+  await page.getByRole('button', { name: 'Reactivate' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/can sign in to it again/)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Reactivate Society' }).click();
+  await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
+
 test('the open tab and the list search survive a refresh', async ({ page }) => {
   await signIn(page);
   await mockApi(page, 'platform/societies/s1', () => envelope(detail()));
