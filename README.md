@@ -1,8 +1,8 @@
 # bravynix-school-erp-admin
 
-The BravyNix School ERP **Super Admin console**: onboarding, deactivating and reactivating Societies
-and their Institutions, platform dues and pricing, access pause, messages to every school, forced
-app updates, AI reports and the audit log. Only Super Admins (at most three) sign in here; everyone
+The BravyNix School ERP **Super Admin console**: onboarding, deactivating and reactivating Societies,
+a view of their Institutions, platform dues and pricing, access pause, messages to every school,
+forced app updates, AI reports and the audit log. Only Super Admins (at most three) sign in here; everyone
 else uses the Flutter app.
 
 Built with Next.js 16 (App Router, TypeScript) and **statically exported**: `npm run build`
