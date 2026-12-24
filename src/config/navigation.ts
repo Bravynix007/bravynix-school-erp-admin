@@ -1,6 +1,7 @@
 import type { Route } from 'next';
 import {
   IconBuildingCommunity,
+  IconDeviceMobile,
   IconLayoutDashboard,
   IconListDetails,
   IconReceipt2,
@@ -24,7 +25,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** The sidebar: the only global navigation, 10 destinations (DESIGN.md 9, 13). */
+/** The sidebar: the only global navigation, 11 destinations (DESIGN.md 9, 13). */
 export const navigation: NavGroup[] = [
   {
     title: 'Overview',
@@ -56,6 +57,7 @@ export const navigation: NavGroup[] = [
     items: [
       { label: 'Users', href: '/users', icon: IconUsers },
       { label: 'Messages', href: '/messages', icon: IconSend },
+      { label: 'App updates', href: '/app-updates', icon: IconDeviceMobile },
       { label: 'Masters', href: '/masters', icon: IconListDetails },
     ],
   },
