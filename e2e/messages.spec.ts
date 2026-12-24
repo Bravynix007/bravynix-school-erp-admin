@@ -64,3 +64,30 @@ test('a failed send of a long message is in view on a phone', async ({ page }) =
   await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test('a long link or word in a message leaves the other columns in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await signIn(page);
+  await mockApi(page, 'platform/messages*', () => ({
+    ...envelope([
+      {
+        id: 'm1',
+        audienceType: 3,
+        title: 'M'.repeat(100),
+        body: `Read it at https://downloads.example/${'a'.repeat(80)}`,
+        recipientCount: 12480,
+        createdBy: { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' },
+        createdAt: '2026-12-24T08:00:00.000Z',
+      },
+    ]),
+    meta: meta(1),
+  }));
+  await page.goto('/messages/');
+  const table = page.getByRole('table', { name: 'Messages sent' });
+  await expect(table.getByText('12,480')).toBeVisible();
+
+  const beyond = await table.evaluate(
+    (el) => el.getBoundingClientRect().width - el.parentElement!.clientWidth,
+  );
+  expect(beyond).toBeLessThanOrEqual(0);
+});

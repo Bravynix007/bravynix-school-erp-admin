@@ -24,10 +24,11 @@ const COLUMNS: Column<Message>[] = [
     header: 'Message',
     primary: true,
     cell: (row) => (
-      <>
+      // A link or a word with no space must break, or it widens the column and the table's box cuts off the rest.
+      <span className="block wrap-anywhere">
         <span className="block font-medium">{row.title}</span>
         <span className="block text-caption whitespace-pre-line text-ink-secondary">{row.body}</span>
-      </>
+      </span>
     ),
   },
   { key: 'audience', header: 'To', cell: (row) => AUDIENCES[row.audienceType].short },
