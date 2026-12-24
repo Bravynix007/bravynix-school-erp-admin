@@ -69,13 +69,15 @@ describe('AppUpdatesPage', () => {
     expect(within(table).getByText('Never')).toBeInTheDocument();
   });
 
-  it('confirms a forced update before saving it', async () => {
+  it('confirms a forced update before saving it, then reads the list again', async () => {
+    api.list.mockResolvedValueOnce([row(1), row(2)]).mockResolvedValue([forced, row(2)]);
     renderScreen(<AppUpdatesPage />);
     const dialog = await open('Android');
     await fill(dialog, '1.2.0', APK);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Review' }));
     const confirm = screen.getByRole('dialog', { name: 'Force the Android update?' });
     expect(within(confirm).getByText(/older than 1.2.0 is stopped/)).toBeInTheDocument();
+    expect(within(confirm).getByText(APK)).toBeInTheDocument();
     expect(api.set).not.toHaveBeenCalled();
 
     await userEvent.click(within(confirm).getByRole('button', { name: 'Force update' }));
@@ -83,6 +85,7 @@ describe('AppUpdatesPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.set).toHaveBeenCalledWith(1, { version: 1, minimumVersion: '1.2.0', updateUrl: APK });
     expect(screen.getByText('Saved the Android app settings')).toBeInTheDocument();
+    expect(await screen.findByText('1.2.0')).toBeInTheDocument();
   });
 
   it('keeps what was typed when going back from the confirmation', async () => {
@@ -122,6 +125,16 @@ describe('AppUpdatesPage', () => {
     expect(within(dialog).getByText('Write the version as 1.2.0.')).toBeInTheDocument();
     expect(within(dialog).getByText('Add the link the app is downloaded from.')).toBeInTheDocument();
     expect(api.set).not.toHaveBeenCalled();
+
+    await userEvent.type(within(dialog).getByLabelText(/Oldest version allowed/), '.0');
+    expect(within(dialog).queryByText('Write the version as 1.2.0.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Add the link the app is downloaded from.')).not.toBeInTheDocument();
+  });
+
+  it('takes a link no longer than the API keeps', async () => {
+    renderScreen(<AppUpdatesPage />);
+    const dialog = await open('Android');
+    expect(within(dialog).getByLabelText(/Download link/)).toHaveAttribute('maxlength', '500');
   });
 
   it('reloads the row when someone else changed it first', async () => {
@@ -153,9 +166,26 @@ describe('AppUpdatesPage', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Force update' }));
     await waitFor(() => expect(api.set).toHaveBeenCalled());
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Back' }));
-    expect(
-      await within(screen.getByRole('dialog')).findByText('This link cannot be used.'),
-    ).toBeInTheDocument();
+    const form = screen.getByRole('dialog');
+    expect(await within(form).findByText('This link cannot be used.')).toBeInTheDocument();
+
+    await userEvent.type(within(form).getByLabelText(/Download link/), '?v=2');
+    expect(within(form).queryByText('This link cannot be used.')).not.toBeInTheDocument();
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(within(form).getByRole('button', { name: 'Review' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('drops a refusal about no field on going back', async () => {
+    api.set.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-4'));
+    renderScreen(<AppUpdatesPage />);
+    const dialog = await open('Android');
+    await fill(dialog, '1.2.0', APK);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Review' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Force update' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Back' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('offers to try again when the list cannot be read', async () => {

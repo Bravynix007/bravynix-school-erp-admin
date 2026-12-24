@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { FormDialog, useServerErrors } from '@/components/shell/form-dialog';
+import { FormDialog } from '@/components/shell/form-dialog';
 import { WriteError } from '@/components/shell/write-error';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast';
+import { fieldErrorsOf } from '@/lib/api/field-errors';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import type { AppVersion, UpdateAppVersionBody } from './types';
 import {
@@ -39,13 +40,13 @@ export function UpdateDialog({
   const [errors, setErrors] = useState<ReturnType<typeof updateFormErrors>>({});
   const [confirming, setConfirming] = useState(false);
   const save = useSetAppVersion(row.platform);
-  const server = useServerErrors(save.error);
+  const refused = fieldErrorsOf(save.error);
   const attempt = useGuardedWrite();
   const { name, app } = PLATFORMS[row.platform];
   const body = updateBody(row, form);
 
   const change = (field: keyof UpdateForm, value: string) => {
-    server.edit(field);
+    // A refusal was about the old value: nothing of it may show beside the new one, or in the confirmation.
     if (save.isError) save.reset();
     setErrors({});
     setForm((current) => ({ ...current, [field]: value }));
@@ -71,7 +72,7 @@ export function UpdateDialog({
         loading={save.isPending}
         onCancel={() => {
           // A refusal that names a field is read beside it, so it stays for the form; any other goes.
-          if (!server.of('minimumVersion') && !server.of('updateUrl')) save.reset();
+          if (!refused.minimumVersion && !refused.updateUrl) save.reset();
           setConfirming(false);
         }}
         onConfirm={() => send(body)}
@@ -106,7 +107,7 @@ export function UpdateDialog({
         inputMode="decimal"
         value={form.minimumVersion}
         onChange={(event) => change('minimumVersion', event.target.value)}
-        error={errors.minimumVersion ?? server.of('minimumVersion')}
+        error={errors.minimumVersion ?? refused.minimumVersion}
       />
       <TextField
         label="Download link"
@@ -115,7 +116,7 @@ export function UpdateDialog({
         maxLength={URL_MAX}
         value={form.updateUrl}
         onChange={(event) => change('updateUrl', event.target.value)}
-        error={errors.updateUrl ?? server.of('updateUrl')}
+        error={errors.updateUrl ?? refused.updateUrl}
       />
     </FormDialog>
   );
