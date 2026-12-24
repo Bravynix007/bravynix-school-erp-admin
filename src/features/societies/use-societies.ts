@@ -47,6 +47,8 @@ export const useUpdateSociety = (id: string) =>
 
 export const useDeactivateSociety = (id: string) => useSocietyWrite(() => societiesApi.deactivate(id));
 
+export const useReactivateSociety = (id: string) => useSocietyWrite(() => societiesApi.reactivate(id));
+
 /** The longest side a logo is stored at: sharp in every place it is shown, and small in the store. */
 export const LOGO_MAX_SIDE = 512;
 

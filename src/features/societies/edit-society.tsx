@@ -88,7 +88,7 @@ function EditForm({ society, reload }: { society: SocietyDetail; reload: () => v
         }
       />
       {society.status === 0 ? (
-        <InlineAlert tone="info">This Society is deactivated and can no longer be edited.</InlineAlert>
+        <InlineAlert tone="info">This Society is deactivated. Reactivate it to edit it.</InlineAlert>
       ) : (
         <form
           noValidate

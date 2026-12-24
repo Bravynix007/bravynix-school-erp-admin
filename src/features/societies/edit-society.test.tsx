@@ -100,7 +100,7 @@ describe('EditSociety', () => {
   it('does not offer a form for a deactivated Society', async () => {
     api.get.mockResolvedValue(society({ status: 0 }));
     renderScreen(<EditSociety />);
-    expect(await screen.findByText(/deactivated and can no longer be edited/)).toBeInTheDocument();
+    expect(await screen.findByText(/Reactivate it to edit it/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 });
