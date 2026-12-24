@@ -1,8 +1,9 @@
 # bravynix-school-erp-admin
 
-The BravyNix School ERP **Super Admin console**: onboarding Societies and Institutions, platform
-dues and pricing, access pause, AI reports and the audit log. Only Super Admins (at most three)
-sign in here; everyone else uses the Flutter app.
+The BravyNix School ERP **Super Admin console**: onboarding, deactivating and reactivating Societies
+and their Institutions, platform dues and pricing, access pause, messages to every school, forced
+app updates, AI reports and the audit log. Only Super Admins (at most three) sign in here; everyone
+else uses the Flutter app.
 
 Built with Next.js 16 (App Router, TypeScript) and **statically exported**: `npm run build`
 writes plain HTML, CSS and JS to `out/`, which a static host serves (system design 6.1,
@@ -126,7 +127,7 @@ one restores it.
 ```
 src/
   app/                    Routes only (App Router). (auth) = sign-in card, (console) = shell
-  features/<module>/      Screens, forms and hooks for one module (auth today)
+  features/<module>/      Screens, forms and hooks for one module
   components/ui/          Design-system primitives: Button, fields (TextField, Select, MoneyField...),
                           DataTable, FilterBar, Tabs, KpiTile, Timeline, StatusChip... Shown on /gallery
                           (local and staging builds only)
