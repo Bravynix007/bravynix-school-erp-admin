@@ -66,6 +66,26 @@ describe('MessagesPage', () => {
     expect(await screen.findByText('No messages yet')).toBeInTheDocument();
   });
 
+  it('says the list could not be read, and reads it again on request', async () => {
+    api.list.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-1'));
+    renderScreen(<MessagesPage />);
+    expect(await screen.findByText('INTERNAL_ERROR')).toBeInTheDocument();
+    expect(screen.queryByText('No messages yet')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Try again|Retry/ }));
+    expect(await screen.findByText('No messages yet')).toBeInTheDocument();
+  });
+
+  it('writes a large number of people the Indian way, and reads the next page when asked', async () => {
+    api.list.mockResolvedValue({
+      items: [{ ...message, recipientCount: 116309 }],
+      meta: { page: 1, limit: 20, totalItems: 25, totalPages: 2 },
+    });
+    renderScreen(<MessagesPage />);
+    expect(await screen.findByText('1,16,309')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Next/ }));
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(2, 20));
+  });
+
   it('does not move on until who gets it, the title and the message are filled in', async () => {
     renderScreen(<MessagesPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'New message' }));
@@ -75,6 +95,24 @@ describe('MessagesPage', () => {
     expect(within(form).getByText('Write a title.')).toBeInTheDocument();
     expect(within(form).getByText('Write the message.')).toBeInTheDocument();
     expect(api.send).not.toHaveBeenCalled();
+
+    await userEvent.type(within(form).getByLabelText(/^Title/), 'M');
+    expect(within(form).queryByText('Write a title.')).not.toBeInTheDocument();
+  });
+
+  it('takes no more than the title and message may hold', async () => {
+    renderScreen(<MessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'New message' }));
+    const form = screen.getByRole('dialog');
+    for (const [label, limit] of [
+      [/^Title/, 100],
+      [/^Message/, 1000],
+    ] as const) {
+      const field = within(form).getByLabelText(label);
+      await userEvent.click(field);
+      await userEvent.paste('x'.repeat(limit + 5));
+      expect(field).toHaveValue('x'.repeat(limit));
+    }
   });
 
   it('shows what goes to whom before sending, then sends it once', async () => {
@@ -106,6 +144,21 @@ describe('MessagesPage', () => {
     const form = screen.getByRole('dialog');
     expect(within(form).getByLabelText(/^Title/)).toHaveValue('Maintenance');
     expect(within(form).getByLabelText(/Who gets it/)).toHaveValue('3');
+  });
+
+  it('forgets a failed send once the person goes back to the form', async () => {
+    api.send.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-8'));
+    renderScreen(<MessagesPage />);
+    const confirm = await write();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Send' }));
+    const error = await within(confirm).findByRole('alert');
+    // The error stands above the message, where a long one cannot push it out of sight.
+    expect(error.compareDocumentPosition(within(confirm).getByText('Down on Sunday.'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Back' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Review' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('sends the same key again after a failure that may have got through, so nobody is told twice', async () => {

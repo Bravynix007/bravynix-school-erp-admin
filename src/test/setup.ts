@@ -18,6 +18,11 @@ if (typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototy
   };
 }
 
+// jsdom lays nothing out, so it has no scrolling. The shim lets a screen bring something into view.
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => {};
+}
+
 // Screens read their starting state from the query (DESIGN.md 13). A test that needs the router or other
 // parameters mocks `next/navigation` itself and adds `useSearchParams` from this file's pattern.
 vi.mock('next/navigation', () => ({

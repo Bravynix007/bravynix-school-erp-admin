@@ -9,6 +9,7 @@ import { TextField } from '@/components/ui/text-field';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
+import { formatCount } from '@/lib/format/count';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import {
   AUDIENCES,
@@ -31,6 +32,9 @@ const SEND_ERROR_COPY: Record<string, string> = {
 };
 
 const AUDIENCE_OPTIONS = Object.entries(AUDIENCES).map(([value, { option }]) => ({ value, label: option }));
+
+/** Scrolls the dialog to what has just appeared. */
+const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' });
 
 /**
  * PLT-55: a message to every school. It cannot be taken back, so writing it and sending it are two steps: the form,
@@ -113,18 +117,33 @@ export function MessageComposer({ onClose }: { onClose: () => void }) {
           (settled) => send.mutate({ body, idempotencyKey: keyForSend() }, settled),
           ({ recipientCount }) => {
             toast.success(
-              recipientCount === 1 ? 'Sending to 1 person' : `Sending to ${recipientCount} people`,
+              recipientCount === 1
+                ? 'Sending to 1 person'
+                : `Sending to ${formatCount(recipientCount)} people`,
             );
             onClose();
           },
         )
       }
     >
-      <div className="rounded-md border border-line bg-sunken p-3">
-        <p className="font-medium">{body.title}</p>
-        <p className="mt-1 text-body whitespace-pre-line text-ink-secondary">{body.body}</p>
+      <div className="flex flex-col gap-3">
+        {/* Above the message, and brought into view: a long one must not hide that nothing was sent. */}
+        {send.isError ? (
+          <div ref={reveal}>
+            <WriteError error={send.error} overrides={SEND_ERROR_COPY} />
+          </div>
+        ) : null}
+        {/* A long message makes the dialog scroll, so the keyboard needs somewhere inside to scroll it from. */}
+        <div
+          role="group"
+          aria-label="The message"
+          tabIndex={0}
+          className="rounded-md border border-line bg-sunken p-3"
+        >
+          <p className="font-medium break-words">{body.title}</p>
+          <p className="mt-1 text-body break-words whitespace-pre-line text-ink-secondary">{body.body}</p>
+        </div>
       </div>
-      {send.isError ? <WriteError error={send.error} overrides={SEND_ERROR_COPY} /> : null}
     </ConfirmDialog>
   );
 }

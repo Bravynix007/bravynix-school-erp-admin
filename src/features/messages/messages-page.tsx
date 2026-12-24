@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';
+import { formatCount } from '@/lib/format/count';
 import { formatStamp } from '@/lib/format/date';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { MessageComposer } from './message-composer';
@@ -34,7 +35,7 @@ const COLUMNS: Column<Message>[] = [
     key: 'people',
     header: 'People',
     align: 'end',
-    cell: (row) => <span className="tabular">{row.recipientCount}</span>,
+    cell: (row) => <span className="tabular">{formatCount(row.recipientCount)}</span>,
   },
   {
     key: 'sent',
