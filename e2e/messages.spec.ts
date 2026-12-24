@@ -1,4 +1,4 @@
-import { axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
 
 const meta = (total: number) => ({ page: 1, limit: 20, totalItems: total, totalPages: total ? 1 : 0 });
 
@@ -40,4 +40,27 @@ test('a message to every school is written, checked and sent, then listed', asyn
   await expect(page.getByText('Sending to 7 people')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Messages sent' }).getByText('All staff')).toBeVisible();
   expect(key).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test('a failed send of a long message is in view on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page);
+  await mockApi(page, 'platform/messages*', () => ({ ...envelope([]), meta: meta(0) }));
+  await page.goto('/messages/');
+  await page.getByRole('button', { name: 'New message' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/Who gets it/).selectOption('3');
+  await dialog.getByLabel(/^Title/).fill('Maintenance');
+  await dialog.getByLabel(/^Message/).fill('The app is down on Sunday.\n'.repeat(37));
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  // From here the API fails: the newest route answers.
+  await mockApi(page, 'platform/messages*', () => failure(500, 'INTERNAL_ERROR'), 500);
+  // Read to the end of the message, as someone checking it would, then send.
+  await dialog.getByText('The app is down on Sunday.').evaluate((text) => {
+    text.scrollIntoView({ block: 'end' });
+  });
+  await dialog.getByRole('button', { name: 'Send' }).click();
+
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  expect(await axeViolations(page)).toEqual([]);
 });
