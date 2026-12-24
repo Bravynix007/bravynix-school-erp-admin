@@ -215,10 +215,15 @@ describe('PricingTab', () => {
   });
 
   it('edits a scheduled rate: the form opens with what it holds and saves what it now says', async () => {
-    api.history.mockResolvedValue([
-      rate({ id: 'r3', effectiveFromDate: '2027-04-01', inForce: false, note: 'Free first' }),
-      rate(),
-    ]);
+    const scheduled = rate({
+      id: 'r3',
+      effectiveFromDate: '2027-04-01',
+      inForce: false,
+      note: 'Free first',
+    });
+    api.history.mockResolvedValueOnce([scheduled, rate()]);
+    // The edit is a new row, so the button that opened the dialog is gone.
+    api.history.mockResolvedValue([{ ...scheduled, id: 'r9' }, rate()]);
     api.replace.mockResolvedValue(rate({ id: 'r9' }));
     show();
     await userEvent.click(await screen.findByRole('button', { name: EDIT }));
@@ -239,6 +244,7 @@ describe('PricingTab', () => {
     expect(await screen.findByText('Rate saved')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.history).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Pricing' })).toHaveFocus());
   });
 
   it('deletes a scheduled rate after asking, and keeps focus on the pricing', async () => {
@@ -299,6 +305,45 @@ describe('PricingTab', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save rate' }));
     expect(await within(dialog).findByText(message)).toBeInTheDocument();
   });
+
+  it('puts focus on the pricing when a refused delete is cancelled and the rate has gone', async () => {
+    api.history.mockResolvedValueOnce(history());
+    api.history.mockResolvedValue(history().slice(1));
+    api.remove.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x', 'req-7'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: DELETE }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete rate' }));
+    await within(dialog).findByText(/This rate is no longer here/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Pricing' })).toHaveFocus());
+  });
+
+  it.each([
+    ['Set new rate', 'Set rate', () => api.set],
+    [EDIT, 'Save rate', () => api.replace],
+  ])(
+    'keeps the form and what was typed when %s fails and the rates cannot be read either',
+    async (open, submit, write) => {
+      api.history.mockResolvedValueOnce(history());
+      api.history.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'x', 'req-8'));
+      write().mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'x', 'req-8'));
+      show();
+      await userEvent.click(await screen.findByRole('button', { name: open }));
+      const dialog = screen.getByRole('dialog');
+      await userEvent.clear(within(dialog).getByLabelText('Note'));
+      await userEvent.type(within(dialog).getByLabelText('Note'), 'Typed once');
+      await userEvent.clear(within(dialog).getByLabelText(/Rate per student/));
+      await userEvent.type(within(dialog).getByLabelText(/Rate per student/), '60');
+      await userEvent.clear(within(dialog).getByLabelText(/In force from/));
+      await userEvent.type(within(dialog).getByLabelText(/In force from/), '2027-06-01');
+      await userEvent.click(within(dialog).getByRole('button', { name: submit }));
+      expect(await within(dialog).findByText('UNAVAILABLE')).toBeInTheDocument();
+      await waitFor(() => expect(api.history).toHaveBeenCalledTimes(2));
+      expect(within(dialog).getByLabelText('Note')).toHaveValue('Typed once');
+      expect(screen.getByRole('region', { name: 'Rate in force' })).toBeInTheDocument();
+    },
+  );
 
   it('sends one delete when Delete rate is clicked twice', async () => {
     api.history.mockResolvedValue(history());

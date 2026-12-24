@@ -186,6 +186,21 @@ test('Super Admin edits a scheduled rate, then deletes it', async ({ page }) => 
   ]);
 });
 
+test('a long link in a note wraps on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await mockApi(page, 'platform/institutions/i1', () => envelope(institution));
+  const link = `https://drive.example.org/${'contract'.repeat(20)}`;
+  await mockApi(page, 'platform/institutions/i1/price-rates', () =>
+    envelope([rate('r2', '90.00', '2099-01-01', false, link), rate('r1', '50.00', '2026-06-01', true)]),
+  );
+  await page.goto('/institutions/workspace/?id=i1&tab=pricing');
+  await expect(page.getByText(link)).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});
+
 test('a deactivated Institution shows its rates and offers no new one', async ({ page }) => {
   await signIn(page);
   await mockApi(page, 'platform/institutions/i1', () => envelope({ ...institution, status: 0 }));

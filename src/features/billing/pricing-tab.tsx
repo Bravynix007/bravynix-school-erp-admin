@@ -78,7 +78,8 @@ export function PricingTab({
   const [deleting, setDeleting] = useState<PriceRate | null>(null);
   const region = useRef<HTMLDivElement>(null);
 
-  // An edited or deleted rate takes its buttons with it, so focus has nowhere to return to (DESIGN.md 15).
+  // A rate that was edited or deleted, here or by someone else, takes its buttons with it, so focus may have nowhere
+  // to return to when the dialog closes (DESIGN.md 15).
   const keepFocus = () =>
     window.setTimeout(() => {
       if (document.activeElement === document.body) region.current?.focus();
@@ -86,10 +87,12 @@ export function PricingTab({
   const closeEdit = () => {
     editRate.reset();
     setEditing(null);
+    keepFocus();
   };
   const closeDelete = () => {
     deleteRate.reset();
     setDeleting(null);
+    keepFocus();
   };
 
   if (history.isPending) {
@@ -100,7 +103,8 @@ export function PricingTab({
       </div>
     );
   }
-  if (history.isError) {
+  // A read that fails after a write keeps what is on screen, so an open dialog and what was typed in it stay.
+  if (history.isError && !history.data) {
     return (
       <div className="pt-4">
         <LoadFailed
@@ -133,7 +137,7 @@ export function PricingTab({
     detail: (
       <>
         <span className="tabular">{period(span)}</span>
-        {span.rate.note ? <span className="block text-ink">{span.rate.note}</span> : null}
+        {span.rate.note ? <span className="block wrap-anywhere text-ink">{span.rate.note}</span> : null}
       </>
     ),
     actor: span.rate.createdBy,
@@ -264,7 +268,6 @@ export function PricingTab({
               (settled) => editRate.mutate({ rateId: editing.id, body }, settled),
               () => {
                 closeEdit();
-                keepFocus();
                 toast.success('Rate saved');
               },
             )
@@ -286,7 +289,6 @@ export function PricingTab({
               (settled) => deleteRate.mutate(deleting.id, settled),
               () => {
                 closeDelete();
-                keepFocus();
                 toast.success('Rate deleted');
               },
             )
