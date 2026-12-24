@@ -361,7 +361,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
       <ConfirmDialog
         open={deactivating}
         title={`Deactivate ${society.name}?`}
-        consequence="Its Owners, Institution Admins and staff are signed out and can no longer sign in to it. Nothing is deleted, and you can reactivate it later."
+        consequence="Its Owners, Institution Admins and staff are signed out and can no longer sign in to it, and parents can no longer see their children there. Nothing is deleted, and you can reactivate it later."
         confirmLabel="Deactivate Society"
         tone="danger"
         loading={deactivate.isPending}
@@ -396,7 +396,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
       <ConfirmDialog
         open={reactivating}
         title={`Reactivate ${society.name}?`}
-        consequence="Its Owners, Institution Admins and staff can sign in to it again. Blocks on it stay as they are."
+        consequence="Its Owners, Institution Admins and staff can sign in to it again, and parents see their children there again. Blocks on it stay as they are."
         confirmLabel="Reactivate Society"
         loading={reactivate.isPending}
         onCancel={() => {

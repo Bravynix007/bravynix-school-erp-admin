@@ -149,6 +149,7 @@ describe('SocietyWorkspace', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/signed out/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/parents can no longer see their children/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Society' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/societies'));
     expect(api.deactivate).toHaveBeenCalledWith('s1');
@@ -162,9 +163,11 @@ describe('SocietyWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/can sign in to it again/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/parents see their children there again/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivate Society' }));
     expect(await screen.findByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
     expect(api.reactivate).toHaveBeenCalledWith('s1');
+    expect(await screen.findByText('Sri Vidya Educational Society reactivated')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText(/This Society is deactivated/)).not.toBeInTheDocument();
     // The button that opened the dialog is gone, so focus lands on what replaced it.
@@ -182,6 +185,21 @@ describe('SocietyWorkspace', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reload' }));
     expect(await screen.findByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('forgets a failed reactivation once the confirmation is closed', async () => {
+    api.get.mockResolvedValue(society({ status: 0 }));
+    api.reactivate.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-7'));
+    renderScreen(<SocietyWorkspace />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reactivate' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reactivate Society' }));
+    expect(await within(dialog).findByText('INTERNAL_ERROR')).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+    expect(within(screen.getByRole('dialog')).queryByText('INTERNAL_ERROR')).not.toBeInTheDocument();
   });
 
   it('shows what is blocked in the header and beside each Institution', async () => {
