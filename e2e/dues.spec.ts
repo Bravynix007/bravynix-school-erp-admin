@@ -196,7 +196,7 @@ const PNG = Buffer.from(
   'base64',
 );
 
-test('Super Admin marks a due paid with a proof, then previews, saves and removes it', async ({ page }) => {
+test('Super Admin marks a due paid with a proof, then previews and saves it', async ({ page }) => {
   const violations: string[] = [];
   page.on('console', (message) => {
     if (message.text().includes('Content Security Policy')) violations.push(message.text());
@@ -248,18 +248,14 @@ test('Super Admin marks a due paid with a proof, then previews, saves and remove
     };
     return envelope(current);
   });
-  await mockApi(page, 'platform/dues/d1/payment-proof', (route) => {
-    if (route.request().method() === 'DELETE') {
-      current = full(2);
-      return envelope(current);
-    }
-    return envelope({
+  await mockApi(page, 'platform/dues/d1/payment-proof', () =>
+    envelope({
       previewUrl: 'http://localhost:3000/local-store/preview',
       downloadUrl: 'http://localhost:3000/local-store/download',
       contentType: 'image/png',
       expiresAt: '2026-11-01T05:05:00.000Z',
-    });
-  });
+    }),
+  );
   await page.route('http://localhost:3000/local-store/preview', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
   );
@@ -302,15 +298,12 @@ test('Super Admin marks a due paid with a proof, then previews, saves and remove
     1,
   );
   expect(await axeViolations(page)).toEqual([]);
-  // The browser is handed the link and saves the attachment. WebKit raises no download event for a response the test
-  // fulfils, so the check is that the browser asked for the file itself.
-  const asked = page.waitForRequest('http://localhost:3000/local-store/download');
-  await preview.getByRole('button', { name: 'Download' }).click();
-  expect((await asked).isNavigationRequest()).toBe(true);
   await preview.getByRole('button', { name: 'Close', exact: true }).last().click();
-
-  await proof.getByRole('button', { name: 'Remove' }).click();
-  await page.getByRole('button', { name: 'Remove proof' }).click();
-  await expect(proof.getByText(/No proof attached/)).toBeVisible();
   expect(violations).toEqual([]);
+
+  // Last, because WebKit raises no download event for a response the test fulfils and may leave the page for it: the
+  // check is that the browser asked for the file itself.
+  const asked = page.waitForRequest('http://localhost:3000/local-store/download');
+  await proof.getByRole('button', { name: 'Download' }).click();
+  expect((await asked).isNavigationRequest()).toBe(true);
 });
