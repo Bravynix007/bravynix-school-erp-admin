@@ -95,7 +95,7 @@ describe('the proof chosen while marking a due paid (PLT-29)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
 
     await waitFor(() => expect(api.markPaid).toHaveBeenCalledTimes(1));
-    expect(shrink).toHaveBeenCalledWith(file, 2560);
+    expect(shrink).toHaveBeenCalledWith(file, 2560, 'shorter');
     expect(upload).toHaveBeenCalledWith({ purpose: 15, institutionId: 'i1' }, small);
   });
 

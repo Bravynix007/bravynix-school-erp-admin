@@ -67,8 +67,11 @@ export const useEditDue = (id: string) => useDueWrite((body: EditDueBody) => due
 /** FIL-01 purpose 15, the proof of a platform payment (API design 15.2). */
 const PAYMENT_PROOF = 15;
 
-/** The longest side a picture of a proof is stored at: every figure on a screenshot or a slip stays readable. */
-export const PROOF_MAX_SIDE = 2560;
+/**
+ * The most a proof's picture is stored at on its shorter side: every figure on a slip stays readable, and a long
+ * scrolling screenshot keeps its width.
+ */
+export const PROOF_MAX_SHORT_SIDE = 2560;
 
 /** A file chosen as the proof, and the Institution it is uploaded for. */
 export interface ChosenProof {
@@ -79,7 +82,7 @@ export interface ChosenProof {
 async function uploadProof({ institutionId, file }: ChosenProof): Promise<string> {
   const uploaded = await uploadFile(
     { purpose: PAYMENT_PROOF, institutionId },
-    await shrinkImage(file, PROOF_MAX_SIDE),
+    await shrinkImage(file, PROOF_MAX_SHORT_SIDE, 'shorter'),
   );
   return uploaded.id;
 }

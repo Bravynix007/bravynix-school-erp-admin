@@ -40,7 +40,9 @@ function sendFailed(status: number): ApiError {
  * Sends one file the way the API asks (API design 15.1): FIL-01 for a ticket, the file straight to the store, then
  * FIL-02, where the server checks what arrived. Files never pass through the API. Every refusal is an `ApiError`, so a
  * screen shows it with the rest of its errors: `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `UPLOAD_FAILED`,
- * `UPLOAD_NOT_FOUND`, `FILE_CHECK_FAILED`, `NETWORK_ERROR` and the usual ones.
+ * `UPLOAD_NOT_FOUND`, `FILE_CHECK_FAILED`, `NETWORK_ERROR` and the usual ones. An empty file (`FILE_EMPTY`) and a
+ * file the browser cannot name a type for are refused here: FIL-01 would answer with field errors that no screen has
+ * a field for.
  */
 export async function uploadFile(
   target: UploadTarget,
@@ -48,6 +50,10 @@ export async function uploadFile(
   client: ApiClient = api,
   send: typeof fetch = (...args) => fetch(...args),
 ): Promise<UploadedFile> {
+  if (file.size === 0) throw new ApiError(400, 'FILE_EMPTY', 'This file is empty.', null);
+  if (file.type === '') {
+    throw new ApiError(415, 'FILE_TYPE_NOT_ALLOWED', "This type of file can't be used here.", null);
+  }
   const grant = await client.data<UploadGrant>('files/uploads', {
     method: 'POST',
     body: { ...target, contentType: file.type, sizeBytes: file.size, fileName: file.name },

@@ -24,6 +24,19 @@ function setUp(...replies: Parameters<typeof fakeFetch>) {
 const stored = (status = 200) => vi.fn(async () => new Response(null, { status }));
 
 describe('uploadFile', () => {
+  it.each([
+    ['an empty file', new File([], 'blank.png', { type: 'image/png' }), 'FILE_EMPTY'],
+    ['a file with no type', new File(['bytes'], 'mystery'), 'FILE_TYPE_NOT_ALLOWED'],
+  ])('refuses %s before asking for a ticket', async (_name, file, code) => {
+    const { apiFetch, client } = setUp();
+    const send = stored();
+    await expect(uploadFile({ purpose: 1, societyId: 's1' }, file, client, send)).rejects.toMatchObject({
+      code,
+    });
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('asks FIL-01 for a ticket, puts the file in the store, then confirms it with FIL-02', async () => {
     const { apiFetch, client } = setUp(grant('PUT'), ok({ id: 'f1', url: 'https://cdn.test/f1' }));
     const send = stored();
