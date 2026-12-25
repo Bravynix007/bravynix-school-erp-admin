@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatCount } from '@/lib/format/count';
+import { reveal } from '@/lib/dom/reveal';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import {
   AUDIENCES,
@@ -32,9 +33,6 @@ const SEND_ERROR_COPY: Record<string, string> = {
 };
 
 const AUDIENCE_OPTIONS = Object.entries(AUDIENCES).map(([value, { option }]) => ({ value, label: option }));
-
-/** Scrolls the dialog to what has just appeared. */
-const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' });
 
 /**
  * PLT-55: a message to every school. It cannot be taken back, so writing it and sending it are two steps: the form,

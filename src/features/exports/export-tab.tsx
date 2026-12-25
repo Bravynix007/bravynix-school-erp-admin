@@ -11,11 +11,10 @@ import { useToast } from '@/components/ui/toast';
 import { RunStatus, inProgress } from '@/lib/api/operations';
 import { formatCount } from '@/lib/format/count';
 import { formatInstant } from '@/lib/format/date';
-import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
-import { DOWNLOAD_OVERRIDES, FAILURE_COPY, START_EXPORT_OVERRIDES } from './exports-copy';
-import { StartExportDialog } from './start-export-dialog';
+import { DOWNLOAD_OVERRIDES, FAILURE_COPY } from './exports-copy';
+import { StartExport } from './start-export';
 import type { ExportRun } from './types';
-import { useDownloadExport, useRecentExports, useStartExport } from './use-exports';
+import { useDownloadExport, useRecentExports } from './use-exports';
 
 /** What a run holds once it has finished, or why it has not. */
 function outcome(run: ExportRun): string {
@@ -41,10 +40,8 @@ export function ExportTab({
   institutionName: string;
 }) {
   const recent = useRecentExports(institutionId);
-  const start = useStartExport(institutionId);
   const download = useDownloadExport();
   const toast = useToast();
-  const attempt = useGuardedWrite();
   const [starting, setStarting] = useState(false);
   // After a start the Export data button is disabled while the run goes, so focus goes to the list the run joins.
   const recentHeading = useRef<HTMLHeadingElement>(null);
@@ -157,26 +154,15 @@ export function ExportTab({
       </section>
 
       {starting ? (
-        <StartExportDialog
+        <StartExport
+          institutionId={institutionId}
           institutionName={institutionName}
-          write={{ pending: start.isPending, error: start.error, overrides: START_EXPORT_OVERRIDES }}
-          onEdit={() => {
-            if (start.isError) start.reset();
-          }}
-          onClose={() => {
-            start.reset();
+          onClose={() => setStarting(false)}
+          onStarted={() => {
             setStarting(false);
+            focusRecent.current = true;
+            toast.success('Export started. It appears below when it is ready.');
           }}
-          onSubmit={(body, key) =>
-            attempt(
-              (settled) => start.mutate({ body, key }, settled),
-              () => {
-                setStarting(false);
-                focusRecent.current = true;
-                toast.success('Export started. It appears below when it is ready.');
-              },
-            )
-          }
         />
       ) : null}
     </div>

@@ -61,6 +61,11 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 /** WCAG 2.2 AA violations a scanner can find on the page as it is now. */
 export async function axeViolations(page: Page) {
+  // A button that has just been enabled is still fading in; a scan mid-fade reads colours it never keeps.
+  await page.evaluate(async () => {
+    const fades = document.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(fades.map((fade) => fade.finished));
+  });
   await page.evaluate(axeSource);
   return page.evaluate(async () => {
     // @ts-expect-error axe is injected above

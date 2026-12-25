@@ -37,7 +37,10 @@ export function Field({ label, error, hint, requiredMark, hideLabel, id, classNa
   const describedBy = error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={controlId} className={cn('text-label font-medium text-ink', hideLabel && 'sr-only')}>
+      <label
+        htmlFor={controlId}
+        className={cn('text-label font-medium wrap-anywhere text-ink', hideLabel && 'sr-only')}
+      >
         {label}
         {requiredMark ? <span className="ml-1.5 text-caption text-ink-tertiary">Required</span> : null}
       </label>
@@ -53,7 +56,7 @@ export function Field({ label, error, hint, requiredMark, hideLabel, id, classNa
           {error}
         </p>
       ) : hint ? (
-        <p id={`${controlId}-hint`} className="text-caption text-ink-tertiary">
+        <p id={`${controlId}-hint`} className="text-caption wrap-anywhere text-ink-tertiary">
           {hint}
         </p>
       ) : null}

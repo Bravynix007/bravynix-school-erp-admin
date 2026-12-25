@@ -74,7 +74,7 @@ describe('SocietyWorkspace', () => {
     api.get.mockResolvedValue(society({ logoUrl: 'https://cdn.example/sves.png' }));
     const { container, unmount } = renderScreen(<SocietyWorkspace />);
     await screen.findByRole('heading', { name: 'Sri Vidya Educational Society', level: 1 });
-    expect(container.querySelector('h1')!.parentElement!.querySelector('img')).toHaveAttribute(
+    expect(container.querySelector('h1')!.parentElement!.parentElement!.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example/sves.png',
     );
@@ -82,7 +82,9 @@ describe('SocietyWorkspace', () => {
     api.get.mockResolvedValue(society());
     const again = renderScreen(<SocietyWorkspace />);
     await screen.findByRole('heading', { name: 'Sri Vidya Educational Society', level: 1 });
-    expect(again.container.querySelector('h1')!.parentElement!.querySelector('img')).toBeNull();
+    expect(
+      again.container.querySelector('h1')!.parentElement!.parentElement!.querySelector('img'),
+    ).toBeNull();
   });
 
   it('lists the Owners with a seat count and the Institutions on their own tabs', async () => {
@@ -270,6 +272,43 @@ describe('SocietyWorkspace', () => {
     expect(await screen.findByText(/This Society is deactivated/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('offers the deletion of a deactivated Society’s data, and no reactivation once it is scheduled', async () => {
+    api.get.mockResolvedValue(society({ status: 0 }));
+    const { unmount } = renderScreen(<SocietyWorkspace />);
+    expect(await screen.findByRole('button', { name: 'Schedule deletion' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reactivate' })).toBeInTheDocument();
+    unmount();
+
+    api.get.mockResolvedValue(society({ status: 0, deletionStatus: 1 }));
+    renderScreen(<SocietyWorkspace />);
+    expect(await screen.findByRole('region', { name: 'Deletion' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reactivate' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/This Society is deactivated/)).not.toBeInTheDocument();
+  });
+
+  it('shows only what is left of a deleted Society, with nothing to do', async () => {
+    api.get.mockResolvedValue(
+      society({ status: 0, deletionStatus: 3, deletedAt: '2027-01-23T21:05:00.000Z' }),
+    );
+    renderScreen(<SocietyWorkspace />);
+    expect(
+      await screen.findByRole('heading', { name: 'Sri Vidya Educational Society', level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Deleted')).toBeInTheDocument();
+    expect(screen.getByText(/was deleted on 24-01-2027 02:35/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schools' })).toHaveTextContent('Sri Vidya High School SVHS');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('offers no deletion while a Society is active', async () => {
+    api.get.mockResolvedValue(society());
+    renderScreen(<SocietyWorkspace />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('region', { name: 'Deletion' })).not.toBeInTheDocument();
   });
 
   it('says the record is gone for a 404 and for a link without an ID', async () => {

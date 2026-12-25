@@ -13,6 +13,7 @@ import { Mono } from '@/components/ui/mono';
 import { StatusChip } from '@/components/ui/status-chip';
 import { TextField } from '@/components/ui/text-field';
 import { useInstitution } from '@/features/institutions/use-institutions';
+import { DeletionStatus, type SocietySummary } from '@/features/societies/types';
 import { useSocietyList } from '@/features/societies/use-societies';
 import { ApiError } from '@/lib/api/api-error';
 import { apiErrorMessage } from '@/lib/api/error-copy';
@@ -42,6 +43,22 @@ const AUDIT_ERROR_COPY: Record<string, string> = {
   INVALID_VALUE: 'The last day cannot be before the first day.',
 };
 
+const isDeleted = (society: SocietySummary) => society.deletionStatus === DeletionStatus.Deleted;
+
+/**
+ * The Societies the log can name: those there are, then those whose data was deleted, whose own deletion stays in the
+ * log. PLT-02 lists the two apart.
+ */
+function useLoggedSocieties(): SocietySummary[] {
+  const query = { page: 1, limit: SOCIETIES, sort: 'name', q: '' };
+  const kept = useSocietyList({ ...query, status: '' });
+  const deleted = useSocietyList({ ...query, status: 'deleted' });
+  return useMemo(
+    () => [...(kept.data?.items ?? []), ...(deleted.data?.items ?? [])],
+    [kept.data, deleted.data],
+  );
+}
+
 /**
  * PLT-37: every change of every Society and the platform's own, newest first (PRD 7.16, 9.6). Filters are in the
  * URL, so a refresh or a shared link shows the same log. A person, Society or Institution is chosen from an entry,
@@ -61,10 +78,10 @@ export function AuditLogPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [personName, setPersonName] = useState<string | null>(null);
 
-  const societies = useSocietyList({ page: 1, limit: SOCIETIES, sort: 'name', q: '', status: '' });
-  const societyNames = useMemo(
-    () => new Map((societies.data?.items ?? []).map((society) => [society.id, society.name])),
-    [societies.data],
+  const societies = useLoggedSocieties();
+  const societiesById = useMemo(
+    () => new Map(societies.map((society) => [society.id, society])),
+    [societies],
   );
 
   const q = controls.q.trim().toLowerCase();
@@ -141,7 +158,7 @@ export function AuditLogPage() {
       header: 'Society',
       cell: (row) =>
         row.societyId ? (
-          (societyNames.get(row.societyId) ?? '…')
+          (societiesById.get(row.societyId)?.name ?? '…')
         ) : (
           <span className="text-ink-secondary">The platform</span>
         ),
@@ -172,9 +189,9 @@ export function AuditLogPage() {
             {
               key: 'society',
               label: 'Society',
-              options: (societies.data?.items ?? []).map((society) => ({
+              options: societies.map((society) => ({
                 value: society.id,
-                label: society.name,
+                label: isDeleted(society) ? `${society.name} (deleted)` : society.name,
               })),
               value: societyId,
               onChange: setSocietyId,
@@ -283,7 +300,7 @@ export function AuditLogPage() {
       {opened ? (
         <AuditSheet
           entry={opened}
-          societyName={opened.societyId ? (societyNames.get(opened.societyId) ?? null) : null}
+          society={opened.societyId ? (societiesById.get(opened.societyId) ?? null) : null}
           narrow={{
             person: (entry) => {
               setPersonName(entry.actor.displayName);

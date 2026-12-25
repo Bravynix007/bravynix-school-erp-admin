@@ -6,7 +6,7 @@ import { Dialog } from './dialog';
 
 /**
  * "Are you sure": title, one consequence sentence, then Cancel and the action
- * on the right. Danger is allowed only here (DESIGN.md 12). Focus starts on
+ * on the right. Danger is allowed here and in the deletion sheet only (DESIGN.md 12, 19). Focus starts on
  * Cancel for a danger action so Enter cannot do harm by accident.
  */
 export function ConfirmDialog({

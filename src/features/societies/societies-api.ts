@@ -9,14 +9,15 @@ export interface SocietyListQuery {
   sort: string;
   /** Sent only from 2 characters: the API refuses shorter searches (API design 10.4b). */
   q: string;
-  /** `active` or `inactive`; empty for all. */
+  /** `active`, `inactive` or `deleted`; empty for all that are not deleted. */
   status: string;
 }
 
-/** The status filter as the API's `status` parameter. */
-export function statusQuery(status: string): { status?: number } {
+/** The status filter as the API's `status` or `deleted` parameter. */
+export function statusQuery(status: string): { status?: number; deleted?: true } {
   if (status === 'active') return { status: 1 };
   if (status === 'inactive') return { status: 0 };
+  if (status === 'deleted') return { deleted: true };
   return {};
 }
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,9 +81,9 @@ describe('Dialog', () => {
     );
     const dialog = screen.getByRole<HTMLDialogElement>('dialog');
     dialog.close();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    // The browser queues the close event and the dialog is shown again a turn later: wait for both, not for a time.
+    await waitFor(() => expect(dialog).toHaveAttribute('open'));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(dialog).toHaveAttribute('open');
   });
 
   it('says nothing when its owner closes it', async () => {

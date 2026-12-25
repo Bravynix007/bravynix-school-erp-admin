@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AccountStatusChip } from '@/components/shell/account-status-chip';
 import { LoadFailed } from '@/components/shell/load-failed';
 import { EntityAvatar } from '@/components/ui/entity-avatar';
@@ -30,10 +30,13 @@ import { AddPersonDialog } from '@/features/users/person-dialogs';
 import { formatSchoolDate } from '@/lib/format/date';
 import { useGuardedWrite, useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useUrlState } from '@/lib/hooks/use-url-state';
+import { DeletedSociety } from './deleted-society';
+import { DeletionCard } from './deletion-card';
+import { DeletionStatusChip } from './deletion-status-chip';
 import { MAX_OWNERS } from './owner-rows';
 import { SocietyAccess } from './society-access';
 import { SocietyLogo } from './society-logo';
-import type { SocietyDetail } from './types';
+import { DeletionStatus, type SocietyDetail } from './types';
 import {
   useAddOwner,
   useDeactivateSociety,
@@ -55,6 +58,8 @@ export function SocietyWorkspace() {
   // An empty `?id=` is no ID: it would fetch the list as if it were one Society.
   const id = useSearchParams().get('id') || null;
   const query = useSociety(id);
+  const { refetch } = query;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   if (id === null) return <RecordNotFound listHref="/societies" listLabel="Societies" />;
   if (query.isPending) return <WorkspaceSkeleton />;
@@ -67,7 +72,8 @@ export function SocietyWorkspace() {
       />
     );
   }
-  return <Workspace society={query.data} reload={() => void query.refetch()} />;
+  if (query.data.deletionStatus === DeletionStatus.Deleted) return <DeletedSociety society={query.data} />;
+  return <Workspace society={query.data} reload={reload} />;
 }
 
 function WorkspaceSkeleton() {
@@ -100,6 +106,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const deactivated = society.status === 0;
+  const planned = society.deletionStatus > DeletionStatus.None;
 
   const institutionColumns: Column<Institution>[] = [
     {
@@ -138,6 +145,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
         status={
           <>
             <TenantStatusChip record={society} />
+            <DeletionStatusChip record={society} />
             <BlockedSectionChips sections={society.blockedSections} />
           </>
         }
@@ -156,7 +164,10 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
             className="flex gap-2"
           >
             {deactivated ? (
-              <Button onClick={() => setReactivating(true)}>Reactivate</Button>
+              // A scheduled deletion is cancelled first (PLT-54).
+              planned ? null : (
+                <Button onClick={() => setReactivating(true)}>Reactivate</Button>
+              )
             ) : (
               <>
                 <LinkButton href={societyEditHref(society.id)} variant="secondary">
@@ -172,7 +183,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
       />
 
       <div className="flex flex-col gap-4">
-        {deactivated ? (
+        {deactivated && !planned ? (
           <InlineAlert tone="info">
             This Society is deactivated. Its people cannot sign in to it until you reactivate it, and nothing
             was deleted.
@@ -299,6 +310,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
         <TabPanel idPrefix={TAB_PREFIX} value="access" active={tab === 'access'}>
           <SocietyAccess society={society} />
         </TabPanel>
+        {deactivated ? <DeletionCard society={society} reload={reload} /> : null}
       </div>
 
       {addingOwner ? (

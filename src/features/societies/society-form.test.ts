@@ -22,6 +22,8 @@ const society: Society = {
   foundedDate: '1998-06-01',
   address: { line1: '12 MG Road', line2: null, pincode: '560001' },
   status: 1,
+  deletionStatus: 0,
+  deletedAt: null,
   institutionCount: 2,
   version: 3,
   blockedSections: [],

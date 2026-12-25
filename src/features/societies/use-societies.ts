@@ -3,14 +3,22 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { shrinkImage } from '@/lib/files/shrink-image';
 import { uploadFile } from '@/lib/files/upload-file';
+import { deletionApi } from './deletion-api';
 import { societiesApi, type SocietyListQuery } from './societies-api';
 import type { NewPerson } from '@/features/users/types';
-import type { CreateSocietyBody, UpdateSocietyBody } from './types';
+import {
+  DeletionStatus,
+  type CreateSocietyBody,
+  type ScheduleDeletionBody,
+  type UpdateSocietyBody,
+} from './types';
 
 export const societyKeys = {
   all: ['societies'] as const,
   list: (query: SocietyListQuery) => [...societyKeys.all, 'list', query] as const,
   detail: (id: string) => [...societyKeys.all, 'detail', id] as const,
+  deletion: (id: string) => [...societyKeys.all, 'deletion', id] as const,
+  deletionPreview: (id: string) => [...societyKeys.all, 'deletion-preview', id] as const,
 };
 
 export function useSocietyList(query: SocietyListQuery) {
@@ -48,6 +56,35 @@ export const useUpdateSociety = (id: string) =>
 export const useDeactivateSociety = (id: string) => useSocietyWrite(() => societiesApi.deactivate(id));
 
 export const useReactivateSociety = (id: string) => useSocietyWrite(() => societiesApi.reactivate(id));
+
+/** How often the progress of a running deletion is asked again. */
+export const DELETION_POLL_MS = 5_000;
+
+/** PLT-64: where the deletion stands, asked again while it runs. Only a Society with one asks. */
+export function useDeletionState(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: societyKeys.deletion(id),
+    queryFn: () => deletionApi.state(id),
+    enabled,
+    refetchInterval: (query) =>
+      query.state.data?.deletionStatus === DeletionStatus.Deleting ? DELETION_POLL_MS : false,
+  });
+}
+
+/** PLT-61: read afresh each time the sheet opens, as the schools and their exports change. */
+export function useDeletionPreview(id: string) {
+  return useQuery({
+    queryKey: societyKeys.deletionPreview(id),
+    queryFn: () => deletionApi.preview(id),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export const useScheduleDeletion = (id: string) =>
+  useSocietyWrite((body: ScheduleDeletionBody) => deletionApi.schedule(id, body));
+
+export const useCancelDeletion = (id: string) => useSocietyWrite(() => deletionApi.cancel(id));
 
 /** The longest side a logo is stored at: sharp in every place it is shown, and small in the store. */
 export const LOGO_MAX_SIDE = 512;

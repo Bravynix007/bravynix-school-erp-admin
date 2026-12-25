@@ -85,7 +85,7 @@ describe('InstitutionWorkspace', () => {
     api.get.mockResolvedValue(institutionDetail({ logoUrl: 'https://cdn.example/svhs.png' }));
     const { container } = renderScreen(<InstitutionWorkspace />);
     await screen.findByRole('heading', { name: 'Sri Vidya High School', level: 1 });
-    expect(container.querySelector('h1')!.parentElement!.querySelector('img')).toHaveAttribute(
+    expect(container.querySelector('h1')!.parentElement!.parentElement!.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example/svhs.png',
     );

@@ -31,7 +31,7 @@ export function buttonClasses(variant: Variant = 'primary', size: 'md' | 'sm' = 
   );
 }
 
-/** Buttons per DESIGN.md 12. One primary per view; danger only inside confirm dialogs. */
+/** Buttons per DESIGN.md 12. One primary per view; danger only in a confirm dialog or the deletion sheet (19). */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     variant = 'primary',

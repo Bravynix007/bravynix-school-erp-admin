@@ -13,7 +13,7 @@ export interface Crumb {
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
   return (
     <nav aria-label="Breadcrumb">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-ink-secondary">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption wrap-anywhere text-ink-secondary">
         {items.map((item, index) => {
           const last = index === items.length - 1;
           return (
