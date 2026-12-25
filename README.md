@@ -45,8 +45,8 @@ A static export cannot send headers, so after each build `scripts/write-headers.
 list in `src/lib/security-headers.ts` next to the pages: `out/_headers` (the format Cloudflare
 Pages and Netlify read) and `out/serve.json` (for `npm start` and the Playwright checks, so every
 e2e spec runs under the real policy). The list holds a Content Security Policy (the page calls only
-itself, the API and the R2 upload address, loads pictures only from the public file address, and
-nothing may frame it), `X-Frame-Options`,
+itself, the API and the R2 store, loads pictures only from the public file address and the store,
+frames only the store for the preview of a private PDF, and nothing may frame it), `X-Frame-Options`,
 `nosniff`, `Referrer-Policy`, `Permissions-Policy` and, outside local builds, HSTS. Whatever host
 serves the console must send them on every page; a host that reads neither file needs the same
 list set in its own configuration. Check them on the live address with

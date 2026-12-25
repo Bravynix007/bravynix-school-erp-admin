@@ -7,6 +7,9 @@ export const MAX_FILE_BYTES = 5_242_880;
 /** The picture types every image purpose takes (API design 15.2). */
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
+/** What a document purpose takes: a picture or a PDF. */
+export const DOCUMENT_TYPES = [...IMAGE_TYPES, 'application/pdf'] as const;
+
 /** Where a file belongs (FIL-01): a Society's own file names the Society, every other file its Institution. */
 export type UploadTarget =
   { purpose: number; societyId: string } | { purpose: number; institutionId: string };

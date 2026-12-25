@@ -1,9 +1,9 @@
 'use client';
 
-import { useRef } from 'react';
 import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
 import { EntityAvatar } from '@/components/ui/entity-avatar';
+import { FileButton } from '@/components/ui/file-button';
 import { useToast } from '@/components/ui/toast';
 import { IMAGE_TYPES } from '@/lib/files/upload-file';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
@@ -18,7 +18,6 @@ export function SocietyLogo({ society }: { society: Society }) {
   const toast = useToast();
   const setLogo = useSetSocietyLogo(society.id);
   const attempt = useGuardedWrite();
-  const input = useRef<HTMLInputElement>(null);
   const editable = society.status !== 0;
   const hasLogo = society.logoUrl !== null;
 
@@ -43,29 +42,17 @@ export function SocietyLogo({ society }: { society: Society }) {
         </p>
         {editable ? (
           <div className="flex items-center gap-2">
-            <input
-              ref={input}
-              type="file"
-              accept={IMAGE_TYPES.join(',')}
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Logo picture"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                // Cleared, so picking the same picture again after a failure starts a new try.
-                event.target.value = '';
-                if (file) save(file);
-              }}
-            />
-            <Button
+            <FileButton
+              accept={IMAGE_TYPES}
+              inputLabel="Logo picture"
+              onFile={save}
               variant="secondary"
               size="sm"
               loading={setLogo.isPending && setLogo.variables !== null}
               aria-disabled={setLogo.isPending || undefined}
-              onClick={() => input.current?.click()}
             >
               {hasLogo ? 'Replace logo' : 'Upload logo'}
-            </Button>
+            </FileButton>
             {hasLogo ? (
               <Button
                 variant="tertiary"

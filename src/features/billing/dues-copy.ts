@@ -24,3 +24,12 @@ export const SETTLED_ERROR_COPY: Record<string, string> = {
   ...DUE_ERROR_COPY,
   INVALID_STATE: 'This due is already paid or cancelled and can no longer be changed. Reload to see it.',
 };
+
+/** Under the proof field and on a due with none (API design 15.2, purpose 15). */
+export const PROOF_HINT = 'A JPEG, PNG, WebP or PDF up to 5 MB. Only BravyNix admins can see it.';
+
+/** What the proof calls can refuse with, beyond the shared copy (PLT-65 to PLT-67). */
+export const PROOF_ERROR_COPY: Record<string, string> = {
+  INVALID_STATE: 'This Society’s data is being deleted, so no proof can be added.',
+  NOT_FOUND: 'This due has no proof any more. Close it and open it again.',
+};

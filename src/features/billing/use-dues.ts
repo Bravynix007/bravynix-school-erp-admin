@@ -1,6 +1,8 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { shrinkImage } from '@/lib/files/shrink-image';
+import { uploadFile } from '@/lib/files/upload-file';
 import { duesApi, type DueListQuery } from './dues-api';
 import type { CancelDueBody, EditDueBody, PayDueBody, RaiseDueBody } from './types';
 
@@ -62,6 +64,53 @@ export const useRaiseDue = () =>
 
 export const useEditDue = (id: string) => useDueWrite((body: EditDueBody) => duesApi.edit(id, body));
 
-export const useMarkDuePaid = (id: string) => useDueWrite((body: PayDueBody) => duesApi.markPaid(id, body));
+/** FIL-01 purpose 15, the proof of a platform payment (API design 15.2). */
+const PAYMENT_PROOF = 15;
+
+/** The longest side a picture of a proof is stored at: every figure on a screenshot or a slip stays readable. */
+export const PROOF_MAX_SIDE = 2560;
+
+/** A file chosen as the proof, and the Institution it is uploaded for. */
+export interface ChosenProof {
+  institutionId: string;
+  file: File;
+}
+
+async function uploadProof({ institutionId, file }: ChosenProof): Promise<string> {
+  const uploaded = await uploadFile(
+    { purpose: PAYMENT_PROOF, institutionId },
+    await shrinkImage(file, PROOF_MAX_SIDE),
+  );
+  return uploaded.id;
+}
+
+/** PLT-29, with the proof uploaded first when one was chosen. */
+export const useMarkDuePaid = (id: string) =>
+  useDueWrite(async ({ body, proof }: { body: PayDueBody; proof: ChosenProof | null }) =>
+    duesApi.markPaid(id, proof ? { ...body, proofFileId: await uploadProof(proof) } : body),
+  );
+
+/** PLT-65: the file becomes the proof of a Paid due, in place of any it has. */
+export const useAttachProof = (id: string) =>
+  useDueWrite(async (proof: ChosenProof) => duesApi.attachProof(id, await uploadProof(proof)));
+
+export const useRemoveProof = (id: string) => useDueWrite(() => duesApi.removeProof(id));
 
 export const useCancelDue = (id: string) => useDueWrite((body: CancelDueBody) => duesApi.cancel(id, body));
+
+/** PLT-67 for Download, asked each time: the links last five minutes, and every call is recorded. */
+export const useProofLinks = (id: string) => useMutation({ mutationFn: () => duesApi.proofLinks(id) });
+
+/**
+ * PLT-67 for Preview: asked once when the preview opens, and forgotten when it closes. Its key is not under
+ * `dueKeys`, so a due write does not ask again.
+ */
+export const useProofPreview = (id: string) =>
+  useQuery({
+    queryKey: ['due-proof-preview', id],
+    queryFn: () => duesApi.proofLinks(id),
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });

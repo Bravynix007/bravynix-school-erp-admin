@@ -1,6 +1,15 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { getPage, type Page } from '@/lib/api/lists';
-import type { CancelDueBody, Due, DueLine, DueQuote, EditDueBody, PayDueBody, RaiseDueBody } from './types';
+import type {
+  CancelDueBody,
+  Due,
+  DueLine,
+  DueQuote,
+  EditDueBody,
+  PayDueBody,
+  ProofLinks,
+  RaiseDueBody,
+} from './types';
 
 export interface DueListQuery {
   page: number;
@@ -22,9 +31,10 @@ export function dueStatusQuery(status: string): { dueStatus?: number } {
   return code === undefined ? {} : { dueStatus: code };
 }
 
-/** The due calls PLT-24 to PLT-30 (API design 10.22). */
+/** The due calls PLT-24 to PLT-30 and PLT-65 to PLT-67 (API design 10.22). */
 export function createDuesApi(client: ApiClient = api) {
   const base = 'platform/dues';
+  const proof = (id: string) => `${base}/${encodeURIComponent(id)}/payment-proof`;
   return {
     list(query: DueListQuery): Promise<Page<DueLine>> {
       return getPage<DueLine>(
@@ -55,6 +65,11 @@ export function createDuesApi(client: ApiClient = api) {
       client.data<Due>(`${base}/${encodeURIComponent(id)}/mark-paid`, { method: 'POST', body }),
     cancel: (id: string, body: CancelDueBody) =>
       client.data<Due>(`${base}/${encodeURIComponent(id)}/cancel`, { method: 'POST', body }),
+    attachProof: (id: string, fileId: string) =>
+      client.data<Due>(proof(id), { method: 'PUT', body: { fileId } }),
+    removeProof: (id: string) => client.data<Due>(proof(id), { method: 'DELETE' }),
+    /** Each call is recorded in the audit log, so it is made only when the operator asks to see or save the file. */
+    proofLinks: (id: string) => client.data<ProofLinks>(proof(id)),
   };
 }
 

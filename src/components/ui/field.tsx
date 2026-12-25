@@ -34,7 +34,7 @@ export interface FieldProps {
 export function Field({ label, error, hint, requiredMark, hideLabel, id, className, children }: FieldProps) {
   const autoId = useId();
   const controlId = id ?? autoId;
-  const describedBy = error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined;
+  const describedBy = describedById(controlId, error, hint);
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <label
@@ -50,18 +50,51 @@ export function Field({ label, error, hint, requiredMark, hideLabel, id, classNa
         invalid: error ? true : undefined,
         required: requiredMark ? true : undefined,
       })}
-      {error ? (
-        <p id={`${controlId}-error`} role="alert" className="flex items-center gap-1 text-caption text-error">
-          <IconAlertCircle size={14} aria-hidden="true" />
-          {error}
-        </p>
-      ) : hint ? (
-        <p id={`${controlId}-hint`} className="text-caption wrap-anywhere text-ink-tertiary">
-          {hint}
-        </p>
-      ) : null}
+      <FieldMessage controlId={controlId} error={error} hint={hint} />
     </div>
   );
+}
+
+/**
+ * A `Field` for controls that are buttons. A `<label>` would replace a button's own name, so the label here names the
+ * group and each button keeps its text.
+ */
+export function FieldGroup({
+  label,
+  error,
+  hint,
+  children,
+}: Pick<FieldProps, 'label' | 'error' | 'hint'> & {
+  /** Receives the aria-describedby value for the group's main button. */
+  children: (describedBy: string | undefined) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1.5 text-label font-medium text-ink">{label}</legend>
+      {children(describedById(id, error, hint))}
+      <FieldMessage controlId={id} error={error} hint={hint} />
+    </fieldset>
+  );
+}
+
+const describedById = (controlId: string, error?: string, hint?: string) =>
+  error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined;
+
+function FieldMessage({ controlId, error, hint }: { controlId: string; error?: string; hint?: string }) {
+  if (error) {
+    return (
+      <p id={`${controlId}-error`} role="alert" className="flex items-center gap-1 text-caption text-error">
+        <IconAlertCircle size={14} aria-hidden="true" />
+        {error}
+      </p>
+    );
+  }
+  return hint ? (
+    <p id={`${controlId}-hint`} className="text-caption wrap-anywhere text-ink-tertiary">
+      {hint}
+    </p>
+  ) : null;
 }
 
 /** The control's own `aria-describedby`, if the caller passed one, joined after the hint or error link. */

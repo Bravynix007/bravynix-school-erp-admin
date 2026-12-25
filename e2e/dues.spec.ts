@@ -37,6 +37,7 @@ const full = (status: number) => ({
   cancelledBy: null,
   cancelReason: null,
   version: status === 2 ? 2 : 1,
+  paymentProof: null as object | null,
   ...stamps,
 });
 const page1 = (items: object[]) => ({
@@ -187,4 +188,127 @@ test('an Institution’s Dues tab lists its dues, and offers no new due once it 
   await expect(page.getByText('1 due for Sri Vidya High School')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Raise a due' })).toHaveCount(0);
   expect(await axeViolations(page)).toEqual([]);
+});
+
+/** A 1×1 PNG: the smallest picture a browser can decode. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWkVfQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('Super Admin marks a due paid with a proof, then previews, saves and removes it', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
+  let current = full(1);
+  const calls: string[] = [];
+  let paid: unknown;
+  await signIn(page);
+  await mockApi(page, 'platform/dues*', () => page1([line(current.dueStatus)]));
+  await mockApi(page, 'platform/dues/d1', () => envelope(current));
+  await mockApi(page, 'files/uploads', (route) => {
+    calls.push(`FIL-01 ${JSON.stringify(route.request().postDataJSON())}`);
+    return envelope({
+      fileId: 'f9',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f9',
+        method: 'PUT',
+        fields: {},
+        headers: { 'Content-Type': 'image/png' },
+      },
+    });
+  });
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f9', (route) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'PUT',
+    };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    calls.push('store');
+    return route.fulfill({ status: 200, headers: cors });
+  });
+  await mockApi(page, 'files/f9/confirm', () => {
+    calls.push('FIL-02');
+    return envelope({ id: 'f9', url: null });
+  });
+  await mockApi(page, 'platform/dues/d1/mark-paid', (route) => {
+    calls.push('PLT-29');
+    paid = route.request().postDataJSON();
+    current = {
+      ...full(2),
+      paymentProof: {
+        fileId: 'f9',
+        contentType: 'image/png',
+        sizeBytes: PNG.length,
+        attachedAt: '2026-11-01T05:00:00.000Z',
+        attachedBy: actor,
+      },
+    };
+    return envelope(current);
+  });
+  await mockApi(page, 'platform/dues/d1/payment-proof', (route) => {
+    if (route.request().method() === 'DELETE') {
+      current = full(2);
+      return envelope(current);
+    }
+    return envelope({
+      previewUrl: 'http://localhost:3000/local-store/preview',
+      downloadUrl: 'http://localhost:3000/local-store/download',
+      contentType: 'image/png',
+      expiresAt: '2026-11-01T05:05:00.000Z',
+    });
+  });
+  await page.route('http://localhost:3000/local-store/preview', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
+  );
+  await page.route('http://localhost:3000/local-store/download', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      headers: { 'Content-Disposition': 'attachment; filename="payment-proof.png"' },
+      body: PNG,
+    }),
+  );
+
+  await page.goto('/dues/');
+  await page.getByRole('row').filter({ hasText: 'BNX/FY2026-27/0007' }).click();
+  const sheet = page.getByRole('dialog', { name: 'BNX/FY2026-27/0007' });
+  await sheet.getByRole('button', { name: 'Mark as paid' }).click();
+  const pay = page.getByRole('dialog', { name: /Mark BNX\/FY2026-27\/0007 as paid/ });
+  await pay.getByLabel(/Paid on/).fill('2026-11-01');
+  await pay.getByLabel(/Paid by/).selectOption({ label: 'UPI' });
+  await pay
+    .getByLabel('Payment proof file')
+    .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: PNG });
+  await expect(pay.getByText('receipt.png')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await pay.getByRole('button', { name: 'Mark as paid' }).click();
+  await expect(page.getByText('Marked as paid')).toBeVisible();
+  expect(calls).toEqual([
+    `FIL-01 ${JSON.stringify({ purpose: 15, institutionId: 'i1', contentType: 'image/png', sizeBytes: PNG.length, fileName: 'receipt.png' })}`,
+    'store',
+    'FIL-02',
+    'PLT-29',
+  ]);
+  expect(paid).toEqual({ version: 1, paidDate: '2026-11-01', paymentMode: 3, proofFileId: 'f9' });
+
+  const proof = sheet.getByRole('region', { name: 'Payment proof' });
+  await proof.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.getByRole('dialog', { name: 'Payment proof for BNX/FY2026-27/0007' });
+  await expect(preview.getByRole('img', { name: 'Payment proof for BNX/FY2026-27/0007' })).toHaveJSProperty(
+    'naturalWidth',
+    1,
+  );
+  expect(await axeViolations(page)).toEqual([]);
+  const saved = page.waitForEvent('download');
+  await preview.getByRole('button', { name: 'Download' }).click();
+  expect((await saved).suggestedFilename()).toBe('payment-proof.png');
+  await preview.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+  await proof.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: 'Remove proof' }).click();
+  await expect(proof.getByText(/No proof attached/)).toBeVisible();
+  expect(violations).toEqual([]);
 });

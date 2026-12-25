@@ -48,6 +48,22 @@ export interface DueLine {
   paidDate: string | null;
 }
 
+/** The proof that a due was paid (PLT-27): a picture or a PDF, which only BravyNix sees. */
+export interface DueProof {
+  contentType: string;
+  sizeBytes: number;
+  attachedAt: string;
+  attachedBy: Actor;
+}
+
+/** PLT-67: five-minute links to the proof, one to look at and one to save. */
+export interface ProofLinks {
+  previewUrl: string;
+  downloadUrl: string;
+  contentType: string;
+  expiresAt: string;
+}
+
 /** One due in full (PLT-26, PLT-27, PLT-28 to PLT-30). */
 export interface Due extends DueLine, Stamped {
   studentCountAuto: number;
@@ -64,6 +80,7 @@ export interface Due extends DueLine, Stamped {
   cancelledBy: Actor | null;
   cancelReason: string | null;
   version: number;
+  paymentProof: DueProof | null;
 }
 
 /** PLT-24: what a due for a period starts from. The rate is `null` while none applies yet. */
@@ -108,6 +125,8 @@ export interface PayDueBody {
   paidDate: string;
   paymentMode: number;
   paymentReference?: string;
+  /** A Ready file of purpose 15 (FIL-01), uploaded for the due's Institution. */
+  proofFileId?: string;
 }
 
 /** The body of PLT-30. */
