@@ -31,6 +31,23 @@ beforeEach(() => {
 });
 
 describe('SocietiesList', () => {
+  it('lists the deleted Societies only when asked, and says where each deletion stands', async () => {
+    api.list.mockResolvedValue(
+      page([
+        summary({ status: 0, deletionStatus: 1 }),
+        summary({ id: 's2', code: 'NSS', name: 'Navodaya', status: 0, deletionStatus: 3 }),
+      ]),
+    );
+    window.history.replaceState(null, '', '/societies/?status=deleted');
+    renderScreen(<SocietiesList />);
+    expect((await screen.findAllByText('Deletion scheduled')).length).toBeGreaterThan(0);
+    expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'deleted' }));
+    const gone = screen.getByRole('row', { name: /Navodaya/ });
+    expect(gone).toHaveTextContent('Deleted');
+    expect(gone).not.toHaveTextContent('Inactive');
+    expect(screen.getByRole('option', { name: 'Deleted' })).toBeInTheDocument();
+  });
+
   it('lists the Societies with code, institution count and status, and opens one on click', async () => {
     api.list.mockResolvedValue(
       page([summary(), summary({ id: 's2', code: 'NSS', name: 'Navodaya', status: 0, institutionCount: 0 })]),

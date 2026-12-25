@@ -17,7 +17,8 @@ import { BlockedSectionChips } from '@/features/blocks/blocked-section-chips';
 import { formatStamp } from '@/lib/format/date';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
-import type { SocietySummary } from './types';
+import { DeletionStatusChip } from './deletion-status-chip';
+import { DeletionStatus, type SocietySummary } from './types';
 import { useSocietyList } from './use-societies';
 
 const PAGE_SIZE = 20;
@@ -25,6 +26,7 @@ const PAGE_SIZE = 20;
 const STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
+  { value: 'deleted', label: 'Deleted' },
 ];
 
 export const societyWorkspaceHref = (id: string) => `/societies/workspace?id=${id}` as Route;
@@ -71,7 +73,8 @@ export function SocietiesList() {
       header: 'Status',
       cell: (row) => (
         <span className="flex flex-wrap gap-1.5">
-          <TenantStatusChip record={row} />
+          {row.deletionStatus === DeletionStatus.Deleted ? null : <TenantStatusChip record={row} />}
+          <DeletionStatusChip record={row} />
           {row.blocked ? <BlockedSectionChips sections={['owners']} /> : null}
         </span>
       ),

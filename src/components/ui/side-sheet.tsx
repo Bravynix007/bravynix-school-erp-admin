@@ -7,7 +7,7 @@ import { ModalDialog } from './modal-dialog';
 
 /**
  * Detail beside the list: 560 px from the right (480 px on a tablet, a full
- * page on a phone). Header with title, status and close; a scrolling body; a
+ * page on a phone), or 640 px for a long form. Header with title, status and close; a scrolling body; a
  * sticky footer for actions (DESIGN.md 8, 9). The caller keeps its URL in step
  * with `open` so a refresh keeps the sheet open.
  */
@@ -17,6 +17,7 @@ export function SideSheet({
   title,
   status,
   footer,
+  wide = false,
   children,
 }: {
   open: boolean;
@@ -24,6 +25,7 @@ export function SideSheet({
   title: string;
   status?: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -34,8 +36,9 @@ export function SideSheet({
       dismissOnBackdrop
       aria-labelledby={titleId}
       className={cn(
-        'fixed top-0 right-0 bottom-0 left-auto h-dvh w-[560px] border border-transparent bg-surface shadow-[-24px_0_48px_rgba(22,34,44,0.16)]',
-        'max-xl:w-[480px] max-md:inset-x-0 max-md:w-auto',
+        'fixed top-0 right-0 bottom-0 left-auto h-dvh border border-transparent bg-surface shadow-[-24px_0_48px_rgba(22,34,44,0.16)]',
+        wide ? 'w-[640px]' : 'w-[560px] max-xl:w-[480px]',
+        'max-md:inset-x-0 max-md:w-auto',
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col">

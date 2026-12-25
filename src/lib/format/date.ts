@@ -56,3 +56,9 @@ export function todayIst(now: Date = new Date()): string {
   const d = dateParts.formatToParts(now);
   return `${part(d, 'year')}-${part(d, 'month')}-${part(d, 'day')}`;
 }
+
+/** `YYYY-MM-DD` moved by whole days, with no time zone in the way. */
+export function addDays(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, date! + days)).toISOString().slice(0, 10);
+}

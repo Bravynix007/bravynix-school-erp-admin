@@ -56,6 +56,7 @@ describe('societies api', () => {
   it('maps the status filter to the API’s 1 and 0, and leaves "all" out', async () => {
     expect(statusQuery('active')).toEqual({ status: 1 });
     expect(statusQuery('inactive')).toEqual({ status: 0 });
+    expect(statusQuery('deleted')).toEqual({ deleted: true });
     expect(statusQuery('')).toEqual({});
     expect((await listed({ ...base, status: 'inactive' })).get('status')).toBe('0');
     expect((await listed(base)).has('status')).toBe(false);

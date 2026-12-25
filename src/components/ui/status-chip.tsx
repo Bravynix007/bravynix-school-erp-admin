@@ -29,7 +29,7 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-label font-medium',
+        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-label font-medium whitespace-nowrap',
         tones[tone],
         className,
       )}
@@ -43,6 +43,7 @@ export function StatusChip({
 /** The fixed mapping from DESIGN.md 5, so the same state looks the same everywhere. */
 export const statusTone = {
   tenant: { Active: 'success', Inactive: 'neutral' },
+  deletion: { 'Deletion scheduled': 'error', Deleting: 'error', Deleted: 'neutral' },
   account: { Pending: 'info', Active: 'success', Blocked: 'error' },
   due: { Due: 'warning', Paid: 'success', Cancelled: 'neutral' },
   aiReport: { New: 'info', 'In review': 'warning', Resolved: 'success' },

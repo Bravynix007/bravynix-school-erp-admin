@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionText, addDays, fieldChanges, isActionCode, rangeDays, roleName } from './audit-text';
+import { actionText, fieldChanges, isActionCode, rangeDays, roleName } from './audit-text';
 
 describe('audit text', () => {
   it('accepts only a whole action such as owner.add', () => {
@@ -20,12 +20,6 @@ describe('audit text', () => {
     expect(roleName(1)).toBe('Super Admin');
     expect(roleName(5)).toBe('Parent');
     expect(roleName(null)).toBeNull();
-  });
-
-  it('moves a day by whole days across a month and a year', () => {
-    expect(addDays('2026-12-13', -6)).toBe('2026-12-07');
-    expect(addDays('2027-01-02', -29)).toBe('2026-12-04');
-    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
   });
 
   it('turns a range into days that end today', () => {

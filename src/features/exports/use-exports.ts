@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { pollInterval } from '@/lib/api/operations';
 import { openDownload } from '@/lib/files/open-download';
 import { exportsApi } from './exports-api';
@@ -12,12 +12,20 @@ export const exportKeys = {
 };
 
 /** The Institution's recent runs, asked again on the API design 16.2 rhythm while one is Queued or Running. */
-export function useRecentExports(institutionId: string) {
-  return useQuery({
+const recentExports = (institutionId: string) =>
+  queryOptions({
     queryKey: exportKeys.recent(institutionId),
     queryFn: () => exportsApi.recent(institutionId),
     refetchInterval: (query) => pollInterval(query.state.data?.items ?? []),
   });
+
+export function useRecentExports(institutionId: string) {
+  return useQuery(recentExports(institutionId));
+}
+
+/** The recent runs of several Institutions at once, in the order given. */
+export function useRecentExportsOf(institutionIds: string[]) {
+  return useQueries({ queries: institutionIds.map(recentExports) });
 }
 
 /** A start refreshes the list, which then polls the new run. */

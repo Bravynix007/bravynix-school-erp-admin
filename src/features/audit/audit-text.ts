@@ -1,6 +1,7 @@
 import type { StatusTone } from '@/components/ui/status-chip';
 import type { FieldChange } from '@/components/ui/audit-diff';
 import type { AuditOutcome } from './types';
+import { addDays } from '@/lib/format/date';
 
 /** `area.verb`, as the API writes and accepts it (API design 9.2). */
 const ACTION = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
@@ -44,12 +45,6 @@ export const RANGE_OPTIONS: { value: DateRange; label: string }[] = [
   { value: '30d', label: 'Last 30 days' },
   { value: 'custom', label: 'Choose dates' },
 ];
-
-/** `YYYY-MM-DD` moved by whole days, with no time zone in the way. */
-export function addDays(day: string, days: number): string {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(Date.UTC(year!, month! - 1, date! + days)).toISOString().slice(0, 10);
-}
 
 /** The days a range covers, ending today. A custom range is what was typed; an unfinished one narrows nothing. */
 export function rangeDays(
