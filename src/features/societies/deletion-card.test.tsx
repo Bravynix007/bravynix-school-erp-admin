@@ -373,6 +373,8 @@ describe('DeletionCard', () => {
     expect(api.state).toHaveBeenCalledTimes(1);
     await after(DELETION_POLL_MS);
     expect(api.state).toHaveBeenCalledTimes(2);
+    // The failure reaches the screen a tick after the answer does.
+    await after(1);
     expect(screen.getByText(/step 2 of 6/)).toBeInTheDocument();
     await after(DELETION_POLL_MS);
     expect(api.state).toHaveBeenCalledTimes(3);
