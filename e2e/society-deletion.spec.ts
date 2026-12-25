@@ -1,4 +1,5 @@
-import { axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import type { Locator } from '@playwright/test';
+import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const name = 'Sri Venkateswara Vidyaranya Educational and Charitable Society of Rural Karnataka';
@@ -118,3 +119,84 @@ test('a deactivated Society’s deletion is scheduled and then cancelled, at 102
   await expect(card.getByRole('button', { name: 'Schedule deletion' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reactivate' })).toBeVisible();
 });
+
+/** What is drawn past the right edge of `root`, or holds more than its own width. Fields scroll their own value. */
+const spilling = (root: Locator) =>
+  root.evaluate((element) => {
+    const edge = element.getBoundingClientRect().right + 1;
+    return [element, ...element.querySelectorAll('*')]
+      .filter((child) => !child.matches('input, textarea, .sr-only, .sr-only *'))
+      .filter(
+        (child) =>
+          child.getBoundingClientRect().right > edge ||
+          (child.clientWidth > 0 && child.scrollWidth > child.clientWidth + 1),
+      )
+      .map((child) => `${child.tagName} ${child.textContent?.slice(0, 40)}`);
+  });
+
+for (const width of [390, 1024, 1280]) {
+  test(`a refusal is in view and a name without spaces wraps, at ${width} px`, async ({ page }) => {
+    const unbroken = 'Vidyaranya'.repeat(10);
+    const long = { ...society(0), name: unbroken };
+    const schools = [1, 2, 3].map((n) => ({
+      ...preview.institutions[0]!,
+      id: `i${n}`,
+      name: `${unbroken}${n}`,
+      code: `SVHS${n}`,
+    }));
+    let refusal = 'CONFIRMATION_MISMATCH';
+    await page.setViewportSize({ width, height: 720 });
+    await signIn(page);
+    await mockApi(page, 'platform/societies/s1', () => envelope(long));
+    await mockApi(page, 'platform/societies/s1/deletion-preview', () =>
+      envelope({ ...preview, institutions: schools }),
+    );
+    await mockApi(page, 'platform/institutions/*/exports*', () => ({
+      ...envelope([]),
+      meta: { page: 1, limit: 20, totalItems: 0, totalPages: 0 },
+    }));
+    await page.route('**/platform/societies/s1/deletion', async (route) => {
+      const headers = {
+        'Access-Control-Allow-Origin': 'http://localhost:3001',
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Headers': '*',
+      };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      return route.fulfill({ status: 422, headers, json: failure(422, refusal) });
+    });
+
+    await page.goto('/societies/workspace/?id=s1');
+    expect(await spilling(page.getByRole('navigation', { name: 'Breadcrumb' }))).toEqual([]);
+    await page.getByRole('button', { name: 'Schedule deletion' }).click();
+    const sheet = page.getByRole('dialog');
+    const send = sheet.getByRole('button', { name: /^Schedule deletion on/ });
+    const name = sheet.getByLabel('Type the Society’s name to confirm');
+    const fill = async () => {
+      await name.fill(unbroken);
+      await sheet.getByLabel('Digit 1 of 6').fill('123456');
+    };
+    await expect(send).toBeEnabled();
+    await sheet.getByRole('checkbox', { name: 'The school does not want a copy' }).last().check();
+    expect(await spilling(sheet)).toEqual([]);
+    await sheet.getByRole('button', { name: `Start export of ${unbroken}1` }).click();
+    const confirmation = page.getByRole('dialog', { name: /^Export all data of/ });
+    expect(await spilling(confirmation)).toEqual([]);
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await sheet.getByLabel(`Why ${unbroken}3 needs no copy`).fill('They keep their own copy.');
+
+    await fill();
+    await send.click();
+    await expect(name).toBeFocused();
+    await expect(sheet.getByText('That is not the name of this Society.')).toBeInViewport({ ratio: 1 });
+
+    refusal = 'MFA_INVALID';
+    await send.click();
+    await expect(sheet.getByText(/That code is not right/)).toBeInViewport({ ratio: 1 });
+
+    refusal = 'VERSION_CONFLICT';
+    await fill();
+    await send.click();
+    await expect(sheet.getByRole('button', { name: 'Reload' })).toBeInViewport({ ratio: 1 });
+    expect(await spilling(sheet)).toEqual([]);
+  });
+}

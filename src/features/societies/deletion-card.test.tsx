@@ -1,12 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import { exportPage, exportRun } from '@/test/exports';
 import { renderScreen } from '@/test/render';
 import { society } from '@/test/societies';
 import { DeletionCard } from './deletion-card';
 import type { DeletionPreview, DeletionState, SocietyDetail } from './types';
+import { DELETION_POLL_MS } from './use-societies';
 
 const api = vi.hoisted(() => ({ preview: vi.fn(), state: vi.fn(), schedule: vi.fn(), cancel: vi.fn() }));
 vi.mock('./deletion-api', () => ({ deletionApi: api }));
@@ -68,6 +69,11 @@ beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(exportsApi), reload]) fn.mockReset();
   api.preview.mockResolvedValue(preview());
   exportsApi.recent.mockResolvedValue(exportPage([]));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 /** Opens the sheet and waits until the counts are in. */
@@ -160,6 +166,8 @@ describe('DeletionCard', () => {
     expect(within(sheet).getByText('Type the Society’s name to confirm.')).toBeInTheDocument();
     expect(within(sheet).getByText('Enter the 6-digit code.')).toBeInTheDocument();
     expect(within(sheet).getByText('Say why this school needs no copy.')).toBeInTheDocument();
+    // The first of them, down the sheet.
+    expect(within(sheet).getByLabelText(/Why Sri Vidya Primary School needs no copy/)).toHaveFocus();
     expect(api.schedule).not.toHaveBeenCalled();
   });
 
@@ -218,11 +226,16 @@ describe('DeletionCard', () => {
     await confirm(sheet, 'Sri Vidya');
     expect(await within(sheet).findByText('That is not the name of this Society.')).toBeInTheDocument();
     expect(within(sheet).getByLabelText('Digit 1 of 6')).toHaveValue('1');
+    expect(within(sheet).getByLabelText(/Type the Society’s name/)).toHaveFocus();
 
     await userEvent.click(within(sheet).getByRole('button', { name: /^Schedule deletion on/ }));
     expect(await within(sheet).findByText(/That code is not right or was already used/)).toBeInTheDocument();
     expect(within(sheet).getByLabelText('Digit 1 of 6')).toHaveValue('');
+    expect(within(sheet).getByLabelText('Digit 1 of 6')).toHaveFocus();
     expect(within(sheet).queryByText(/req-2/)).not.toBeInTheDocument();
+
+    await userEvent.type(within(sheet).getByLabelText(/Type the Society’s name/), 'x');
+    expect(within(sheet).queryByText(/That code is not right/)).not.toBeInTheDocument();
   });
 
   it('marks the schools the API still wants an export or a reason for', async () => {
@@ -245,12 +258,45 @@ describe('DeletionCard', () => {
     ['AUTH_LOCKED', 423, /authenticator is locked/],
     ['MFA_NOT_ENROLLED', 409, /authenticator is not set up/],
     ['INVALID_STATE', 409, /can’t be scheduled now/],
-  ])('explains %s in the sheet', async (code, status, message) => {
+  ])('explains %s above the fields, in view, until something is changed', async (code, status, message) => {
     api.schedule.mockRejectedValue(new ApiError(status, code, 'x', 'req-4'));
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     show();
     const sheet = await openSheet();
     await confirm(sheet);
-    expect(await within(sheet).findByText(message)).toBeInTheDocument();
+    const said = await within(sheet).findByText(message);
+    const name = within(sheet).getByLabelText(/Type the Society’s name/);
+    expect(said.compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(scrolled.mock.contexts.some((element) => (element as Element).contains(said))).toBe(true);
+    await userEvent.type(name, 'x');
+    expect(within(sheet).queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it('stays open while the deletion is being sent', async () => {
+    api.schedule.mockReturnValue(new Promise(() => {}));
+    show();
+    const sheet = await openSheet();
+    await confirm(sheet);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  });
+
+  it('sends no reason for a school that was unticked again', async () => {
+    api.schedule.mockReturnValue(new Promise(() => {}));
+    show();
+    const sheet = await openSheet();
+    await tickNoCopy(sheet, 'They have one');
+    await userEvent.click(within(sheet).getByRole('checkbox', { name: 'The school does not want a copy' }));
+    await confirm(sheet);
+    expect(api.schedule.mock.calls[0]![1]).not.toHaveProperty('skippedExports');
+  });
+
+  it('puts the focus on the card when the sheet is closed', async () => {
+    show();
+    const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Deletion' })).toHaveFocus());
   });
 
   it('offers to read the Society again when it changed under the sheet', async () => {
@@ -289,6 +335,7 @@ describe('DeletionCard', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }));
     expect(await screen.findByText('Deletion cancelled')).toBeInTheDocument();
     expect(api.cancel).toHaveBeenCalledWith('s1');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Deletion' })).toHaveFocus());
   });
 
   it('says a deletion that has started can no longer be cancelled', async () => {
@@ -312,6 +359,23 @@ describe('DeletionCard', () => {
     expect(await screen.findByText(/step 2 of 6/)).toBeInTheDocument();
     expect(screen.getByText('Deleting')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('asks again every few seconds while deleting, and keeps the last step when that fails', async () => {
+    vi.useFakeTimers();
+    api.state.mockResolvedValueOnce(
+      state({ deletionStatus: 2, progress: { step: 'files', stepsDone: 1, stepsTotal: 6 } }),
+    );
+    api.state.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'x', 'req-9'));
+    const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    show(deactivated({ deletionStatus: 2 }));
+    await after(0);
+    expect(api.state).toHaveBeenCalledTimes(1);
+    await after(DELETION_POLL_MS);
+    expect(api.state).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/step 2 of 6/)).toBeInTheDocument();
+    await after(DELETION_POLL_MS);
+    expect(api.state).toHaveBeenCalledTimes(3);
   });
 
   it('reads the Society again when the deletion has moved on', async () => {

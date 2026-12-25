@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { LoadFailed } from '@/components/shell/load-failed';
 import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { StartExport } from '@/features/exports/start-export';
 import { useRecentExportsOf } from '@/features/exports/use-exports';
 import { ApiError } from '@/lib/api/api-error';
 import { RunStatus, inProgress } from '@/lib/api/operations';
+import { reveal } from '@/lib/dom/reveal';
 import { formatCount, formatFileSize } from '@/lib/format/count';
 import { addDays, formatInstant, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
@@ -87,6 +88,14 @@ export function ScheduleDeletionSheet({
   const refusal = schedule.error instanceof ApiError ? FIELD_REFUSALS[schedule.error.code] : undefined;
   const missing = missingSchools(schedule.error);
   const dueDay = formatSchoolDate(addDays(todayIst(), DELETION_WAIT_DAYS));
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // The first wrong field takes the focus and comes into view, with the message under it.
+  useEffect(() => {
+    const wrong = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    wrong?.focus({ preventScroll: true });
+    wrong?.scrollIntoView({ block: 'center' });
+  }, [errors, refusal]);
 
   function change(next: Partial<DeletionForm>) {
     setForm((current) => ({ ...current, ...next }));
@@ -154,7 +163,20 @@ export function ScheduleDeletionSheet({
         }
       >
         {preview.data ? (
-          <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-6">
+          <form id={formId} ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-6">
+            {/* Above the fields, and brought into view: the sheet is long, and the button is outside it. */}
+            {schedule.error && !refusal ? (
+              <div ref={reveal}>
+                <WriteError
+                  error={schedule.error}
+                  overrides={SCHEDULE_OVERRIDES}
+                  onReload={() => {
+                    onReload();
+                    onClose();
+                  }}
+                />
+              </div>
+            ) : null}
             <p className="text-body text-ink-secondary">
               On {dueDay} at 02:30 IST every record, photo and document of this Society and its schools is
               deleted, and cannot be recovered. Until then you can cancel it. The Owners are emailed.
@@ -185,16 +207,6 @@ export function ScheduleDeletionSheet({
               error={errorOf('totpCode')}
               disabled={schedule.isPending}
             />
-            {schedule.error && !refusal ? (
-              <WriteError
-                error={schedule.error}
-                overrides={SCHEDULE_OVERRIDES}
-                onReload={() => {
-                  onReload();
-                  onClose();
-                }}
-              />
-            ) : null}
           </form>
         ) : preview.isError ? (
           <LoadFailed

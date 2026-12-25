@@ -44,11 +44,11 @@ export function Dialog({
     >
       <div className="flex max-h-[calc(100dvh-4rem)] min-h-0 flex-col">
         <div className="overflow-y-auto p-6 pb-4">
-          <h2 id={titleId} className="text-h2 font-semibold">
+          <h2 id={titleId} className="text-h2 font-semibold wrap-anywhere">
             {title}
           </h2>
           {description ? (
-            <p id={descriptionId} className="mt-2 text-body text-ink-secondary">
+            <p id={descriptionId} className="mt-2 text-body wrap-anywhere text-ink-secondary">
               {description}
             </p>
           ) : null}
