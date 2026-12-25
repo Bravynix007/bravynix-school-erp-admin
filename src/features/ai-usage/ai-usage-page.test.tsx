@@ -18,7 +18,12 @@ vi.mock('./ai-usage-api', () => ({ aiUsageApi: api }));
 const page = (items = [usageRow()], paused = false, defaultCap = 3000): Page => ({
   items,
   meta: { page: 1, limit: 20, totalItems: items.length, totalPages: 1 },
-  platform: { defaultMonthlyQuestionCap: defaultCap, paused },
+  platform: {
+    defaultMonthlyQuestionCap: defaultCap,
+    paused,
+    costPerQuestionInr: '0.2328',
+    costFromOwnUse: false,
+  },
 });
 const lastQuery = () => api.list.mock.calls.at(-1)![0] as Record<string, unknown>;
 
@@ -67,15 +72,47 @@ describe('AiUsagePage', () => {
     expect(rows[1]).toHaveTextContent('40% of 3,000 (default)');
     expect(rows[1]).toHaveTextContent('4.8M / 600.0K');
     expect(rows[1]).toHaveTextContent('₹74.40');
+    // The cap of 3,000 at this school's own 20 paise a question.
+    expect(rows[1]).toHaveTextContent('₹600.00');
     expect(rows[1]).toHaveTextContent('On');
     expect(rows[2]).toHaveTextContent('85% of 1,000');
     expect(rows[2]).not.toHaveTextContent('(default)');
     expect(rows[2]).toHaveTextContent('Near the cap');
     expect(rows[3]).toHaveTextContent('Off');
+    expect(rows[3]).toHaveTextContent('₹0.00');
     expect(rows[4]).toHaveTextContent('100% cap 0');
     expect(rows[4]).toHaveTextContent('Cap reached');
     expect(screen.getByText(/4 Institutions in December 2026/)).toBeInTheDocument();
     expect(lastQuery()).toMatchObject({ month: '', q: '', sort: 'questionsThisMonth', page: 1 });
+  });
+
+  it('says about what a question costs, and works out any number of them as it is typed', async () => {
+    renderScreen(<AiUsagePage />);
+    const card = await screen.findByRole('region', { name: 'What questions cost' });
+    expect(card).toHaveTextContent('About ₹0.2328 a question, the price of a typical question.');
+    expect(card).toHaveTextContent('Type a number to see what it would cost.');
+    const field = within(card).getByLabelText('Number of questions');
+    await user().type(field, '1,000');
+    expect(field).toHaveValue('1000');
+    expect(within(card).getByRole('status')).toHaveTextContent('1,000 questions cost about ₹232.80');
+    await user().clear(field);
+    expect(within(card).getByRole('status')).toHaveTextContent('Type a number');
+  });
+
+  it('says so when the price per question is the average of real use', async () => {
+    api.list.mockResolvedValue({
+      ...page(),
+      platform: {
+        defaultMonthlyQuestionCap: 3000,
+        paused: false,
+        costPerQuestionInr: '0.1500',
+        costFromOwnUse: true,
+      },
+    });
+    renderScreen(<AiUsagePage />);
+    expect(await screen.findByRole('region', { name: 'What questions cost' })).toHaveTextContent(
+      'About ₹0.15 a question, the average of the last 90 days.',
+    );
   });
 
   it('says so when the assistant is paused for the whole platform', async () => {
@@ -156,6 +193,19 @@ describe('AiUsagePage', () => {
       );
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(await screen.findByText('Saved the AI settings of Sri Vidya High School')).toBeInTheDocument();
+    });
+
+    it('shows the most the cap being typed can cost, and nothing once the assistant is off', async () => {
+      const dialog = await open();
+      expect(dialog).toHaveTextContent(
+        'At most about ₹600.00 a month for 3,000 questions, at the average of the last 90 days.',
+      );
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      expect(dialog).not.toHaveTextContent('At most about');
+      await user().type(within(dialog).getByLabelText(/Questions a month/), '1500');
+      expect(dialog).toHaveTextContent('At most about ₹300.00 a month for 1,500 questions');
+      await user().click(within(dialog).getByRole('checkbox', { name: /AI assistant is on/ }));
+      expect(dialog).not.toHaveTextContent('At most about');
     });
 
     it('switches the assistant off without touching the cap', async () => {

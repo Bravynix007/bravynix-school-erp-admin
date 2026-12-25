@@ -17,10 +17,11 @@ import { todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
+import { AiCostCard } from './ai-cost-card';
 import { AiSettingsDialog } from './ai-settings-dialog';
 import { AI_SETTINGS_ERROR_COPY } from './ai-usage-copy';
-import { aiState, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
-import type { AiSettingsBody, AiUsageRow, AiUsageSort } from './types';
+import { aiState, costOfQuestions, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
+import type { AiPlatformInfo, AiSettingsBody, AiUsageRow, AiUsageSort } from './types';
 import { useAiUsage, useSetAiSettings } from './use-ai-usage';
 
 const PAGE_SIZE = 20;
@@ -93,6 +94,16 @@ export function AiUsagePage() {
       cell: (item) => <span className="tabular">{formatCost(item.estimatedCostInr)}</span>,
     },
     {
+      key: 'mostAMonth',
+      header: 'Most a month',
+      align: 'end',
+      cell: (item) => (
+        <span className="tabular">
+          {item.aiEnabled ? costOfQuestions(item.effectiveCap, item.costPerQuestionInr) : '₹0.00'}
+        </span>
+      ),
+    },
+    {
       key: 'status',
       header: 'AI',
       cell: (item) => {
@@ -125,6 +136,7 @@ export function AiUsagePage() {
           </InlineAlert>
         </div>
       ) : null}
+      {list.data ? <AiCostCard platform={list.data.platform} /> : null}
       <div role="group" aria-label="AI usage" tabIndex={-1} className="flex flex-col gap-4">
         <FilterBar
           searchLabel="Search Institutions"
@@ -237,7 +249,7 @@ function SettingsEditor({
   onClose,
 }: {
   row: AiUsageRow;
-  platform: { defaultMonthlyQuestionCap: number; paused: boolean };
+  platform: AiPlatformInfo;
   isThisMonth: boolean;
   onReload: () => void;
   onClose: () => void;

@@ -1,7 +1,15 @@
 import type { PageMeta } from '@/lib/api/envelope';
 
+/** What one question costs, an estimate (PLT-46, API design 10.28a). */
+export interface QuestionCost {
+  /** Rupees with four decimals. */
+  costPerQuestionInr: string;
+  /** The average of real use; otherwise the price of a typical question. */
+  costFromOwnUse: boolean;
+}
+
 /** One Institution's AI use of a month, with its cap (PLT-46, API design 10.28a). */
-export interface AiUsageRow {
+export interface AiUsageRow extends QuestionCost {
   institutionId: string;
   institutionName: string;
   societyId: string;
@@ -21,7 +29,7 @@ export interface AiUsageRow {
 }
 
 /** What the page says about the whole platform beside its rows. */
-export interface AiPlatformInfo {
+export interface AiPlatformInfo extends QuestionCost {
   defaultMonthlyQuestionCap: number;
   /** The `AI_PAUSED` setting: every Institution is refused at once. */
   paused: boolean;

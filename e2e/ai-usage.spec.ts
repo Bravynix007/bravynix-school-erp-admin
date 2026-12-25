@@ -14,6 +14,8 @@ const row = (patch: object = {}) => ({
   outputTokensThisMonth: 600_000,
   estimatedCostInr: '74.4000',
   capUsedPercent: 83,
+  costPerQuestionInr: '0.2000',
+  costFromOwnUse: true,
   version: 3,
   ...patch,
 });
@@ -22,7 +24,12 @@ const meta = {
   limit: 20,
   totalItems: 1,
   totalPages: 1,
-  platform: { defaultMonthlyQuestionCap: 3000, paused: false },
+  platform: {
+    defaultMonthlyQuestionCap: 3000,
+    paused: false,
+    costPerQuestionInr: '0.2328',
+    costFromOwnUse: false,
+  },
 };
 
 test('Super Admin reads the AI use of an Institution, sees it near its cap and lowers the cap', async ({
@@ -49,6 +56,10 @@ test('Super Admin reads the AI use of an Institution, sees it near its cap and l
   await expect(table).toContainText('Sri Vidya High School');
   await expect(table).toContainText('83% of 3,000 (default)');
   await expect(table).toContainText('Near the cap');
+  await expect(table).toContainText('₹600.00');
+  const costs = page.getByRole('region', { name: 'What questions cost' });
+  await costs.getByLabel('Number of questions').fill('1000');
+  await expect(costs).toContainText('1,000 questions cost about ₹232.80');
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: /Sri Vidya High School/ }).click();
@@ -56,6 +67,7 @@ test('Super Admin reads the AI use of an Institution, sees it near its cap and l
   await dialog.getByLabel(/Use the platform default/).uncheck();
   await dialog.getByLabel(/Questions a month/).fill('2000');
   await expect(dialog).toContainText('has asked 2,500 questions this month');
+  await expect(dialog).toContainText('At most about ₹400.00 a month for 2,000 questions');
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Save' }).click();
 
