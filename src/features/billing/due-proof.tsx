@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -31,6 +32,7 @@ export function DueProofSection({ due }: { due: Due }) {
   const attempt = useGuardedWrite();
   const oneSave = useOneAtATime();
   const [asking, setAsking] = useState<'preview' | 'remove' | null>(null);
+  const fileButton = useRef<HTMLButtonElement>(null);
   const proof = due.paymentProof;
   const busy = attach.isPending || remove.isPending;
 
@@ -52,6 +54,14 @@ export function DueProofSection({ due }: { due: Due }) {
     remove.reset();
     setAsking(null);
   }
+  function removed() {
+    // The button that asked is gone with the proof, so focus goes to the one that remains.
+    flushSync(() => setAsking(null));
+    fileButton.current?.focus();
+    toast.success('Payment proof removed');
+  }
+  // Shown where the Download that failed was pressed: in the preview while it is open, else in the sheet.
+  const saveFailed = save.isError ? <WriteError error={save.error} overrides={PROOF_ERROR_COPY} /> : null;
 
   return (
     <section aria-labelledby="due-proof-heading" className="flex flex-col gap-3">
@@ -59,14 +69,21 @@ export function DueProofSection({ due }: { due: Due }) {
         <h3 id="due-proof-heading" className="text-h3 font-semibold">
           Payment proof
         </h3>
-        <p className="text-caption text-ink-secondary">
+        <p className="text-caption wrap-anywhere text-ink-secondary">
           {proof ? <ProofFacts proof={proof} /> : `No proof attached. ${PROOF_HINT}`}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {proof ? (
           <>
-            <Button size="sm" variant="secondary" onClick={() => setAsking('preview')}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                save.reset();
+                setAsking('preview');
+              }}
+            >
               Preview
             </Button>
             <Button size="sm" variant="secondary" loading={save.isPending} onClick={download}>
@@ -75,6 +92,7 @@ export function DueProofSection({ due }: { due: Due }) {
           </>
         ) : null}
         <FileButton
+          ref={fileButton}
           accept={DOCUMENT_TYPES}
           inputLabel="Payment proof file"
           onFile={choose}
@@ -100,7 +118,7 @@ export function DueProofSection({ due }: { due: Due }) {
         ) : null}
       </div>
       {attach.isError ? <WriteError error={attach.error} overrides={PROOF_ERROR_COPY} /> : null}
-      {save.isError ? <WriteError error={save.error} overrides={PROOF_ERROR_COPY} /> : null}
+      {asking === 'preview' ? null : saveFailed}
 
       <ConfirmDialog
         open={asking === 'remove'}
@@ -110,15 +128,7 @@ export function DueProofSection({ due }: { due: Due }) {
         tone="danger"
         loading={remove.isPending}
         onCancel={closeRemove}
-        onConfirm={() =>
-          attempt(
-            (settled) => remove.mutate(undefined, settled),
-            () => {
-              setAsking(null);
-              toast.success('Payment proof removed');
-            },
-          )
-        }
+        onConfirm={() => attempt((settled) => remove.mutate(undefined, settled), removed)}
       >
         {remove.isError ? <WriteError error={remove.error} overrides={PROOF_ERROR_COPY} /> : null}
       </ConfirmDialog>
@@ -128,6 +138,7 @@ export function DueProofSection({ due }: { due: Due }) {
           onClose={() => setAsking(null)}
           onDownload={download}
           saving={save.isPending}
+          saveFailed={saveFailed}
         />
       ) : null}
     </section>
@@ -149,11 +160,13 @@ function ProofPreview({
   onClose,
   onDownload,
   saving,
+  saveFailed,
 }: {
   due: Due;
   onClose: () => void;
   onDownload: () => void;
   saving: boolean;
+  saveFailed: ReactNode;
 }) {
   const links = useProofPreview(due.id);
   const name = `Payment proof for ${due.invoiceNo}`;
@@ -175,6 +188,7 @@ function ProofPreview({
         </>
       }
     >
+      {saveFailed ? <div className="mb-3">{saveFailed}</div> : null}
       {links.data ? (
         <ProofView links={links.data} name={name} />
       ) : links.isError && !links.isFetching ? (
@@ -212,12 +226,15 @@ function ProofView({ links, name }: { links: ProofLinks; name: string }) {
     return <p className="text-body">The picture could not be loaded. Close this and try again.</p>;
   }
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- a five-minute signed address, which next/image cannot fetch
-    <img
-      src={links.previewUrl}
-      alt={name}
-      onError={() => setBroken(true)}
-      className="mx-auto max-h-[60dvh] max-w-full rounded-md border border-line"
-    />
+    // A phone screenshot is far taller than the dialog: it takes the dialog's width and scrolls, so it can be read.
+    <div
+      role="region"
+      aria-label="Picture of the proof"
+      tabIndex={0}
+      className="max-h-[60dvh] overflow-y-auto rounded-md border border-line"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- a five-minute signed address, which next/image cannot fetch */}
+      <img src={links.previewUrl} alt={name} onError={() => setBroken(true)} className="mx-auto max-w-full" />
+    </div>
   );
 }

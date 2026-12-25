@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
@@ -22,6 +23,9 @@ vi.mock('@/lib/files/upload-file', async (original) => ({
   uploadFile: upload,
 }));
 
+const shrink = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/shrink-image', () => ({ shrinkImage: shrink }));
+
 const openDownload = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/files/open-download', () => ({ openDownload }));
 
@@ -41,11 +45,15 @@ const links = (contentType = 'application/pdf') => ({
   expiresAt: '2026-11-10T06:05:00.000Z',
 });
 const pdf = () => new File(['%PDF'], 'receipt.pdf', { type: 'application/pdf' });
-const show = () => renderScreen(<DueSheet id="d1" onClose={vi.fn()} />);
+const close = vi.fn();
+const show = () => renderScreen(<DueSheet id="d1" onClose={close} />);
+/** What the browser sends a dialog for Esc. */
+const pressEsc = (dialog: HTMLElement) => fireEvent(dialog, new Event('cancel', { cancelable: true }));
 const section = () => screen.findByRole('region', { name: 'Payment proof' });
 
 beforeEach(() => {
-  for (const fn of [...Object.values(api), upload, openDownload]) fn.mockReset();
+  for (const fn of [...Object.values(api), upload, openDownload, shrink, close]) fn.mockReset();
+  shrink.mockImplementation((file: File) => Promise.resolve(file));
   upload.mockResolvedValue({ id: 'f9' });
   api.get.mockResolvedValue(paid());
 });
@@ -77,12 +85,41 @@ describe('the proof chosen while marking a due paid (PLT-29)', () => {
     expect(upload).toHaveBeenCalledWith({ purpose: 15, institutionId: 'i1' }, file);
   });
 
+  it('is made smaller first, when it is a large picture', async () => {
+    api.markPaid.mockResolvedValue(paid());
+    const small = new File(['s'], 'slip.jpg', { type: 'image/jpeg' });
+    shrink.mockResolvedValue(small);
+    const dialog = await startPaying();
+    const file = new File(['large picture'], 'slip.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(within(dialog).getByLabelText('Payment proof file'), file);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
+
+    await waitFor(() => expect(api.markPaid).toHaveBeenCalledTimes(1));
+    expect(shrink).toHaveBeenCalledWith(file, 2560);
+    expect(upload).toHaveBeenCalledWith({ purpose: 15, institutionId: 'i1' }, small);
+  });
+
+  it('shows why the server did not take the file, beside the field', async () => {
+    api.markPaid.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'x', 'req-6', [
+        { field: 'proofFileId', code: 'ALREADY_USED', message: 'This file is already a proof of a due' },
+      ]),
+    );
+    const dialog = await startPaying();
+    await userEvent.upload(within(dialog).getByLabelText('Payment proof file'), pdf());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
+
+    const group = within(dialog).getByRole('group', { name: 'Payment proof' });
+    expect(await within(group).findByText('This file is already a proof of a due')).toBeInTheDocument();
+  });
+
   it('can be left out again, and then nothing is uploaded', async () => {
     api.markPaid.mockResolvedValue(paid());
     const dialog = await startPaying();
     await userEvent.upload(within(dialog).getByLabelText('Payment proof file'), pdf());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave it out' }));
     expect(within(dialog).queryByText('receipt.pdf')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Choose file' })).toHaveFocus();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
 
     await waitFor(() => expect(api.markPaid).toHaveBeenCalledTimes(1));
@@ -210,6 +247,64 @@ describe('the proof of a paid due (PLT-65 to PLT-67)', () => {
     await waitFor(() => expect(openDownload).toHaveBeenCalledWith('https://store.test/download'));
   });
 
+  it('closes only its preview or its question on Esc, not the due', async () => {
+    api.get.mockResolvedValue(paid({ paymentProof: PROOF }));
+    api.proofLinks.mockResolvedValue(links());
+    show();
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Preview' }));
+    pressEsc(screen.getByRole('dialog', { name: /^Payment proof for / }));
+    expect(screen.queryByRole('dialog', { name: /^Payment proof for / })).not.toBeInTheDocument();
+
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Remove' }));
+    pressEsc(screen.getByRole('dialog', { name: 'Remove the payment proof?' }));
+    expect(screen.queryByRole('dialog', { name: 'Remove the payment proof?' })).not.toBeInTheDocument();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('says inside the preview that a Download from there failed', async () => {
+    api.get.mockResolvedValue(paid({ paymentProof: PROOF }));
+    api.proofLinks.mockResolvedValueOnce(links());
+    api.proofLinks.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x', 'req-7'));
+    show();
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Preview' }));
+    const dialog = screen.getByRole('dialog', { name: /^Payment proof for / });
+    await within(dialog).findByTitle(/^Payment proof for /);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
+
+    expect(await within(dialog).findByText(/has no proof any more/)).toBeInTheDocument();
+    expect(screen.getAllByText(/has no proof any more/)).toHaveLength(1);
+  });
+
+  it('asks for the preview once, however often the window is left and come back to', async () => {
+    api.get.mockResolvedValue(paid({ paymentProof: PROOF }));
+    api.proofLinks.mockResolvedValue(links());
+    show();
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Preview' }));
+    await screen.findByTitle(/^Payment proof for /);
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    onTestFinished(() => focusManager.setFocused(undefined));
+
+    expect(api.proofLinks).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why it could not be replaced or removed', async () => {
+    api.get.mockResolvedValue(paid({ paymentProof: PROOF }));
+    api.attachProof.mockRejectedValue(new ApiError(409, 'INVALID_STATE', 'x', 'req-8'));
+    api.removeProof.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x', 'req-9'));
+    show();
+    const proof = await section();
+    await userEvent.upload(within(proof).getByLabelText('Payment proof file'), pdf());
+    expect(await within(proof).findByText(/data is being deleted/)).toBeInTheDocument();
+    await userEvent.click(within(proof).getByRole('button', { name: 'Remove' }));
+    const confirm = screen.getByRole('dialog', { name: 'Remove the payment proof?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Remove proof' }));
+
+    expect(await within(confirm).findByText(/has no proof any more/)).toBeInTheDocument();
+  });
+
   it('is removed only after confirming', async () => {
     api.get.mockResolvedValue(paid({ paymentProof: PROOF }));
     api.removeProof.mockResolvedValue(paid());
@@ -226,5 +321,6 @@ describe('the proof of a paid due (PLT-65 to PLT-67)', () => {
     await waitFor(() => expect(api.removeProof).toHaveBeenCalledWith('d1'));
     expect(await screen.findByText(/No proof attached/)).toBeInTheDocument();
     expect(screen.getByText('Payment proof removed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add proof' })).toHaveFocus();
   });
 });

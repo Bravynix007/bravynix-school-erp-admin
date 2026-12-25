@@ -90,7 +90,10 @@ export function ModalDialog({
   }, [open]);
 
   // Esc asks to close; the owner decides (a busy dialog can refuse), so the browser's own close is cancelled.
+  // A `cancel` from inside is not ours: React passes up that of a dialog opened within this one, and a file field
+  // whose picker was dismissed sends one too.
   function onCancel(event: SyntheticEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     onClose();
   }

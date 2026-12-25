@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FormDialog, useServerErrors, type WriteState } from '@/components/shell/form-dialog';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
@@ -56,6 +56,7 @@ export function PayDueDialog({
       set(value);
     };
   const chooseProof = edited('proofFileId', setProof);
+  const fileButton = useRef<HTMLButtonElement>(null);
 
   return (
     <FormDialog
@@ -117,6 +118,7 @@ export function PayDueDialog({
         {(describedBy) => (
           <div className="flex flex-wrap items-center gap-2">
             <FileButton
+              ref={fileButton}
               aria-describedby={describedBy}
               accept={DOCUMENT_TYPES}
               inputLabel="Payment proof file"
@@ -134,7 +136,11 @@ export function PayDueDialog({
                   variant="tertiary"
                   size="sm"
                   aria-disabled={write.pending || undefined}
-                  onClick={() => chooseProof(null)}
+                  onClick={() => {
+                    chooseProof(null);
+                    // This button goes with the file: focus moves to the one that chooses another.
+                    fileButton.current?.focus();
+                  }}
                 >
                   Leave it out
                 </Button>

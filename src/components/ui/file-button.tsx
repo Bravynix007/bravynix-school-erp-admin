@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, type Ref } from 'react';
 import { Button, type ButtonProps } from './button';
 
 /**
@@ -18,6 +18,8 @@ export function FileButton({
   /** Names the file control for assistive technology. */
   inputLabel: string;
   onFile: (file: File) => void;
+  /** The button itself, for a screen that puts focus back on it. */
+  ref?: Ref<HTMLButtonElement>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (

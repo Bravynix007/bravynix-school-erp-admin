@@ -46,7 +46,7 @@ describe('shrinkImage', () => {
   });
 
   it('draws a large PNG at the limit and keeps it a PNG, so a transparent background survives', async () => {
-    const file = new File(['big'], 'crest.webp', { type: 'image/webp' });
+    const file = new File(['a big picture'], 'crest.webp', { type: 'image/webp' });
     const small = await shrinkImage(file, 512);
     expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 512, 256);
     expect(small.type).toBe('image/png');
@@ -55,9 +55,16 @@ describe('shrinkImage', () => {
   });
 
   it('keeps a JPEG a JPEG', async () => {
-    const small = await shrinkImage(new File(['big'], 'photo.jpeg', { type: 'image/jpeg' }), 512);
+    const small = await shrinkImage(new File(['a big picture'], 'photo.jpeg', { type: 'image/jpeg' }), 512);
     expect(small.type).toBe('image/jpeg');
     expect(small.name).toBe('photo.jpg');
+  });
+
+  it('keeps the picture as it was when the copy is not a smaller file', async () => {
+    const file = new File(['tiny!'], 'scan.webp', { type: 'image/webp' });
+    expect(await shrinkImage(file, 512)).toBe(file);
+    expect(drawImage).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 
   it('returns a picture that is already small enough as it was', async () => {
