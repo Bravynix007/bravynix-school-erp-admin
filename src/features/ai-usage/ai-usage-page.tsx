@@ -52,29 +52,31 @@ export function AiUsagePage() {
   const row = list.data?.items.find((item) => item.institutionId === editing);
   const shownMonth = months.find((option) => option.value === (month || currentMonth))!;
 
+  // Six columns: more would not fit beside the menu on a 1024 px screen, and the table never scrolls sideways.
   const columns: Column<AiUsageRow>[] = [
     {
       key: 'institution',
       header: 'Institution',
       primary: true,
       cell: (item) => (
-        <>
+        <span className="wrap-anywhere">
           <span className="font-medium">{item.institutionName}</span>
           <span className="block text-caption text-ink-secondary">{item.societyName}</span>
-        </>
+        </span>
       ),
-    },
-    {
-      key: 'questionsToday',
-      header: 'Today',
-      align: 'end',
-      cell: (item) => <span className="tabular">{formatCount(item.questionsToday)}</span>,
     },
     {
       key: 'questionsThisMonth',
       header: 'This month',
       align: 'end',
-      cell: (item) => <span className="tabular">{formatCount(item.questionsThisMonth)}</span>,
+      cell: (item) => (
+        <span className="tabular">
+          {formatCount(item.questionsThisMonth)}
+          <span className="block text-caption whitespace-nowrap text-ink-secondary">
+            {formatCount(item.questionsToday)} today
+          </span>
+        </span>
+      ),
     },
     { key: 'cap', header: 'Cap used', cell: (item) => <CapMeter row={item} /> },
     {
@@ -92,16 +94,6 @@ export function AiUsagePage() {
       header: 'Estimated cost',
       align: 'end',
       cell: (item) => <span className="tabular">{formatCost(item.estimatedCostInr)}</span>,
-    },
-    {
-      key: 'mostAMonth',
-      header: 'Most a month',
-      align: 'end',
-      cell: (item) => (
-        <span className="tabular">
-          {item.aiEnabled ? costOfQuestions(item.effectiveCap, item.costPerQuestionInr) : '₹0.00'}
-        </span>
-      ),
     },
     {
       key: 'status',
@@ -224,7 +216,10 @@ export function AiUsagePage() {
   );
 }
 
-/** How much of the cap is used: the bar, and the figures in words, with the 80% and 100% lines named (PRD 7.15). */
+/**
+ * How much of the cap is used: the bar, and the figures in words, with the 80% and 100% lines named (PRD 7.15). Under
+ * them, what the whole cap would cost; nothing while the assistant is off.
+ */
 function CapMeter({ row }: { row: AiUsageRow }) {
   const capText = row.effectiveCap === 0 ? 'cap 0' : `of ${formatCount(row.effectiveCap)}`;
   const text = `${row.capUsedPercent}% ${capText}${row.monthlyQuestionCap === null ? ' (default)' : ''}`;
@@ -236,6 +231,9 @@ function CapMeter({ row }: { row: AiUsageRow }) {
         label={`${row.institutionName}: cap used`}
         valueText={text}
       />
+      <span className="text-caption text-ink-secondary tabular">
+        At most {row.aiEnabled ? costOfQuestions(row.effectiveCap, row.costPerQuestionInr) : '₹0.00'} a month
+      </span>
     </div>
   );
 }

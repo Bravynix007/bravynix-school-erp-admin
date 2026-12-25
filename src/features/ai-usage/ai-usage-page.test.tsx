@@ -72,14 +72,17 @@ describe('AiUsagePage', () => {
     expect(rows[1]).toHaveTextContent('40% of 3,000 (default)');
     expect(rows[1]).toHaveTextContent('4.8M / 600.0K');
     expect(rows[1]).toHaveTextContent('₹74.40');
+    expect(rows[1]).toHaveTextContent('42 today');
     // The cap of 3,000 at this school's own 20 paise a question.
-    expect(rows[1]).toHaveTextContent('₹600.00');
+    expect(rows[1]).toHaveTextContent('At most ₹600.00 a month');
     expect(rows[1]).toHaveTextContent('On');
     expect(rows[2]).toHaveTextContent('85% of 1,000');
     expect(rows[2]).not.toHaveTextContent('(default)');
     expect(rows[2]).toHaveTextContent('Near the cap');
+    // Its own cap of 1,000, not the platform default.
+    expect(rows[2]).toHaveTextContent('At most ₹200.00 a month');
     expect(rows[3]).toHaveTextContent('Off');
-    expect(rows[3]).toHaveTextContent('₹0.00');
+    expect(rows[3]).toHaveTextContent('At most ₹0.00 a month');
     expect(rows[4]).toHaveTextContent('100% cap 0');
     expect(rows[4]).toHaveTextContent('Cap reached');
     expect(screen.getByText(/4 Institutions in December 2026/)).toBeInTheDocument();
@@ -97,6 +100,10 @@ describe('AiUsagePage', () => {
     expect(within(card).getByRole('status')).toHaveTextContent('1,000 questions cost about ₹232.80');
     await user().clear(field);
     expect(within(card).getByRole('status')).toHaveTextContent('Type a number');
+    // Nine digits at most, so the figure stays in the card.
+    await user().type(field, '1234567890');
+    expect(field).toHaveValue('123456789');
+    expect(card).toHaveTextContent('An estimate before 18% GST, not a bill.');
   });
 
   it('says so when the price per question is the average of real use', async () => {

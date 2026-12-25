@@ -56,7 +56,7 @@ test('Super Admin reads the AI use of an Institution, sees it near its cap and l
   await expect(table).toContainText('Sri Vidya High School');
   await expect(table).toContainText('83% of 3,000 (default)');
   await expect(table).toContainText('Near the cap');
-  await expect(table).toContainText('₹600.00');
+  await expect(table).toContainText('At most ₹600.00 a month');
   const costs = page.getByRole('region', { name: 'What questions cost' });
   await costs.getByLabel('Number of questions').fill('1000');
   await expect(costs).toContainText('1,000 questions cost about ₹232.80');
@@ -75,6 +75,27 @@ test('Super Admin reads the AI use of an Institution, sees it near its cap and l
   await expect(table).toContainText('125% of 2,000');
   await expect(table).toContainText('Cap reached');
   expect(patched).toEqual([{ version: 3, monthlyQuestionCap: 2000 }]);
+});
+
+test('the whole table shows at 1024 px, even with long names', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await signIn(page);
+  await mockApi(page, 'platform/ai-usage?*', () => ({
+    ...envelope([
+      row({
+        institutionName: 'Sri Vidyaranya Residential High School, Kudligi',
+        societyName: 'S'.repeat(100),
+      }),
+      row({ institutionId: 'i2', institutionName: 'N'.repeat(100) }),
+    ]),
+    meta,
+  }));
+  await page.goto('/ai-usage/');
+  const table = page.getByRole('table', { name: 'AI usage' });
+  await expect(table).toContainText('Near the cap');
+  // The frame around the table clips what sticks out of it, so the table must be no wider than the frame.
+  const overflow = await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
 });
 
 test('the sidebar names AI usage', async ({ page }) => {
