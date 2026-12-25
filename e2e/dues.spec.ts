@@ -302,9 +302,11 @@ test('Super Admin marks a due paid with a proof, then previews, saves and remove
     1,
   );
   expect(await axeViolations(page)).toEqual([]);
-  const saved = page.waitForEvent('download');
+  // The browser is handed the link and saves the attachment. WebKit raises no download event for a response the test
+  // fulfils, so the check is that the browser asked for the file itself.
+  const asked = page.waitForRequest('http://localhost:3000/local-store/download');
   await preview.getByRole('button', { name: 'Download' }).click();
-  expect((await saved).suggestedFilename()).toBe('payment-proof.png');
+  expect((await asked).isNavigationRequest()).toBe(true);
   await preview.getByRole('button', { name: 'Close', exact: true }).last().click();
 
   await proof.getByRole('button', { name: 'Remove' }).click();
