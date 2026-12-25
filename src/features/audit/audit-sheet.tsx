@@ -10,6 +10,7 @@ import { StatusChip } from '@/components/ui/status-chip';
 import { institutionWorkspaceHref } from '@/features/institutions/institution-workspace';
 import { useInstitution } from '@/features/institutions/use-institutions';
 import { societyWorkspaceHref } from '@/features/societies/societies-list';
+import { DeletionStatus, type SocietySummary } from '@/features/societies/types';
 import { formatInstantSeconds } from '@/lib/format/date';
 import { actionText, fieldChanges, OUTCOMES, roleName } from './audit-text';
 import type { AuditEntry } from './types';
@@ -23,20 +24,22 @@ export interface AuditNarrow {
 
 /**
  * One entry in full (STITCH_PROMPT 4.2): who, what, where, the outcome, and the values before and after, field by
- * field. The caller's address and browser never leave the API. `societyName` is what the list already knows.
+ * field. The caller's address and browser never leave the API. `society` is what the list already knows of it.
  */
 export function AuditSheet({
   entry,
-  societyName,
+  society,
   narrow,
   onClose,
 }: {
   entry: AuditEntry;
-  societyName: string | null;
+  society: SocietySummary | null;
   narrow: AuditNarrow;
   onClose: () => void;
 }) {
-  const institution = useInstitution(entry.institutionId);
+  // A deleted Society's schools have no page left to read or to open.
+  const gone = society?.deletionStatus === DeletionStatus.Deleted;
+  const institution = useInstitution(gone ? null : entry.institutionId);
   const outcome = OUTCOMES[entry.outcome];
   const changes = fieldChanges(entry.oldValues, entry.newValues);
   const role = roleName(entry.actor.roleCode);
@@ -114,7 +117,7 @@ export function AuditSheet({
               label: 'Society',
               value: entry.societyId ? (
                 <Link href={societyWorkspaceHref(entry.societyId)} className="text-primary hover:underline">
-                  {societyName ?? 'Open the Society'}
+                  {society?.name ?? 'Open the Society'}
                 </Link>
               ) : (
                 'The platform'
@@ -124,7 +127,9 @@ export function AuditSheet({
               ? [
                   {
                     label: 'Institution',
-                    value: (
+                    value: gone ? (
+                      'Deleted with its Society'
+                    ) : (
                       <Link
                         href={institutionWorkspaceHref(entry.institutionId)}
                         className="text-primary hover:underline"

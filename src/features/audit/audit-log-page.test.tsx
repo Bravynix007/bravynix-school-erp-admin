@@ -38,9 +38,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-13T06:00:00Z'));
   for (const fn of [audit.list, societies.list, institutions.list, institutions.get]) fn.mockReset();
   audit.list.mockResolvedValue(page([entry()]));
-  societies.list.mockResolvedValue({
-    items: [summary(), summary({ id: 's2', name: 'Lotus Trust', code: 'LT' })],
-    meta: { page: 1, limit: 100, totalItems: 2, totalPages: 1 },
+  // PLT-02 lists deleted Societies only when asked for them.
+  societies.list.mockImplementation(({ status }: { status: string }) => {
+    const items =
+      status === 'deleted'
+        ? [summary({ id: 's3', name: 'Banyan Trust', code: 'BT', status: 0, deletionStatus: 3 })]
+        : [summary(), summary({ id: 's2', name: 'Lotus Trust', code: 'LT' })];
+    return Promise.resolve({ items, meta: { page: 1, limit: 100, totalItems: items.length, totalPages: 1 } });
   });
   institutions.get.mockResolvedValue(institutionDetail({ id: 'i1', name: 'Sri Vidya High School' }));
   institutions.list.mockResolvedValue({
@@ -226,6 +230,31 @@ describe('AuditLogPage', () => {
     await user.click(await screen.findByText('10-12-2026 10:15:30'));
     await user.click(await screen.findByRole('button', { name: 'Only this Society' }));
     await waitFor(() => expect(lastQuery()).toEqual({ societyId: 's1', institutionId: 'i1', limit: 50 }));
+  });
+
+  it('names a deleted Society, offers it as a filter, and opens nothing of its schools', async () => {
+    const user = userEvent.setup();
+    audit.list.mockResolvedValue(
+      page([entry({ action: 'society.purge', societyId: 's3', institutionId: 'i3' })]),
+    );
+    renderScreen(<AuditLogPage />);
+    const table = await screen.findByRole('table', { name: 'Audit log' });
+    await waitFor(() => expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Banyan Trust'));
+    expect(screen.getByRole('option', { name: 'Banyan Trust (deleted)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Lotus Trust' })).toBeInTheDocument();
+
+    await user.click(screen.getByText('10-12-2026 10:15:30'));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByRole('link', { name: 'Banyan Trust' })).toHaveAttribute(
+      'href',
+      '/societies/workspace?id=s3',
+    );
+    expect(within(sheet).getByText('Deleted with its Society')).toBeInTheDocument();
+    expect(institutions.get).not.toHaveBeenCalled();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Only this Society' }));
+    await waitFor(() => expect(lastQuery()).toEqual({ societyId: 's3', limit: 50 }));
+    expect(screen.getByRole('combobox', { name: 'Society' })).toHaveValue('s3');
   });
 
   it('offers no narrowing to a person for an entry made by the system', async () => {
