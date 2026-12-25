@@ -99,6 +99,34 @@ describe('the proof chosen while marking a due paid (PLT-29)', () => {
     expect(upload).toHaveBeenCalledWith({ purpose: 15, institutionId: 'i1' }, small);
   });
 
+  it.each([
+    ['is just small enough to upload', 5_242_880, false],
+    ['is still over 5 MB', 5_242_881, true],
+  ])('limits the longer side only when the copy that keeps the width %s', async (_name, bytes, again) => {
+    api.markPaid.mockResolvedValue(paid());
+    const readable = new File([new Uint8Array(bytes)], 'slip.jpg', { type: 'image/jpeg' });
+    const smaller = new File(['s'], 'slip.jpg', { type: 'image/jpeg' });
+    shrink.mockImplementation((_file: File, _side: number, limited?: string) =>
+      Promise.resolve(limited === 'shorter' ? readable : smaller),
+    );
+    const dialog = await startPaying();
+    const file = new File(['wide photo'], 'slip.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(within(dialog).getByLabelText('Payment proof file'), file);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
+
+    await waitFor(() => expect(api.markPaid).toHaveBeenCalledTimes(1));
+    expect(upload.mock.calls[0]?.[1]).toBe(again ? smaller : readable);
+    // The second copy is made from the file as chosen, not from the first copy.
+    expect(shrink.mock.calls).toEqual(
+      again
+        ? [
+            [file, 2560, 'shorter'],
+            [file, 2560],
+          ]
+        : [[file, 2560, 'shorter']],
+    );
+  });
+
   it('shows why the server did not take the file, beside the field', async () => {
     api.markPaid.mockRejectedValue(
       new ApiError(400, 'VALIDATION_FAILED', 'x', 'req-6', [

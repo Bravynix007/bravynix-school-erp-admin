@@ -14,6 +14,7 @@ describe('apiErrorMessage', () => {
     expect(apiErrorMessage(error('NOT_LOCKED'))).toMatch(/nothing to unlock/);
     expect(apiErrorMessage(error('AUTHENTICATOR_LOCKED'))).toMatch(/Unlock their sign-in first/);
     expect(apiErrorMessage(error('MFA_NOT_ENROLLED'))).toMatch(/nothing to reset/);
+    expect(apiErrorMessage(error('FILE_EMPTY'))).toBe('This file is empty. Choose another.');
   });
 
   it('lets a screen word a code its own way', () => {
