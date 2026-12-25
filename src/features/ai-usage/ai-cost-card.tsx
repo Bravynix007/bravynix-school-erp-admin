@@ -4,10 +4,19 @@ import { useState } from 'react';
 import { TextField } from '@/components/ui/text-field';
 import { formatCount } from '@/lib/format/count';
 import { costBasis, costOfQuestions, formatCost } from './ai-usage-rules';
+import { typedNumber } from './cap-form';
 import type { AiPlatformInfo } from './types';
 
 /** Nine digits: far more questions than any month, and still a figure that fits the card. */
 const MAX_DIGITS = 9;
+
+/** The line beside the field. A number too long to price is said to be so: a shorter one is never priced instead. */
+function answer(typed: string, costPerQuestionInr: string): string {
+  const [whole = ''] = typed.split('.');
+  if (whole === '') return 'Type a number to see what it would cost.';
+  if (whole.length > MAX_DIGITS) return `That number is too long. Use at most ${MAX_DIGITS} digits.`;
+  return `${formatCount(Number(whole))} questions cost about ${costOfQuestions(Number(whole), costPerQuestionInr)}`;
+}
 
 /** What a question costs, and what any number of them would (PRD 9.6): estimates, worked out as the number is typed. */
 export function AiCostCard({ platform }: { platform: AiPlatformInfo }) {
@@ -30,15 +39,12 @@ export function AiCostCard({ platform }: { platform: AiPlatformInfo }) {
         <TextField
           label="Number of questions"
           inputMode="numeric"
-          maxLength={MAX_DIGITS}
           className="w-48"
           value={questions}
-          onChange={(event) => setQuestions(event.target.value.replace(/\D/g, ''))}
+          onChange={(event) => setQuestions(typedNumber(event.target.value))}
         />
         <output aria-live="polite" className="flex min-h-10 items-center text-body">
-          {questions
-            ? `${formatCount(Number(questions))} questions cost about ${costOfQuestions(Number(questions), platform.costPerQuestionInr)}`
-            : 'Type a number to see what it would cost.'}
+          {answer(questions, platform.costPerQuestionInr)}
         </output>
       </div>
     </section>

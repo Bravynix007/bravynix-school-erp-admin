@@ -100,10 +100,26 @@ describe('AiUsagePage', () => {
     expect(within(card).getByRole('status')).toHaveTextContent('1,000 questions cost about ₹232.80');
     await user().clear(field);
     expect(within(card).getByRole('status')).toHaveTextContent('Type a number');
-    // Nine digits at most, so the figure stays in the card.
-    await user().type(field, '1234567890');
-    expect(field).toHaveValue('123456789');
     expect(card).toHaveTextContent('An estimate before 18% GST, not a bill.');
+  });
+
+  it.each([
+    ['1,00,00,000', '1,00,00,000 questions cost about ₹23,28,000.00'],
+    ['10,000,000', '1,00,00,000 questions cost about ₹23,28,000.00'],
+    ['2500.00', '2,500 questions cost about ₹582.00'],
+    ['12.5', '12 questions cost about ₹2.79'],
+    ['123456789', '12,34,56,789 questions cost about'],
+    ['1234567890', 'That number is too long. Use at most 9 digits.'],
+  ])('prices %s as it is pasted or typed, never a shorter number', async (entered, expected) => {
+    renderScreen(<AiUsagePage />);
+    const card = await screen.findByRole('region', { name: 'What questions cost' });
+    const field = within(card).getByLabelText('Number of questions');
+    await user().click(field);
+    await user().paste(entered);
+    expect(within(card).getByRole('status')).toHaveTextContent(expected);
+    await user().clear(field);
+    await user().type(field, entered);
+    expect(within(card).getByRole('status')).toHaveTextContent(expected);
   });
 
   it('says so when the price per question is the average of real use', async () => {
@@ -234,6 +250,26 @@ describe('AiUsagePage', () => {
       await user().click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(await within(dialog).findByText(/Use at most 10,00,000/)).toBeInTheDocument();
       expect(api.setSettings).not.toHaveBeenCalled();
+    });
+
+    it('never reads a decimal point away: 2500.00 is 2500, and a part question is refused', async () => {
+      api.setSettings.mockResolvedValue(usageRow({ version: 4, monthlyQuestionCap: 2500 }));
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      const field = within(dialog).getByLabelText(/Questions a month/);
+      await user().type(field, '12.5');
+      expect(dialog).not.toHaveTextContent('At most about');
+      await user().click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText('Enter a whole number of questions.')).toBeInTheDocument();
+      expect(api.setSettings).not.toHaveBeenCalled();
+      await user().clear(field);
+      await user().click(field);
+      await user().paste('2,500.00');
+      expect(dialog).toHaveTextContent('for 2,500 questions');
+      await user().click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(api.setSettings).toHaveBeenCalledWith('i1', { version: 3, monthlyQuestionCap: 2500 }),
+      );
     });
 
     it('closes without a call when nothing changed', async () => {

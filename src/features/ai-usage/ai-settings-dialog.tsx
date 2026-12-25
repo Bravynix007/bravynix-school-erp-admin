@@ -7,7 +7,7 @@ import { InlineAlert } from '@/components/ui/inline-alert';
 import { TextField } from '@/components/ui/text-field';
 import { formatCount } from '@/lib/format/count';
 import { costBasis, costOfQuestions } from './ai-usage-rules';
-import { capErrors, capFormOf, isChanged, settingsBody, type CapForm } from './cap-form';
+import { capErrors, capFormOf, isChanged, settingsBody, type CapForm, typedNumber } from './cap-form';
 import type { AiPlatformInfo, AiSettingsBody, AiUsageRow } from './types';
 
 /**
@@ -44,7 +44,7 @@ export function AiSettingsDialog({
     setForm((current) => ({ ...current, ...patch }));
   };
   const cap = form.useDefault ? platform.defaultMonthlyQuestionCap : Number(form.cap);
-  const capTyped = form.useDefault || form.cap !== '';
+  const capTyped = form.useDefault || (form.cap !== '' && Number.isInteger(cap));
   const belowUse = isThisMonth && form.enabled && capTyped && cap <= row.questionsThisMonth;
 
   return (
@@ -84,7 +84,7 @@ export function AiSettingsDialog({
             autoFocus
             requiredMark
             value={form.cap}
-            onChange={(event) => change({ cap: event.target.value.replace(/\D/g, '') }, 'monthlyQuestionCap')}
+            onChange={(event) => change({ cap: typedNumber(event.target.value) }, 'monthlyQuestionCap')}
             error={errors.monthlyQuestionCap ?? server.of('monthlyQuestionCap')}
             hint="0 stops the assistant for this Institution. Each student also has a daily limit."
           />
