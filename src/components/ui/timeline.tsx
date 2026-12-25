@@ -9,6 +9,8 @@ export interface TimelineEntry {
   action: ReactNode;
   /** A line under the action, such as a note. */
   detail?: ReactNode;
+  /** Buttons that act on this entry, under its actor. */
+  controls?: ReactNode;
   actor: Actor | null;
   at: string;
   tone?: StatusTone;
@@ -41,6 +43,7 @@ export function Timeline({ entries, label }: { entries: TimelineEntry[]; label: 
               {entry.actor?.id ? entry.actor.displayName : 'System'} ·{' '}
               <span className="tabular">{formatInstant(entry.at)}</span>
             </p>
+            {entry.controls ? <div className="mt-2 flex flex-wrap gap-2">{entry.controls}</div> : null}
           </div>
         </li>
       ))}

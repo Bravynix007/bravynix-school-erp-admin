@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rateBody, rateErrors, twoDecimals, type RateForm } from './rate-form';
+import { rate } from '@/test/pricing';
+import { rateBody, rateErrors, rateFormOf, twoDecimals, type RateForm } from './rate-form';
 
 const form = (changes: Partial<RateForm> = {}): RateForm => ({
   rate: '50',
@@ -62,6 +63,17 @@ describe('rateBody', () => {
       ratePerStudentAmount: '45.50',
       effectiveFromDate: '2026-06-01',
       note: 'Renewal',
+    });
+  });
+});
+
+describe('rateFormOf', () => {
+  it('opens the form with what the rate holds, so saving it unchanged sends the same values', () => {
+    const held = rate({ effectiveFromDate: '2027-04-01', note: null });
+    expect(rateFormOf(held)).toEqual({ rate: '50.00', effectiveFrom: '2027-04-01', note: '' });
+    expect(rateBody(rateFormOf(held))).toEqual({
+      ratePerStudentAmount: '50.00',
+      effectiveFromDate: '2027-04-01',
     });
   });
 });

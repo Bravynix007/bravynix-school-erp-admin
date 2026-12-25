@@ -5,28 +5,34 @@ import { MoneyField } from '@/components/ui/money-field';
 import { TextField } from '@/components/ui/text-field';
 import { Textarea } from '@/components/ui/textarea';
 import { FormDialog, useServerErrors, type WriteState } from '@/components/shell/form-dialog';
-import { emptyRate, rateBody, rateErrors, type RateForm } from './rate-form';
+import { rateBody, rateErrors, type RateForm } from './rate-form';
 import type { SetRateBody } from './types';
 
 /**
- * PLT-23: a new rate and the first day it applies. Rates are only ever added; the dues already raised keep the
- * rate they were raised at. Mounted only while open.
+ * A rate and the first day it applies: a new one (PLT-23), or a scheduled one being edited (PLT-59), which opens with
+ * what it holds. Dues already raised keep the rate they were raised at. Mounted only while open.
  */
-export function SetRateDialog({
-  institutionName,
+export function RateDialog({
+  title,
+  description,
+  submitLabel,
+  initial,
   write,
   onSubmit,
   onEdit,
   onClose,
 }: {
-  institutionName: string;
+  title: string;
+  description: string;
+  submitLabel: string;
+  initial: RateForm;
   write: WriteState;
   onSubmit: (body: SetRateBody) => void;
   /** A field was edited: the refusal was about the old values, so its banner goes too. */
   onEdit: () => void;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState<RateForm>(emptyRate);
+  const [form, setForm] = useState<RateForm>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const server = useServerErrors(write.error);
   const set = (key: keyof RateForm, field: string) => (value: string) => {
@@ -37,9 +43,9 @@ export function SetRateDialog({
 
   return (
     <FormDialog
-      title={`Set a new rate for ${institutionName}`}
-      description="Dues raised from now on for a period starting on or after this date use it. Dues already raised keep their rate."
-      submitLabel="Set rate"
+      title={title}
+      description={description}
+      submitLabel={submitLabel}
       write={write}
       onClose={onClose}
       onSubmit={() => {
