@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   correctPayment: vi.fn(),
   undoPayment: vi.fn(),
   showProof: vi.fn(),
+  removeProof: vi.fn(),
   withdrawReceipt: vi.fn(),
   issueReceipt: vi.fn(),
   receiptLinks: vi.fn(),
@@ -101,6 +102,8 @@ describe('the receipt of a paid due (PLT-68, PLT-69, PLT-72)', () => {
     await press('Take back receipt', dialog);
     expect(await screen.findByText('Receipt taken back')).toBeInTheDocument();
     const section = await receiptSection();
+    const heading = within(section).getByRole('heading', { name: 'Receipt' });
+    expect(heading).toHaveFocus();
     expect(section).toHaveTextContent(
       'Taken back 03-11-2026 10:30. The Society’s Owners are not offered it.',
     );
@@ -110,6 +113,7 @@ describe('the receipt of a paid due (PLT-68, PLT-69, PLT-72)', () => {
     api.get.mockResolvedValue(paid());
     await press('Issue again', section);
     expect(await screen.findByText('Receipt issued again')).toBeInTheDocument();
+    expect(heading).toHaveFocus();
     expect(await within(section).findByRole('button', { name: 'Download' })).toBeInTheDocument();
   });
 
@@ -175,6 +179,29 @@ describe('putting a payment right (PLT-70, PLT-71)', () => {
     expect(screen.queryByRole('dialog', { name: /^Correct / })).not.toBeInTheDocument();
   });
 
+  it('says that a due which is no longer paid cannot be corrected', async () => {
+    api.correctPayment.mockRejectedValue(refusal(409, 'INVALID_STATE'));
+    show();
+    await press('Correct payment');
+    const dialog = screen.getByRole('dialog', { name: /^Correct / });
+    await press('Save', dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'This due is not paid any more. Reload to see it.',
+    );
+  });
+
+  it('offers Reload when someone else changed the due before the undo', async () => {
+    api.undoPayment.mockRejectedValue(refusal(409, 'VERSION_CONFLICT'));
+    show();
+    await press('Undo payment');
+    const dialog = screen.getByRole('dialog', { name: /^Undo / });
+    await press('Undo payment', dialog);
+    api.get.mockResolvedValue(due({ version: 3 }));
+    await press('Reload', dialog);
+    expect(screen.queryByRole('dialog', { name: /^Undo / })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeInTheDocument();
+  });
+
   it('undoes a payment only after asking, and the due is open again', async () => {
     api.undoPayment.mockResolvedValue(due({ version: 3 }));
     show();
@@ -227,6 +254,43 @@ describe('showing the proof to the school (PLT-73)', () => {
     expect(api.showProof).toHaveBeenCalledWith('d1', false);
     expect(await within(section).findByRole('alert')).toHaveTextContent('This due has no proof any more.');
     expect(within(section).getByRole('switch', { name: 'Show to school' })).toBeChecked();
+  });
+
+  it('shows the new choice while it is being saved', async () => {
+    api.get.mockResolvedValue(withProof(false));
+    api.showProof.mockReturnValue(new Promise(() => {}));
+    show();
+    const toggle = within(await proofSection()).getByRole('switch', { name: 'Show to school' });
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+  });
+
+  it('shows what was saved even when the due cannot be read again', async () => {
+    api.get.mockResolvedValue(withProof(true));
+    api.showProof.mockResolvedValue(withProof(false));
+    show();
+    const section = await proofSection();
+    api.get.mockRejectedValue(refusal(500, 'INTERNAL_ERROR'));
+    await userEvent.click(within(section).getByRole('switch', { name: 'Show to school' }));
+    expect(await screen.findByText('The proof is hidden from the school')).toBeInTheDocument();
+    expect(within(section).getByRole('switch', { name: 'Show to school' })).not.toBeChecked();
+    expect(section).toHaveTextContent('Only BravyNix admins can see it.');
+  });
+
+  it('forgets why the switch was refused once the proof is removed', async () => {
+    api.get.mockResolvedValue(withProof(true));
+    api.showProof.mockRejectedValue(refusal(404, 'NOT_FOUND'));
+    api.removeProof.mockResolvedValue(paid());
+    show();
+    const section = await proofSection();
+    await userEvent.click(within(section).getByRole('switch', { name: 'Show to school' }));
+    await within(section).findByRole('alert');
+    await press('Remove', section);
+    api.get.mockResolvedValue(paid());
+    await press('Remove proof', screen.getByRole('dialog', { name: 'Remove the payment proof?' }));
+    expect(await screen.findByText('Payment proof removed')).toBeInTheDocument();
+    expect(section).toHaveTextContent('No proof attached.');
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([

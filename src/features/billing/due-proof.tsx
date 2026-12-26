@@ -98,6 +98,7 @@ export function DueProofSection({ due }: { due: Due }) {
             aria-disabled={busy || undefined}
             onClick={() => {
               attach.reset();
+              show.reset();
               setAsking(true);
             }}
           >

@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { shrinkImage } from '@/lib/files/shrink-image';
 import { MAX_FILE_BYTES, uploadFile } from '@/lib/files/upload-file';
 import { duesApi, type DueListQuery } from './dues-api';
-import type { CancelDueBody, EditDueBody, PayDueBody, PaymentBody, RaiseDueBody } from './types';
+import type { CancelDueBody, Due, EditDueBody, PayDueBody, PaymentBody, RaiseDueBody } from './types';
 
 export const dueKeys = {
   all: ['dues'] as const,
@@ -41,13 +41,15 @@ export function useDueQuote(institutionId: string | null, start: string, end: st
 
 /**
  * A due write changes the ledger and what each Society owes (PLT-02, PLT-04) and what the dashboard totals (PLT-01),
- * so all three are read again.
+ * so all three are read again. The due a write answers with is shown at once, so a failed re-read cannot leave the
+ * screen saying what was true before it.
  */
-function useDueWrite<Input, Output>(write: (input: Input) => Promise<Output>) {
+function useDueWrite<Input>(write: (input: Input) => Promise<Due>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: write,
-    onSuccess: async () => {
+    onSuccess: async (due) => {
+      client.setQueryData(dueKeys.detail(due.id), due);
       await Promise.all([
         client.invalidateQueries({ queryKey: dueKeys.all }),
         client.invalidateQueries({ queryKey: ['societies'] }),
