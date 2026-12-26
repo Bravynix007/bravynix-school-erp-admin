@@ -1,4 +1,4 @@
-import { axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -38,6 +38,7 @@ const full = (status: number) => ({
   cancelReason: null,
   version: status === 2 ? 2 : 1,
   paymentProof: null as object | null,
+  receipt: status === 2 ? { issuedAt: '2026-11-01T05:00:00.000Z', withdrawnAt: null as string | null } : null,
   ...stamps,
 });
 const page1 = (items: object[]) => ({
@@ -244,6 +245,7 @@ test('Super Admin marks a due paid with a proof, then previews and saves it', as
         sizeBytes: PNG.length,
         attachedAt: '2026-11-01T05:00:00.000Z',
         attachedBy: actor,
+        showToSchool: false,
       },
     };
     return envelope(current);
@@ -306,4 +308,136 @@ test('Super Admin marks a due paid with a proof, then previews and saves it', as
   const asked = page.waitForRequest('http://localhost:3000/local-store/download');
   await proof.getByRole('button', { name: 'Download' }).click();
   expect((await asked).isNavigationRequest()).toBe(true);
+});
+
+test('Super Admin looks after a paid due: shows the proof, takes the receipt back and undoes the payment', async ({
+  page,
+}) => {
+  const proofOf = (showToSchool: boolean) => ({
+    contentType: 'application/pdf',
+    sizeBytes: 204800,
+    attachedAt: '2026-11-01T05:00:00.000Z',
+    attachedBy: actor,
+    showToSchool,
+  });
+  let current: object = { ...full(2), paymentProof: proofOf(false) };
+  const sent: string[] = [];
+  await signIn(page);
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  await mockApi(page, 'platform/dues/d1', () => envelope(current));
+  const answer = (path: string, next: () => object) =>
+    mockApi(page, path, (route) => {
+      sent.push(`${route.request().method()} ${path} ${route.request().postData() ?? ''}`.trim());
+      current = next();
+      return envelope(current);
+    });
+  await answer('platform/dues/d1/payment-proof', () => ({ ...full(2), paymentProof: proofOf(true) }));
+  await answer('platform/dues/d1/receipt', () => ({
+    ...full(2),
+    paymentProof: proofOf(true),
+    receipt: { issuedAt: '2026-11-01T05:00:00.000Z', withdrawnAt: '2026-11-02T05:00:00.000Z' },
+  }));
+  await answer('platform/dues/d1/undo-payment', () => ({ ...full(1), version: 3 }));
+
+  await page.goto('/dues/');
+  await page.getByRole('row').filter({ hasText: 'BNX/FY2026-27/0007' }).click();
+  const sheet = page.getByRole('dialog', { name: 'BNX/FY2026-27/0007' });
+  const receipt = sheet.getByRole('region', { name: 'Receipt' });
+  await expect(receipt).toContainText('Issued on 01-11-2026 10:30.');
+  await sheet.getByRole('switch', { name: 'Show to school' }).click();
+  await expect(sheet.getByText('The Society’s Owners can open it.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await receipt.getByRole('button', { name: 'Take back' }).click();
+  await page
+    .getByRole('dialog', { name: 'Take back the receipt?' })
+    .getByRole('button', { name: 'Take back receipt' })
+    .click();
+  await expect(receipt.getByRole('button', { name: 'Issue again' })).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Correct payment' }).click();
+  const correct = page.getByRole('dialog', { name: 'Correct the payment of BNX/FY2026-27/0007' });
+  await expect(correct.getByLabel(/Paid on/)).toHaveValue('2026-11-01');
+  expect(await axeViolations(page)).toEqual([]);
+  await correct.getByRole('button', { name: 'Cancel' }).click();
+
+  await sheet.getByRole('button', { name: 'Undo payment' }).click();
+  await page
+    .getByRole('dialog', { name: 'Undo the payment of BNX/FY2026-27/0007?' })
+    .getByRole('button', { name: 'Undo payment' })
+    .click();
+  await expect(sheet.getByRole('button', { name: 'Mark as paid' })).toBeVisible();
+  await expect(receipt).toHaveCount(0);
+  expect(sent).toEqual([
+    'PATCH platform/dues/d1/payment-proof {"showToSchool":true}',
+    'DELETE platform/dues/d1/receipt',
+    'POST platform/dues/d1/undo-payment {"version":2}',
+  ]);
+});
+
+test('Super Admin changes the contact details printed on receipts', async ({ page }) => {
+  let contacts = { email: 'support@bravynix.test', phone: null as string | null, address: null, version: 1 };
+  const sent: object[] = [];
+  await signIn(page);
+  await mockApi(page, 'platform/dashboard', () =>
+    envelope({
+      societies: 1,
+      institutions: 1,
+      activeStudents: null,
+      duesOutstandingAmount: '0.00',
+      duesCollectedThisMonthAmount: '0.00',
+      duesCollectedLastMonthAmount: '0.00',
+      openAiReports: null,
+    }),
+  );
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  await mockApi(page, 'platform/receipt-contacts', (route) => {
+    if (route.request().method() === 'PUT') {
+      sent.push(route.request().postDataJSON());
+      contacts = { ...route.request().postDataJSON(), version: 2 };
+    }
+    return envelope(contacts);
+  });
+
+  await page.goto('/dues/');
+  await page.getByRole('button', { name: 'Receipt details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Receipt details' });
+  await expect(dialog.getByLabel(/^Email/)).toHaveValue('support@bravynix.test');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByLabel(/^Phone/).fill('+91 90000 00000');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page.getByText('Saved the receipt details')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toEqual([
+    { version: 1, email: 'support@bravynix.test', phone: '+91 90000 00000', address: null },
+  ]);
+});
+
+test('a refused save of the receipt details is in view on a short screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page);
+  await mockApi(page, 'platform/dashboard', () =>
+    envelope({
+      societies: 1,
+      institutions: 1,
+      activeStudents: null,
+      duesOutstandingAmount: '0.00',
+      duesCollectedThisMonthAmount: '0.00',
+      duesCollectedLastMonthAmount: '0.00',
+      openAiReports: null,
+    }),
+  );
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  const contacts = { email: 'support@bravynix.test', phone: null, address: null, version: 1 };
+  await mockApi(page, 'platform/receipt-contacts', () => envelope(contacts));
+  await page.goto('/dues/');
+  await page.getByRole('button', { name: 'Receipt details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Receipt details' });
+  await dialog.getByLabel(/^Phone/).fill('+91 90000 00000');
+  // From here the path answers as to a save made over someone else's.
+  await mockApi(page, 'platform/receipt-contacts', () => failure(409, 'VERSION_CONFLICT'), 409);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog.getByRole('button', { name: 'Reload' })).toBeInViewport({ ratio: 1 });
 });

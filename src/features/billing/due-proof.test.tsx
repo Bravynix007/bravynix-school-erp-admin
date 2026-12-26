@@ -35,6 +35,7 @@ const PROOF = {
   sizeBytes: 204800,
   attachedAt: '2026-11-02T05:00:00.000Z',
   attachedBy: { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' },
+  showToSchool: false,
 };
 const paid = (overrides: Parameters<typeof due>[0] = {}) =>
   due({ dueStatus: 2, version: 2, paidDate: '2026-11-01', paymentMode: 3, ...overrides });
