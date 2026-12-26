@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { usageRow } from '@/test/ai-usage';
-import { aiState, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
+import { aiState, billForQuestions, billOf, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
 import { capErrors, capFormOf, isChanged, settingsBody } from './cap-form';
 
 describe('aiState', () => {
@@ -39,10 +39,19 @@ describe('formatting', () => {
     expect(formatCost('x')).toBe('x');
   });
 
-  it('shortens tokens to thousands and millions', () => {
+  it('bills an amount with 18% GST, to the paisa, so that the lines add up', () => {
+    expect(billOf(232.8)).toEqual({ beforeGst: '232.80', gst: '41.90', total: '274.70' });
+    expect(billOf(0)).toEqual({ beforeGst: '0.00', gst: '0.00', total: '0.00' });
+    // Eight questions are 1.8624: the GST is of the 1.86 the bill shows. Taken from the fraction behind it, it
+    // would be 0.34 and the total 2.20.
+    expect(billForQuestions(8, '0.2328')).toEqual({ beforeGst: '1.86', gst: '0.33', total: '2.19' });
+  });
+
+  it('shortens tokens to thousands, millions and billions', () => {
     expect(formatTokens(950)).toBe('950');
     expect(formatTokens(12_400)).toBe('12.4K');
     expect(formatTokens(4_800_000)).toBe('4.8M');
+    expect(formatTokens(4_800_000_000)).toBe('4.8B');
   });
 });
 
