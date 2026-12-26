@@ -42,8 +42,9 @@ describe('formatting', () => {
   it('bills an amount with 18% GST, to the paisa, so that the lines add up', () => {
     expect(billOf(232.8)).toEqual({ beforeGst: '232.80', gst: '41.90', total: '274.70' });
     expect(billOf(0)).toEqual({ beforeGst: '0.00', gst: '0.00', total: '0.00' });
-    // 0.2328 rounds to 23 paise first: the GST is of what the bill shows, not of the fraction behind it.
-    expect(billForQuestions(1, '0.2328')).toEqual({ beforeGst: '0.23', gst: '0.04', total: '0.27' });
+    // Eight questions are 1.8624: the GST is of the 1.86 the bill shows. Taken from the fraction behind it, it
+    // would be 0.34 and the total 2.20.
+    expect(billForQuestions(8, '0.2328')).toEqual({ beforeGst: '1.86', gst: '0.33', total: '2.19' });
   });
 
   it('shortens tokens to thousands, millions and billions', () => {
