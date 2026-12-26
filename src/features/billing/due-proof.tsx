@@ -2,7 +2,6 @@
 
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { FileButton } from '@/components/ui/file-button';
@@ -13,6 +12,7 @@ import { formatStamp } from '@/lib/format/date';
 import { DOCUMENT_TYPES } from '@/lib/files/upload-file';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { DueFileActions } from './due-file-actions';
+import { DueFileError } from './due-file-error';
 import { PROOF_ERROR_COPY, PROOF_HINT, SHOW_TO_SCHOOL } from './dues-copy';
 import type { Due, DueProof } from './types';
 import { useAttachProof, useRemoveProof, useShowProof } from './use-dues';
@@ -23,7 +23,14 @@ const kindOf = (contentType: string) => (contentType === 'application/pdf' ? 'PD
  * PLT-65 to PLT-67 and PLT-73: the proof that a Paid due was paid. It is BravyNix's own record until "Show to school"
  * is on, and can be added, looked at, saved, shown, replaced or removed at any time.
  */
-export function DueProofSection({ due }: { due: Due }) {
+export function DueProofSection({
+  due,
+  onReload,
+}: {
+  due: Due;
+  /** Reads the due again. */
+  onReload: () => void;
+}) {
   const toast = useToast();
   const attach = useAttachProof(due.id);
   const remove = useRemoveProof(due.id);
@@ -45,6 +52,12 @@ export function DueProofSection({ due }: { due: Due }) {
   function closeRemove() {
     remove.reset();
     setAsking(false);
+  }
+  function reload() {
+    attach.reset();
+    show.reset();
+    closeRemove();
+    onReload();
   }
   function removed() {
     // The button that asked is gone with the proof, so focus goes to the one that remains.
@@ -77,6 +90,7 @@ export function DueProofSection({ due }: { due: Due }) {
             name={`Payment proof for ${due.invoiceNo}`}
             noun="proof"
             errorCopy={PROOF_ERROR_COPY}
+            onReload={onReload}
           />
         ) : null}
         <FileButton
@@ -106,7 +120,9 @@ export function DueProofSection({ due }: { due: Due }) {
           </Button>
         ) : null}
       </div>
-      {attach.isError ? <WriteError error={attach.error} overrides={PROOF_ERROR_COPY} /> : null}
+      {attach.isError ? (
+        <DueFileError error={attach.error} errorCopy={PROOF_ERROR_COPY} onReload={reload} />
+      ) : null}
       {proof ? (
         <div>
           <Switch
@@ -117,7 +133,9 @@ export function DueProofSection({ due }: { due: Due }) {
           />
         </div>
       ) : null}
-      {show.isError ? <WriteError error={show.error} overrides={PROOF_ERROR_COPY} /> : null}
+      {show.isError ? (
+        <DueFileError error={show.error} errorCopy={PROOF_ERROR_COPY} onReload={reload} />
+      ) : null}
 
       <ConfirmDialog
         open={asking}
@@ -129,7 +147,9 @@ export function DueProofSection({ due }: { due: Due }) {
         onCancel={closeRemove}
         onConfirm={() => attempt((settled) => remove.mutate(undefined, settled), removed)}
       >
-        {remove.isError ? <WriteError error={remove.error} overrides={PROOF_ERROR_COPY} /> : null}
+        {remove.isError ? (
+          <DueFileError error={remove.error} errorCopy={PROOF_ERROR_COPY} onReload={reload} />
+        ) : null}
       </ConfirmDialog>
     </section>
   );

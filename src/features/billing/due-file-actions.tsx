@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { openDownload } from '@/lib/files/open-download';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import type { FileLinks } from './types';
+import { DueFileError } from './due-file-error';
 import { useFileLinks, useFilePreview, type DueFile } from './use-dues';
 
 interface FileWords {
@@ -18,6 +18,8 @@ interface FileWords {
   /** What it is, in a sentence: "proof" or "receipt". */
   noun: string;
   errorCopy: Record<string, string>;
+  /** Reads the due again. */
+  onReload: () => void;
 }
 
 /**
@@ -36,8 +38,15 @@ export function DueFileActions(words: FileWords) {
         onSettled: release,
       }),
     );
+  function reload() {
+    save.reset();
+    setPreviewing(false);
+    words.onReload();
+  }
   // Shown where the Download that failed was pressed: in the preview while it is open, else under the buttons.
-  const saveFailed = save.isError ? <WriteError error={save.error} overrides={words.errorCopy} /> : null;
+  const saveFailed = save.isError ? (
+    <DueFileError error={save.error} errorCopy={words.errorCopy} onReload={reload} />
+  ) : null;
 
   return (
     <>
@@ -58,6 +67,7 @@ export function DueFileActions(words: FileWords) {
       {previewing ? (
         <FilePreview
           {...words}
+          onReload={reload}
           onClose={() => setPreviewing(false)}
           onDownload={download}
           saving={save.isPending}
@@ -75,6 +85,7 @@ function FilePreview({
   name,
   noun,
   errorCopy,
+  onReload,
   onClose,
   onDownload,
   saving,
@@ -109,7 +120,7 @@ function FilePreview({
         <FileView links={links.data} name={name} noun={noun} />
       ) : links.isError && !links.isFetching ? (
         <div className="flex flex-col items-start gap-3">
-          <WriteError error={links.error} overrides={errorCopy} />
+          <DueFileError error={links.error} errorCopy={errorCopy} onReload={onReload} />
           <Button size="sm" variant="secondary" onClick={() => void links.refetch()}>
             Try again
           </Button>

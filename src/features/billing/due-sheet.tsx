@@ -82,7 +82,7 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
   }
 
   let body: ReactNode;
-  if (due) body = <DueBody due={due} />;
+  if (due) body = <DueBody due={due} onReload={() => void query.refetch()} />;
   else if (query.isError) {
     body = (
       <LoadFailed
@@ -216,7 +216,7 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function DueBody({ due }: { due: Due }) {
+function DueBody({ due, onReload }: { due: Due; onReload: () => void }) {
   const rows = [
     {
       label: `${formatCount(due.studentCount)} ${due.studentCount === 1 ? 'student' : 'students'} × ${formatMoney(due.ratePerStudentAmount)}`,
@@ -286,8 +286,12 @@ function DueBody({ due }: { due: Due }) {
           ]}
         />
       ) : null}
-      {due.receipt ? <DueReceiptSection key={`receipt-${due.id}`} due={due} receipt={due.receipt} /> : null}
-      {due.dueStatus === DueStatus.Paid ? <DueProofSection key={due.id} due={due} /> : null}
+      {due.receipt ? (
+        <DueReceiptSection key={`receipt-${due.id}`} due={due} receipt={due.receipt} onReload={onReload} />
+      ) : null}
+      {due.dueStatus === DueStatus.Paid ? (
+        <DueProofSection key={due.id} due={due} onReload={onReload} />
+      ) : null}
       <StampBlock
         createdBy={due.createdBy}
         createdAt={due.createdAt}

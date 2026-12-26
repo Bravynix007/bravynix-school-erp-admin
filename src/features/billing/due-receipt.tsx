@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { WriteError } from '@/components/shell/write-error';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
 import { formatInstant } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { DueFileActions } from './due-file-actions';
+import { DueFileError } from './due-file-error';
 import { RECEIPT_ERROR_COPY } from './dues-copy';
 import type { Due, DueReceipt } from './types';
 import { useIssueReceipt, useWithdrawReceipt } from './use-dues';
@@ -17,7 +17,16 @@ import { useIssueReceipt, useWithdrawReceipt } from './use-dues';
  * PLT-68, PLT-69 and PLT-72: the receipt of a Paid due, which the Society's Owners download. It is drawn from the due,
  * so correcting the payment corrects it; here it is looked at, taken back and issued again.
  */
-export function DueReceiptSection({ due, receipt }: { due: Due; receipt: DueReceipt }) {
+export function DueReceiptSection({
+  due,
+  receipt,
+  onReload,
+}: {
+  due: Due;
+  receipt: DueReceipt;
+  /** Reads the due again. */
+  onReload: () => void;
+}) {
   const toast = useToast();
   const withdraw = useWithdrawReceipt(due.id);
   const issue = useIssueReceipt(due.id);
@@ -28,6 +37,11 @@ export function DueReceiptSection({ due, receipt }: { due: Due; receipt: DueRece
   function closeAsking() {
     withdraw.reset();
     setAsking(false);
+  }
+  function reload() {
+    issue.reset();
+    closeAsking();
+    onReload();
   }
   /** The button that was pressed goes with the change, so focus goes to the section's heading. */
   function changed(message: string) {
@@ -71,6 +85,7 @@ export function DueReceiptSection({ due, receipt }: { due: Due; receipt: DueRece
               name={`Receipt for ${due.invoiceNo}`}
               noun="receipt"
               errorCopy={RECEIPT_ERROR_COPY}
+              onReload={onReload}
             />
             <Button
               size="sm"
@@ -85,7 +100,9 @@ export function DueReceiptSection({ due, receipt }: { due: Due; receipt: DueRece
           </>
         )}
       </div>
-      {issue.isError ? <WriteError error={issue.error} overrides={RECEIPT_ERROR_COPY} /> : null}
+      {issue.isError ? (
+        <DueFileError error={issue.error} errorCopy={RECEIPT_ERROR_COPY} onReload={reload} />
+      ) : null}
       <ConfirmDialog
         open={asking}
         title="Take back the receipt?"
@@ -101,7 +118,9 @@ export function DueReceiptSection({ due, receipt }: { due: Due; receipt: DueRece
           )
         }
       >
-        {withdraw.isError ? <WriteError error={withdraw.error} overrides={RECEIPT_ERROR_COPY} /> : null}
+        {withdraw.isError ? (
+          <DueFileError error={withdraw.error} errorCopy={RECEIPT_ERROR_COPY} onReload={reload} />
+        ) : null}
       </ConfirmDialog>
     </section>
   );

@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   undoPayment: vi.fn(),
   showProof: vi.fn(),
   removeProof: vi.fn(),
+  attachProof: vi.fn(),
   withdrawReceipt: vi.fn(),
   issueReceipt: vi.fn(),
   receiptLinks: vi.fn(),
@@ -124,6 +125,48 @@ describe('the receipt of a paid due (PLT-68, PLT-69, PLT-72)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Take back the receipt?' });
     await press('Take back receipt', dialog);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This receipt was taken back.');
+  });
+
+  it.each(['Preview', 'Download'])(
+    'offers Reload when %s is refused because the payment was undone meanwhile',
+    async (action) => {
+      api.receiptLinks.mockRejectedValue(refusal(409, 'INVALID_STATE'));
+      show();
+      await press(action, await receiptSection());
+      const reload = await screen.findByRole('button', { name: 'Reload' });
+      expect(screen.getByText(/This due is not paid any more/)).toBeInTheDocument();
+      api.get.mockResolvedValue(due({ version: 3 }));
+      await userEvent.click(reload);
+      expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Receipt' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Receipt for BNX/FY2026-27/0007' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('closes the question and reads the due again on Reload after it was already taken back', async () => {
+    api.withdrawReceipt.mockRejectedValue(refusal(404, 'NOT_FOUND'));
+    show();
+    await press('Take back', await receiptSection());
+    const dialog = screen.getByRole('dialog', { name: 'Take back the receipt?' });
+    await press('Take back receipt', dialog);
+    api.get.mockResolvedValue(paid({ receipt: TAKEN_BACK }));
+    await press('Reload', dialog);
+    expect(screen.queryByRole('dialog', { name: 'Take back the receipt?' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Issue again' })).toBeInTheDocument();
+  });
+
+  it('offers Reload when issuing again is refused', async () => {
+    api.get.mockResolvedValue(paid({ receipt: TAKEN_BACK }));
+    api.issueReceipt.mockRejectedValue(refusal(409, 'INVALID_STATE'));
+    show();
+    const section = await receiptSection();
+    await press('Issue again', section);
+    const reload = await within(section).findByRole('button', { name: 'Reload' });
+    api.get.mockResolvedValue(due({ version: 3 }));
+    await userEvent.click(reload);
+    expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeInTheDocument();
   });
 
   it('has no section while the due is not paid', async () => {
@@ -291,6 +334,41 @@ describe('showing the proof to the school (PLT-73)', () => {
     expect(await screen.findByText('Payment proof removed')).toBeInTheDocument();
     expect(section).toHaveTextContent('No proof attached.');
     expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows that the proof is shown after all when the answer to the switch is lost', async () => {
+    api.get.mockResolvedValue(withProof(false));
+    api.showProof.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    show();
+    const section = await proofSection();
+    api.get.mockResolvedValue(withProof(true));
+    await userEvent.click(within(section).getByRole('switch', { name: 'Show to school' }));
+    expect(await within(section).findByRole('alert')).toHaveTextContent("Can't reach the server.");
+    await waitFor(() =>
+      expect(within(section).getByRole('switch', { name: 'Show to school' })).toBeChecked(),
+    );
+    expect(section).toHaveTextContent('The Society’s Owners can open it.');
+    await press('Reload', section);
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says both causes when a proof cannot be replaced, and Reload shows the due as it now is', async () => {
+    api.get.mockResolvedValue(withProof(false));
+    upload.mockResolvedValue({ id: 'f9' });
+    api.attachProof.mockRejectedValue(refusal(409, 'INVALID_STATE'));
+    show();
+    const section = await proofSection();
+    await userEvent.upload(
+      within(section).getByLabelText('Payment proof file'),
+      new File(['%PDF'], 'slip.pdf', { type: 'application/pdf' }),
+    );
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'This due is not paid any more, or this Society’s data is being deleted, so no proof can be added.',
+    );
+    api.get.mockResolvedValue(due({ version: 3 }));
+    await press('Reload', section);
+    expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Payment proof' })).not.toBeInTheDocument();
   });
 
   it.each([

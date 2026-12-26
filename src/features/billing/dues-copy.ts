@@ -40,13 +40,13 @@ export const PAYMENT_ERROR_COPY: Record<string, string> = {
 
 /** What the receipt calls can refuse with, beyond the shared copy (PLT-68, PLT-69, PLT-72). */
 export const RECEIPT_ERROR_COPY: Record<string, string> = {
-  INVALID_STATE:
-    'This due is not paid any more, or this Society’s data is being deleted. Close it and open it again.',
-  NOT_FOUND: 'This receipt was taken back. Close the due and open it again.',
+  INVALID_STATE: 'This due is not paid any more, or this Society’s data is being deleted. Reload to see it.',
+  NOT_FOUND: 'This receipt was taken back. Reload to see it.',
 };
 
 /** What the proof calls can refuse with, beyond the shared copy (PLT-65 to PLT-67, PLT-73). */
 export const PROOF_ERROR_COPY: Record<string, string> = {
-  INVALID_STATE: 'This Society’s data is being deleted, so no proof can be added.',
-  NOT_FOUND: 'This due has no proof any more. Close it and open it again.',
+  INVALID_STATE:
+    'This due is not paid any more, or this Society’s data is being deleted, so no proof can be added. Reload to see it.',
+  NOT_FOUND: 'This due has no proof any more. Reload to see it.',
 };
