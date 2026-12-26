@@ -1,24 +1,34 @@
 import { IMAGE_TYPES } from './upload-file';
 
-/** The size a picture is drawn at so that its longer side is at most `maxSide`, keeping its shape. */
+/** Which side of a picture the limit is for. */
+export type LimitedSide = 'longer' | 'shorter';
+
+/** The size a picture is drawn at so that the named side is at most `maxSide`, keeping its shape. */
 export function fittedSize(
   width: number,
   height: number,
   maxSide: number,
+  limited: LimitedSide = 'longer',
 ): { width: number; height: number } {
-  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const side = limited === 'longer' ? Math.max(width, height) : Math.min(width, height);
+  const scale = Math.min(1, maxSide / side);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
 /**
- * A copy of the picture no larger than `maxSide` on its longer side, so a logo photographed at 4000 pixels does not
- * fill the store (10 GB a month, owner note) or a phone's memory. A PNG or WebP stays PNG, keeping a transparent
+ * A copy of the picture no larger than `maxSide` on the named side, so a logo photographed at 4000 pixels does not
+ * fill the store (10 GB a month, owner note) or a phone's memory. A picture that is read rather than looked at limits
+ * its shorter side, so a long scrolling screenshot keeps the width its text needs. A PNG or WebP stays PNG, keeping a transparent
  * background; a JPEG stays JPEG. The picture as it was when it is already small enough, when the copy is not a
  * smaller file (a WebP copied as PNG can be ten times the size), when the browser cannot draw it (no canvas), when
  * it cannot be read, or when it is not a type the API takes, so the server refuses it with its own reason (FIL-01)
  * instead of taking a converted copy.
  */
-export async function shrinkImage(file: File, maxSide: number): Promise<File> {
+export async function shrinkImage(
+  file: File,
+  maxSide: number,
+  limited: LimitedSide = 'longer',
+): Promise<File> {
   if (typeof createImageBitmap !== 'function') return file;
   if (!(IMAGE_TYPES as readonly string[]).includes(file.type)) return file;
   let bitmap: ImageBitmap;
@@ -28,8 +38,8 @@ export async function shrinkImage(file: File, maxSide: number): Promise<File> {
     return file;
   }
   try {
-    if (Math.max(bitmap.width, bitmap.height) <= maxSide) return file;
-    const size = fittedSize(bitmap.width, bitmap.height, maxSide);
+    const size = fittedSize(bitmap.width, bitmap.height, maxSide, limited);
+    if (size.width === bitmap.width && size.height === bitmap.height) return file;
     const canvas = document.createElement('canvas');
     canvas.width = size.width;
     canvas.height = size.height;

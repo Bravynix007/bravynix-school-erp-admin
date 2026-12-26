@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { shrinkImage } from '@/lib/files/shrink-image';
-import { uploadFile } from '@/lib/files/upload-file';
+import { MAX_FILE_BYTES, uploadFile } from '@/lib/files/upload-file';
 import { duesApi, type DueListQuery } from './dues-api';
 import type { CancelDueBody, EditDueBody, PayDueBody, RaiseDueBody } from './types';
 
@@ -67,8 +67,17 @@ export const useEditDue = (id: string) => useDueWrite((body: EditDueBody) => due
 /** FIL-01 purpose 15, the proof of a platform payment (API design 15.2). */
 const PAYMENT_PROOF = 15;
 
-/** The longest side a picture of a proof is stored at: every figure on a screenshot or a slip stays readable. */
+/** The most one side of a proof's picture is stored at: every figure on a screenshot or a slip stays readable. */
 export const PROOF_MAX_SIDE = 2560;
+
+/**
+ * The proof's picture, limited on its shorter side so that a long scrolling screenshot keeps its width. One still too
+ * large to upload, such as a wide photo over 5 MB, is limited on its longer side instead.
+ */
+async function fittedProof(file: File): Promise<File> {
+  const readable = await shrinkImage(file, PROOF_MAX_SIDE, 'shorter');
+  return readable.size <= MAX_FILE_BYTES ? readable : shrinkImage(file, PROOF_MAX_SIDE);
+}
 
 /** A file chosen as the proof, and the Institution it is uploaded for. */
 export interface ChosenProof {
@@ -77,10 +86,7 @@ export interface ChosenProof {
 }
 
 async function uploadProof({ institutionId, file }: ChosenProof): Promise<string> {
-  const uploaded = await uploadFile(
-    { purpose: PAYMENT_PROOF, institutionId },
-    await shrinkImage(file, PROOF_MAX_SIDE),
-  );
+  const uploaded = await uploadFile({ purpose: PAYMENT_PROOF, institutionId }, await fittedProof(file));
   return uploaded.id;
 }
 

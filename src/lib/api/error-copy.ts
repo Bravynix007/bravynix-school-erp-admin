@@ -28,6 +28,7 @@ const COPY: Record<string, string> = {
   AUTHENTICATOR_LOCKED: 'Their authenticator is locked after wrong codes. Unlock their sign-in first.',
   ROLE_CONFLICT: 'Super Admin and Owner are separate roles. This person already holds the other one.',
   NOT_LOCKED: 'This person is not locked out, so there is nothing to unlock.',
+  FILE_EMPTY: 'This file is empty. Choose another.',
   FILE_TOO_LARGE: 'This file is larger than 5 MB. Choose a smaller one.',
   FILE_TYPE_NOT_ALLOWED: "This type of file can't be used here.",
   FILE_CHECK_FAILED: "This file isn't what its type says, or it is damaged. Choose another.",

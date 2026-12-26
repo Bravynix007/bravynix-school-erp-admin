@@ -7,6 +7,12 @@ describe('fittedSize', () => {
     expect(fittedSize(1000, 4000, 512)).toEqual({ width: 128, height: 512 });
   });
 
+  it('can limit the shorter side instead, so a long screenshot keeps its width', () => {
+    expect(fittedSize(1080, 9000, 2560, 'shorter')).toEqual({ width: 1080, height: 9000 });
+    expect(fittedSize(4000, 3000, 1500, 'shorter')).toEqual({ width: 2000, height: 1500 });
+    expect(fittedSize(3000, 12_000, 1500, 'shorter')).toEqual({ width: 1500, height: 6000 });
+  });
+
   it('never enlarges a small picture, and never draws a side of zero', () => {
     expect(fittedSize(300, 200, 512)).toEqual({ width: 300, height: 200 });
     expect(fittedSize(10_000, 1, 512)).toEqual({ width: 512, height: 1 });
@@ -64,6 +70,14 @@ describe('shrinkImage', () => {
     const file = new File(['tiny!'], 'scan.webp', { type: 'image/webp' });
     expect(await shrinkImage(file, 512)).toBe(file);
     expect(drawImage).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('keeps a long screenshot whole when only its shorter side is limited', async () => {
+    bitmap = { width: 1080, height: 9000, close };
+    const file = new File(['a long screenshot'], 'proof.png', { type: 'image/png' });
+    expect(await shrinkImage(file, 2560, 'shorter')).toBe(file);
+    expect(drawImage).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
   });
 
