@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { usageRow } from '@/test/ai-usage';
-import { aiState, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
+import { aiState, billForQuestions, billOf, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
 import { capErrors, capFormOf, isChanged, settingsBody } from './cap-form';
 
 describe('aiState', () => {
@@ -39,10 +39,18 @@ describe('formatting', () => {
     expect(formatCost('x')).toBe('x');
   });
 
-  it('shortens tokens to thousands and millions', () => {
+  it('bills an amount with 18% GST, to the paisa, so that the lines add up', () => {
+    expect(billOf(232.8)).toEqual({ beforeGst: '232.80', gst: '41.90', total: '274.70' });
+    expect(billOf(0)).toEqual({ beforeGst: '0.00', gst: '0.00', total: '0.00' });
+    // 0.2328 rounds to 23 paise first: the GST is of what the bill shows, not of the fraction behind it.
+    expect(billForQuestions(1, '0.2328')).toEqual({ beforeGst: '0.23', gst: '0.04', total: '0.27' });
+  });
+
+  it('shortens tokens to thousands, millions and billions', () => {
     expect(formatTokens(950)).toBe('950');
     expect(formatTokens(12_400)).toBe('12.4K');
     expect(formatTokens(4_800_000)).toBe('4.8M');
+    expect(formatTokens(4_800_000_000)).toBe('4.8B');
   });
 });
 
