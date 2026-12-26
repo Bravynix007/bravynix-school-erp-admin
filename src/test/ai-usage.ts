@@ -16,6 +16,8 @@ export function usageRow(patch: Partial<AiUsageRow> = {}): AiUsageRow {
     outputTokensThisMonth: 600_000,
     estimatedCostInr: '74.4000',
     capUsedPercent: 40,
+    costPerQuestionInr: '0.2000',
+    costFromOwnUse: true,
     version: 3,
     ...patch,
   };

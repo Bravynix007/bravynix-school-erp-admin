@@ -6,7 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { TextField } from '@/components/ui/text-field';
 import { formatCount } from '@/lib/format/count';
-import { capErrors, capFormOf, isChanged, settingsBody, type CapForm } from './cap-form';
+import { costBasis, costOfQuestions } from './ai-usage-rules';
+import { capErrors, capFormOf, isChanged, settingsBody, type CapForm, typedNumber } from './cap-form';
 import type { AiPlatformInfo, AiSettingsBody, AiUsageRow } from './types';
 
 /**
@@ -43,8 +44,8 @@ export function AiSettingsDialog({
     setForm((current) => ({ ...current, ...patch }));
   };
   const cap = form.useDefault ? platform.defaultMonthlyQuestionCap : Number(form.cap);
-  const belowUse =
-    isThisMonth && form.enabled && (form.useDefault || form.cap !== '') && cap <= row.questionsThisMonth;
+  const capTyped = form.useDefault || (form.cap !== '' && Number.isInteger(cap));
+  const belowUse = isThisMonth && form.enabled && capTyped && cap <= row.questionsThisMonth;
 
   return (
     <FormDialog
@@ -83,11 +84,17 @@ export function AiSettingsDialog({
             autoFocus
             requiredMark
             value={form.cap}
-            onChange={(event) => change({ cap: event.target.value.replace(/\D/g, '') }, 'monthlyQuestionCap')}
+            onChange={(event) => change({ cap: typedNumber(event.target.value) }, 'monthlyQuestionCap')}
             error={errors.monthlyQuestionCap ?? server.of('monthlyQuestionCap')}
             hint="0 stops the assistant for this Institution. Each student also has a daily limit."
           />
         )}
+        {form.enabled && capTyped ? (
+          <p aria-live="polite" className="text-caption text-ink-secondary">
+            At most about {costOfQuestions(cap, row.costPerQuestionInr)} a month for {formatCount(cap)}{' '}
+            questions, at {costBasis(row.costFromOwnUse)}. An estimate before 18% GST.
+          </p>
+        ) : null}
       </div>
       {belowUse ? (
         <InlineAlert tone="warning">

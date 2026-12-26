@@ -5,11 +5,17 @@ export interface CapForm {
   enabled: boolean;
   /** The platform default applies: the API gets `null`. */
   useDefault: boolean;
-  /** Digits only; used when `useDefault` is off. */
+  /** Digits and any decimal point; used when `useDefault` is off. */
   cap: string;
 }
 
 export const MAX_CAP = 1_000_000;
+
+/**
+ * What stays of a number typed or pasted: its digits and decimal point. The point is kept so that "2500.00" is never
+ * read as 250000.
+ */
+export const typedNumber = (text: string) => text.replace(/[^\d.]/g, '');
 
 export function capFormOf(row: AiUsageRow): CapForm {
   return {
@@ -23,6 +29,8 @@ export function capFormOf(row: AiUsageRow): CapForm {
 export function capErrors(form: CapForm): Record<string, string> {
   if (form.useDefault) return {};
   if (form.cap === '') return { monthlyQuestionCap: 'Enter the number of questions a month.' };
+  if (!Number.isInteger(Number(form.cap)))
+    return { monthlyQuestionCap: 'Enter a whole number of questions.' };
   if (Number(form.cap) > MAX_CAP) {
     return { monthlyQuestionCap: `Use at most ${MAX_CAP.toLocaleString('en-IN')} questions a month.` };
   }

@@ -17,10 +17,11 @@ import { todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
+import { AiCostCard } from './ai-cost-card';
 import { AiSettingsDialog } from './ai-settings-dialog';
 import { AI_SETTINGS_ERROR_COPY } from './ai-usage-copy';
-import { aiState, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
-import type { AiSettingsBody, AiUsageRow, AiUsageSort } from './types';
+import { aiState, costOfQuestions, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
+import type { AiPlatformInfo, AiSettingsBody, AiUsageRow, AiUsageSort } from './types';
 import { useAiUsage, useSetAiSettings } from './use-ai-usage';
 
 const PAGE_SIZE = 20;
@@ -51,29 +52,31 @@ export function AiUsagePage() {
   const row = list.data?.items.find((item) => item.institutionId === editing);
   const shownMonth = months.find((option) => option.value === (month || currentMonth))!;
 
+  // Six columns: more would not fit beside the menu on a 1024 px screen, and the table never scrolls sideways.
   const columns: Column<AiUsageRow>[] = [
     {
       key: 'institution',
       header: 'Institution',
       primary: true,
       cell: (item) => (
-        <>
+        <span className="wrap-anywhere">
           <span className="font-medium">{item.institutionName}</span>
           <span className="block text-caption text-ink-secondary">{item.societyName}</span>
-        </>
+        </span>
       ),
-    },
-    {
-      key: 'questionsToday',
-      header: 'Today',
-      align: 'end',
-      cell: (item) => <span className="tabular">{formatCount(item.questionsToday)}</span>,
     },
     {
       key: 'questionsThisMonth',
       header: 'This month',
       align: 'end',
-      cell: (item) => <span className="tabular">{formatCount(item.questionsThisMonth)}</span>,
+      cell: (item) => (
+        <span className="tabular">
+          {formatCount(item.questionsThisMonth)}
+          <span className="block text-caption whitespace-nowrap text-ink-secondary">
+            {formatCount(item.questionsToday)} today
+          </span>
+        </span>
+      ),
     },
     { key: 'cap', header: 'Cap used', cell: (item) => <CapMeter row={item} /> },
     {
@@ -125,6 +128,7 @@ export function AiUsagePage() {
           </InlineAlert>
         </div>
       ) : null}
+      {list.data ? <AiCostCard platform={list.data.platform} /> : null}
       <div role="group" aria-label="AI usage" tabIndex={-1} className="flex flex-col gap-4">
         <FilterBar
           searchLabel="Search Institutions"
@@ -212,7 +216,10 @@ export function AiUsagePage() {
   );
 }
 
-/** How much of the cap is used: the bar, and the figures in words, with the 80% and 100% lines named (PRD 7.15). */
+/**
+ * How much of the cap is used: the bar, and the figures in words, with the 80% and 100% lines named (PRD 7.15). Under
+ * them, what the whole cap would cost; nothing while the assistant is off.
+ */
 function CapMeter({ row }: { row: AiUsageRow }) {
   const capText = row.effectiveCap === 0 ? 'cap 0' : `of ${formatCount(row.effectiveCap)}`;
   const text = `${row.capUsedPercent}% ${capText}${row.monthlyQuestionCap === null ? ' (default)' : ''}`;
@@ -224,6 +231,9 @@ function CapMeter({ row }: { row: AiUsageRow }) {
         label={`${row.institutionName}: cap used`}
         valueText={text}
       />
+      <span className="text-caption text-ink-secondary tabular">
+        At most {row.aiEnabled ? costOfQuestions(row.effectiveCap, row.costPerQuestionInr) : '₹0.00'} a month
+      </span>
     </div>
   );
 }
@@ -237,7 +247,7 @@ function SettingsEditor({
   onClose,
 }: {
   row: AiUsageRow;
-  platform: { defaultMonthlyQuestionCap: number; paused: boolean };
+  platform: AiPlatformInfo;
   isThisMonth: boolean;
   onReload: () => void;
   onClose: () => void;

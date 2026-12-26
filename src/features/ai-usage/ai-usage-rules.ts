@@ -53,3 +53,13 @@ export function formatTokens(count: number): string {
   if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
   return String(count);
 }
+
+/** What this many questions would cost at this price each, shown as money. */
+export function costOfQuestions(questions: number, costPerQuestionInr: string): string {
+  return formatCost((questions * Number(costPerQuestionInr)).toFixed(4));
+}
+
+/** Where a price per question comes from, to finish "… a question, …". */
+export function costBasis(fromOwnUse: boolean): string {
+  return fromOwnUse ? 'the average of the last 90 days' : 'the price of a typical question';
+}
