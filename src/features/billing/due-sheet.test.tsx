@@ -97,7 +97,7 @@ describe('DueSheet', () => {
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Mark as paid' }));
     const dialog = screen.getByRole('dialog', { name: 'Mark BNX/FY2026-27/0007 as paid' });
-    expect(within(dialog).getByText(/cannot be changed or cancelled afterwards/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/can be corrected or undone afterwards/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as paid' }));
     expect(within(dialog).getByText('Choose how it was paid.')).toBeInTheDocument();
     expect(api.markPaid).not.toHaveBeenCalled();

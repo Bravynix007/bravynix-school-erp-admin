@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { shrinkImage } from '@/lib/files/shrink-image';
 import { MAX_FILE_BYTES, uploadFile } from '@/lib/files/upload-file';
 import { duesApi, type DueListQuery } from './dues-api';
-import type { CancelDueBody, EditDueBody, PayDueBody, RaiseDueBody } from './types';
+import type { CancelDueBody, EditDueBody, PayDueBody, PaymentBody, RaiseDueBody } from './types';
 
 export const dueKeys = {
   all: ['dues'] as const,
@@ -104,17 +104,37 @@ export const useRemoveProof = (id: string) => useDueWrite(() => duesApi.removePr
 
 export const useCancelDue = (id: string) => useDueWrite((body: CancelDueBody) => duesApi.cancel(id, body));
 
-/** PLT-67 for Download, asked each time: the links last five minutes, and every call is recorded. */
-export const useProofLinks = (id: string) => useMutation({ mutationFn: () => duesApi.proofLinks(id) });
+export const useCorrectPayment = (id: string) =>
+  useDueWrite((body: PaymentBody) => duesApi.correctPayment(id, body));
+
+export const useUndoPayment = (id: string) =>
+  useDueWrite((version: number) => duesApi.undoPayment(id, version));
+
+export const useShowProof = (id: string) =>
+  useDueWrite((showToSchool: boolean) => duesApi.showProof(id, showToSchool));
+
+export const useWithdrawReceipt = (id: string) => useDueWrite(() => duesApi.withdrawReceipt(id));
+
+export const useIssueReceipt = (id: string) => useDueWrite(() => duesApi.issueReceipt(id));
+
+/** The two files of a Paid due that are opened by link: its proof (PLT-67) and its receipt (PLT-72). */
+export type DueFile = 'proof' | 'receipt';
+
+const linksOf = (file: DueFile, id: string) =>
+  file === 'proof' ? duesApi.proofLinks(id) : duesApi.receiptLinks(id);
+
+/** The links for Download, asked each time: they last five minutes, and a proof's are recorded. */
+export const useFileLinks = (file: DueFile, id: string) =>
+  useMutation({ mutationFn: () => linksOf(file, id) });
 
 /**
- * PLT-67 for Preview: asked once when the preview opens, and forgotten when it closes. Its key is not under
+ * The links for Preview: asked once when the preview opens, and forgotten when it closes. Its key is not under
  * `dueKeys`, so a due write does not ask again.
  */
-export const useProofPreview = (id: string) =>
+export const useFilePreview = (file: DueFile, id: string) =>
   useQuery({
-    queryKey: ['due-proof-preview', id],
-    queryFn: () => duesApi.proofLinks(id),
+    queryKey: ['due-file-preview', file, id],
+    queryFn: () => linksOf(file, id),
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
