@@ -93,6 +93,18 @@ describe('dues api', () => {
     expect(call(2).body).toEqual({ version: 1, paidDate: '2026-11-02', paymentMode: 3 });
   });
 
+  it('attaches, takes off and asks for the links of a payment proof (PLT-65 to PLT-67)', async () => {
+    const { api, call } = setup(ok(due()), ok(due()), ok({}));
+    await api.attachProof('d1', 'f9');
+    await api.removeProof('d1');
+    await api.proofLinks('d1');
+    expect([0, 1, 2].map((index) => [call(index).method, call(index).path, call(index).body])).toEqual([
+      ['PUT', '/v1/platform/dues/d1/payment-proof', { fileId: 'f9' }],
+      ['DELETE', '/v1/platform/dues/d1/payment-proof', undefined],
+      ['GET', '/v1/platform/dues/d1/payment-proof', undefined],
+    ]);
+  });
+
   it('encodes the IDs it puts in the path', async () => {
     const { api, call } = setup(ok(due()), ok(quote()));
     await api.get('a/../b');

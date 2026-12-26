@@ -18,6 +18,7 @@ import { toPaise } from './due-math';
 import { formatInstant, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { CancelDueDialog } from './cancel-due-dialog';
+import { DueProofSection } from './due-proof';
 import { SETTLED_ERROR_COPY } from './dues-copy';
 import { EditDueDialog } from './edit-due-dialog';
 import { DueStatusChip } from './due-status';
@@ -131,9 +132,10 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
           write={write('pay')}
           onEdit={clearRefusal('pay')}
           onClose={close}
-          onSubmit={(body) =>
+          onSubmit={(body, file) =>
             attempt(
-              (settled) => pay.mutate(body, settled),
+              (settled) =>
+                pay.mutate({ body, proof: file && { file, institutionId: due.institution.id } }, settled),
               () => finish('Marked as paid'),
             )
           }
@@ -227,6 +229,7 @@ function DueBody({ due }: { due: Due }) {
           ]}
         />
       ) : null}
+      {due.dueStatus === DueStatus.Paid ? <DueProofSection key={due.id} due={due} /> : null}
       <StampBlock
         createdBy={due.createdBy}
         createdAt={due.createdAt}

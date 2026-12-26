@@ -6,8 +6,8 @@
  * The policy follows the Next.js guide for pages without nonces (`content-security-policy.md`, "Without Nonces"):
  * statically exported pages carry inline scripts that no nonce can mark, so scripts and styles need `'unsafe-inline'`.
  * What it still closes: no other site may frame the console, no plugin or `<base>` can be injected, forms post only
- * here, the page may call only itself, the API and the upload address, and a deployed build loads pictures only from
- * the public file address. So injected code has no other address to send data to.
+ * here, the page may call only itself, the API and the file store, and a deployed build loads pictures only from the
+ * public file address and the store, and frames only the store. So injected code has no other address to send data to.
  *
  * Plain TypeScript with no imports, so Node runs it as it is from the build script.
  */
@@ -17,8 +17,11 @@ export interface SecurityHeader {
   value: string;
 }
 
-/** The file store's upload links (FIL-01): Cloudflare R2's S3 address, with or without the bucket in the host. */
-export const UPLOAD_ORIGIN = 'https://*.r2.cloudflarestorage.com';
+/**
+ * The file store's signed links, to upload a file (FIL-01) and to read a private one (PLT-67): Cloudflare R2's S3
+ * address, with or without the bucket in the host.
+ */
+export const STORE_ORIGIN = 'https://*.r2.cloudflarestorage.com';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -39,15 +42,18 @@ export function securityHeaders(apiBaseUrl: string, filesBaseUrl?: string): Secu
       'NEXT_PUBLIC_FILES_BASE_URL is required for a build that is not local: the public file address',
     );
   }
-  const pictures = local ? `${api.origin} https:` : new URL(filesBaseUrl!).origin;
+  const pictures = local ? `${api.origin} https:` : `${new URL(filesBaseUrl!).origin} ${STORE_ORIGIN}`;
+  // A preview of a private PDF: from the store, or in a local build from the API's own file store.
+  const frames = local ? api.origin : STORE_ORIGIN;
   const policy = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    // Logos come from the public file address (API design 15.1).
+    // Logos come from the public file address, and the preview of a private picture from the store (API design 15.1).
     `img-src 'self' data: blob: ${pictures}`,
+    `frame-src ${frames}`,
     "font-src 'self'",
-    `connect-src 'self' ${api.origin} ${UPLOAD_ORIGIN}`,
+    `connect-src 'self' ${api.origin} ${STORE_ORIGIN}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

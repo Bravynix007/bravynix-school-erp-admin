@@ -46,6 +46,23 @@ describe('Dialog', () => {
     expect(dialog).toHaveAttribute('open');
   });
 
+  it('leaves alone a cancel from inside: a dialog within it, or a file picker that was dismissed', () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    render(
+      <Dialog open onClose={outer} title="Outer">
+        <input type="file" aria-label="Attachment" />
+        <Dialog open onClose={inner} title="Inner">
+          x
+        </Dialog>
+      </Dialog>,
+    );
+    fireEvent(screen.getByRole('dialog', { name: 'Inner' }), new Event('cancel', { cancelable: true }));
+    fireEvent(screen.getByLabelText('Attachment'), new Event('cancel', { bubbles: true }));
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it('does not close on a click on its backdrop (it asks a question)', () => {
     const onClose = vi.fn();
     render(

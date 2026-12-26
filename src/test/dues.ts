@@ -35,6 +35,7 @@ export const due = (changes: Partial<Due> = {}): Due => ({
   cancelledBy: null,
   cancelReason: null,
   version: 1,
+  paymentProof: null,
   createdBy: actor,
   createdAt: '2026-10-23T04:45:00.000Z',
   updatedBy: actor,
