@@ -152,3 +152,16 @@ export interface CancelDueBody {
   version: number;
   reason: string;
 }
+
+/** The contact details a BravyNix receipt prints (PLT-74, API design 10.22c). */
+export interface ReceiptContacts {
+  email: string;
+  /** Null prints no number. */
+  phone: string | null;
+  /** Null prints no address. */
+  address: string | null;
+  version: number;
+}
+
+/** The body of PLT-75: all three are sent, and null clears one. */
+export type SetReceiptContactsBody = ReceiptContacts;

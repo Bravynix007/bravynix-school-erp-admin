@@ -10,6 +10,8 @@ import type {
   FileLinks,
   PaymentBody,
   RaiseDueBody,
+  ReceiptContacts,
+  SetReceiptContactsBody,
 } from './types';
 
 export interface DueListQuery {
@@ -32,12 +34,13 @@ export function dueStatusQuery(status: string): { dueStatus?: number } {
   return code === undefined ? {} : { dueStatus: code };
 }
 
-/** The due calls PLT-24 to PLT-30 and PLT-65 to PLT-73 (API design 10.22). */
+/** The due calls PLT-24 to PLT-30 and PLT-65 to PLT-75 (API design 10.22). */
 export function createDuesApi(client: ApiClient = api) {
   const base = 'platform/dues';
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
   const proof = (id: string) => `${one(id)}/payment-proof`;
   const receipt = (id: string) => `${one(id)}/receipt`;
+  const contacts = 'platform/receipt-contacts';
   return {
     list(query: DueListQuery): Promise<Page<DueLine>> {
       return getPage<DueLine>(
@@ -81,6 +84,9 @@ export function createDuesApi(client: ApiClient = api) {
     withdrawReceipt: (id: string) => client.data<Due>(receipt(id), { method: 'DELETE' }),
     issueReceipt: (id: string) => client.data<Due>(receipt(id), { method: 'POST' }),
     receiptLinks: (id: string) => client.data<FileLinks>(receipt(id)),
+    receiptContacts: () => client.data<ReceiptContacts>(contacts),
+    setReceiptContacts: (body: SetReceiptContactsBody) =>
+      client.data<ReceiptContacts>(contacts, { method: 'PUT', body }),
   };
 }
 
