@@ -1,4 +1,4 @@
-import { axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -412,4 +412,32 @@ test('Super Admin changes the contact details printed on receipts', async ({ pag
   expect(sent).toEqual([
     { version: 1, email: 'support@bravynix.test', phone: '+91 90000 00000', address: null },
   ]);
+});
+
+test('a refused save of the receipt details is in view on a short screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page);
+  await mockApi(page, 'platform/dashboard', () =>
+    envelope({
+      societies: 1,
+      institutions: 1,
+      activeStudents: null,
+      duesOutstandingAmount: '0.00',
+      duesCollectedThisMonthAmount: '0.00',
+      duesCollectedLastMonthAmount: '0.00',
+      openAiReports: null,
+    }),
+  );
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  const contacts = { email: 'support@bravynix.test', phone: null, address: null, version: 1 };
+  await mockApi(page, 'platform/receipt-contacts', () => envelope(contacts));
+  await page.goto('/dues/');
+  await page.getByRole('button', { name: 'Receipt details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Receipt details' });
+  await dialog.getByLabel(/^Phone/).fill('+91 90000 00000');
+  // From here the path answers as to a save made over someone else's.
+  await mockApi(page, 'platform/receipt-contacts', () => failure(409, 'VERSION_CONFLICT'), 409);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog.getByRole('button', { name: 'Reload' })).toBeInViewport({ ratio: 1 });
 });

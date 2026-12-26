@@ -138,7 +138,10 @@ function ContactsFormDialog({
         maxLength={ADDRESS_MAX}
         value={form.address}
         onChange={(event) => change('address', event.target.value)}
-        error={errors.address ?? refused.address}
+        // Blank and too long cannot be sent from here, so a refusal is about a character the receipt has no font for.
+        error={
+          refused.address && 'Use English or an Indian language. The receipt cannot print other characters.'
+        }
       />
     </FormDialog>
   );

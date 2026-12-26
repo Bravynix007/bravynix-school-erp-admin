@@ -1,6 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import { renderScreen } from '@/test/render';
 import type * as DuesApiModule from './dues-api';
@@ -65,6 +68,48 @@ describe('ReceiptContactsDialog', () => {
       address: '12 Temple Road, Mysuru 570001',
     });
     expect(await screen.findByText('Saved the receipt details')).toBeInTheDocument();
+  });
+
+  it('saves under the version it read, and reads again when opened again', async () => {
+    api.receiptContacts.mockResolvedValue(saved({ version: 7 }));
+    const user = userEvent.setup();
+    function Opener() {
+      const [open, setOpen] = useState(false);
+      return open ? (
+        <ReceiptContactsDialog onClose={() => setOpen(false)} />
+      ) : (
+        <button onClick={() => setOpen(true)}>Open</button>
+      );
+    }
+    // Not renderScreen: its client forgets every query at once, and here forgetting is the dialog's own doing.
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <Opener />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.type(await screen.findByLabelText(/^Address/), '4 Church Street');
+    api.receiptContacts.mockResolvedValue(saved({ version: 8, address: '4 Church Street' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.setReceiptContacts).toHaveBeenCalledWith(expect.objectContaining({ version: 7 }));
+
+    await user.click(await screen.findByRole('button', { name: 'Open' }));
+    expect(await screen.findByLabelText(/^Address/)).toHaveValue('4 Church Street');
+  });
+
+  it('says which characters an address may use when the server refuses one', async () => {
+    api.setReceiptContacts.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'no', 'r1', [
+        { field: 'address', code: 'INVALID_VALUE', message: 'Invalid value' },
+      ]),
+    );
+    const user = userEvent.setup();
+    const form = await openForm();
+    await user.type(form.address, 'Road 🏫');
+    await user.click(form.save);
+    expect(await within(form.dialog).findByText(/Use English or an Indian language/)).toBeInTheDocument();
   });
 
   it('closes without a write when nothing changed', async () => {
