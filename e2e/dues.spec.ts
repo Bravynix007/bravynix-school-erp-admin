@@ -38,6 +38,7 @@ const full = (status: number) => ({
   cancelReason: null,
   version: status === 2 ? 2 : 1,
   paymentProof: null as object | null,
+  receipt: status === 2 ? { issuedAt: '2026-11-01T05:00:00.000Z', withdrawnAt: null as string | null } : null,
   ...stamps,
 });
 const page1 = (items: object[]) => ({
@@ -244,6 +245,7 @@ test('Super Admin marks a due paid with a proof, then previews and saves it', as
         sizeBytes: PNG.length,
         attachedAt: '2026-11-01T05:00:00.000Z',
         attachedBy: actor,
+        showToSchool: false,
       },
     };
     return envelope(current);
@@ -306,4 +308,69 @@ test('Super Admin marks a due paid with a proof, then previews and saves it', as
   const asked = page.waitForRequest('http://localhost:3000/local-store/download');
   await proof.getByRole('button', { name: 'Download' }).click();
   expect((await asked).isNavigationRequest()).toBe(true);
+});
+
+test('Super Admin looks after a paid due: shows the proof, takes the receipt back and undoes the payment', async ({
+  page,
+}) => {
+  const proofOf = (showToSchool: boolean) => ({
+    contentType: 'application/pdf',
+    sizeBytes: 204800,
+    attachedAt: '2026-11-01T05:00:00.000Z',
+    attachedBy: actor,
+    showToSchool,
+  });
+  let current: object = { ...full(2), paymentProof: proofOf(false) };
+  const sent: string[] = [];
+  await signIn(page);
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  await mockApi(page, 'platform/dues/d1', () => envelope(current));
+  const answer = (path: string, next: () => object) =>
+    mockApi(page, path, (route) => {
+      sent.push(`${route.request().method()} ${path} ${route.request().postData() ?? ''}`.trim());
+      current = next();
+      return envelope(current);
+    });
+  await answer('platform/dues/d1/payment-proof', () => ({ ...full(2), paymentProof: proofOf(true) }));
+  await answer('platform/dues/d1/receipt', () => ({
+    ...full(2),
+    paymentProof: proofOf(true),
+    receipt: { issuedAt: '2026-11-01T05:00:00.000Z', withdrawnAt: '2026-11-02T05:00:00.000Z' },
+  }));
+  await answer('platform/dues/d1/undo-payment', () => ({ ...full(1), version: 3 }));
+
+  await page.goto('/dues/');
+  await page.getByRole('row').filter({ hasText: 'BNX/FY2026-27/0007' }).click();
+  const sheet = page.getByRole('dialog', { name: 'BNX/FY2026-27/0007' });
+  const receipt = sheet.getByRole('region', { name: 'Receipt' });
+  await expect(receipt).toContainText('Issued on 01-11-2026 10:30.');
+  await sheet.getByRole('switch', { name: 'Show to school' }).click();
+  await expect(sheet.getByText('The Society’s Owners can open it.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await receipt.getByRole('button', { name: 'Take back' }).click();
+  await page
+    .getByRole('dialog', { name: 'Take back the receipt?' })
+    .getByRole('button', { name: 'Take back receipt' })
+    .click();
+  await expect(receipt.getByRole('button', { name: 'Issue again' })).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Correct payment' }).click();
+  const correct = page.getByRole('dialog', { name: 'Correct the payment of BNX/FY2026-27/0007' });
+  await expect(correct.getByLabel(/Paid on/)).toHaveValue('2026-11-01');
+  expect(await axeViolations(page)).toEqual([]);
+  await correct.getByRole('button', { name: 'Cancel' }).click();
+
+  await sheet.getByRole('button', { name: 'Undo payment' }).click();
+  await page
+    .getByRole('dialog', { name: 'Undo the payment of BNX/FY2026-27/0007?' })
+    .getByRole('button', { name: 'Undo payment' })
+    .click();
+  await expect(sheet.getByRole('button', { name: 'Mark as paid' })).toBeVisible();
+  await expect(receipt).toHaveCount(0);
+  expect(sent).toEqual([
+    'PATCH platform/dues/d1/payment-proof {"showToSchool":true}',
+    'DELETE platform/dues/d1/receipt',
+    'POST platform/dues/d1/undo-payment {"version":2}',
+  ]);
 });
