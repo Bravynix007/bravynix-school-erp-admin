@@ -325,6 +325,8 @@ describe('raising a due', () => {
       'aria-invalid',
       'true',
     );
+    // Nor is the refusal repeated at the foot of the form: it would ask for a note that is not wanted.
+    expect(within(dialog).queryByText(/A note is required/)).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
     await waitFor(() => expect(api.raise).toHaveBeenCalledTimes(2));
     expect(api.raise.mock.calls[1]![0]).toMatchObject({ studentCount: 121 });
@@ -347,6 +349,9 @@ describe('raising a due', () => {
       'aria-invalid',
       'true',
     );
+    expect(
+      within(dialog).getByText('A note is required for the count or the adjustment you entered.'),
+    ).toBeInTheDocument();
   });
 
   it('does not prefill a count of zero, and then asks where the typed count comes from', async () => {

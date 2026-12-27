@@ -25,10 +25,11 @@ export function headCountColumns<Row extends HeadCounts>(wideOnly = false): Colu
 
 /** The two figures as one line under a name, where a list has no room for the `wideOnly` columns. */
 export function HeadCountLine({ counts }: { counts: HeadCounts }) {
+  // A figure stays with its word: the line breaks only at the dot.
   return (
     <span className="hidden text-caption text-ink-secondary tabular md:max-xl:block">
-      {formatCount(counts.activeStudents)} {counts.activeStudents === 1 ? 'student' : 'students'} ·{' '}
-      {formatCount(counts.activeStaff)} staff
+      {formatCount(counts.activeStudents)}&nbsp;{counts.activeStudents === 1 ? 'student' : 'students'} ·{' '}
+      {formatCount(counts.activeStaff)}&nbsp;staff
     </span>
   );
 }

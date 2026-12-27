@@ -72,6 +72,8 @@ export function RaiseDueDialog({
     sentAgainst !== undefined &&
     autoCount !== undefined &&
     autoCount !== sentAgainst;
+  // An untyped count has followed the new one, so the note the server asked for is not wanted any more.
+  const noteNotWanted = countMoved && !typedCount;
 
   const change = (key: keyof DueForm, value: string) => {
     server.edit(DUE_FIELD[key]);
@@ -85,7 +87,7 @@ export function RaiseDueDialog({
       title="Raise a due"
       description="The Society’s Owners are emailed when it is raised. It uses the rate in force on the first day of the period."
       submitLabel="Raise due"
-      write={write}
+      write={noteNotWanted ? { ...write, error: null } : write}
       onClose={onClose}
       onSubmit={() => {
         const found = dueFormErrors(shown, { autoCount, rate });
@@ -110,9 +112,7 @@ export function RaiseDueDialog({
         countHint={countHint(autoCount)}
         onChange={change}
         errorOf={(field) =>
-          // An untyped count has followed the new one, so the note the server asked for is not wanted any more.
-          errors[field] ??
-          (field === 'studentCountNote' && countMoved && !typedCount ? undefined : server.of(field))
+          errors[field] ?? (field === 'studentCountNote' && noteNotWanted ? undefined : server.of(field))
         }
       />
       {countMoved ? (
