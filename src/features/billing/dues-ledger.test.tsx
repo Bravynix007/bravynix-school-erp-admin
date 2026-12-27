@@ -354,6 +354,21 @@ describe('raising a due', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the refusal as it is when a note is asked for and the count has not moved', async () => {
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 120 }));
+    api.raise.mockRejectedValue(countRefused());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    expect(
+      await within(dialog).findByText('A note is required for the count or the adjustment you entered.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(api.quote).toHaveBeenCalledTimes(2));
+    expect(within(dialog).queryByText(/The number of active students changed/)).not.toBeInTheDocument();
+  });
+
   it('does not prefill a count of zero, and then asks where the typed count comes from', async () => {
     api.quote.mockResolvedValue(quote());
     const dialog = await openForm();

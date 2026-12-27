@@ -70,7 +70,7 @@ export function InstitutionsList() {
         <span className="flex items-center gap-3">
           <EntityAvatar name={row.name} imageUrl={row.logoUrl} shape="square" decorative />
           <span className="min-w-0">
-            <span className="block font-medium wrap-anywhere">{row.name}</span>
+            <span className="block min-w-28 font-medium wrap-anywhere">{row.name}</span>
             <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
             <HeadCountLine counts={row} />
           </span>

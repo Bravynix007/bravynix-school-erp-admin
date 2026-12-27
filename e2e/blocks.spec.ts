@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { API, axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import { API, axeViolations, envelope, expect, linesOfWords, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -186,6 +186,9 @@ for (const width of [768, 1024, 1279, 1280]) {
     const table = page.getByRole('table', { name: 'Institutions' });
     const overflow = await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    // The name wraps between its words, not inside one.
+    const longest = ['Venkateshwara', 'Vidyanikethan'];
+    expect(await linesOfWords(table.getByText(name, { exact: true }), longest)).toEqual([1, 1]);
     // The figures are on screen once, as columns where they fit and under the name where they do not.
     const wide = width >= 1280;
     await expect(table.getByRole('columnheader', { name: 'Students' })).toBeVisible({ visible: wide });

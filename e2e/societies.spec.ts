@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, linesOfWords, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -282,3 +282,28 @@ test('a refused logo upload says why and leaves the Society as it was', async ({
   await expect(page.getByText("This type of file can't be used here.")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Upload logo' })).toBeVisible();
 });
+
+// A name may wrap inside a word too long for the column, and only then: an ordinary long word stays whole.
+for (const width of [768, 1024, 1280]) {
+  test(`the Societies list fits ${width} px with long names, and breaks only a word too long for it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await signIn(page);
+    const name = 'Sri Venkateshwara Vidyanikethan Higher Primary and High School Whitefield';
+    const oneWord = 'W'.repeat(68);
+    await listOf(page, [
+      { ...row, name, blocked: true },
+      { ...row, id: 's2', name: oneWord, blocked: true },
+    ]);
+    await page.goto('/societies/');
+    const table = page.getByRole('table', { name: 'Societies' });
+    const longName = table.getByText(name, { exact: true });
+    await expect(longName).toBeVisible();
+
+    const overflow = await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(await linesOfWords(longName, ['Venkateshwara', 'Vidyanikethan'])).toEqual([1, 1]);
+    expect((await linesOfWords(table.getByText(oneWord), [oneWord]))[0]).toBeGreaterThan(1);
+  });
+}

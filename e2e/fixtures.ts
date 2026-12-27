@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test as base, type Page, type Route } from '@playwright/test';
+import { test as base, type Locator, type Page, type Route } from '@playwright/test';
 
 export const API = 'http://localhost:3000/v1';
 
@@ -78,4 +78,17 @@ export async function axeViolations(page: Page) {
       targets: v.nodes.map((n) => n.target.join(' ')),
     }));
   });
+}
+
+/** How many lines each of these words of an element's text is drawn on: 2 or more is a word broken in the middle. */
+export async function linesOfWords(element: Locator, words: string[]): Promise<number[]> {
+  return element.evaluate((node, wanted) => {
+    const text = node.firstChild as Text;
+    return wanted.map((word) => {
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf(word));
+      range.setEnd(text, text.data.indexOf(word) + word.length);
+      return range.getClientRects().length;
+    });
+  }, words);
 }
