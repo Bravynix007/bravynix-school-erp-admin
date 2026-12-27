@@ -14,13 +14,14 @@ import { StatusChip } from '@/components/ui/status-chip';
 import { useToast } from '@/components/ui/toast';
 import { formatCount } from '@/lib/format/count';
 import { todayIst } from '@/lib/format/date';
+import { formatMoney } from '@/lib/format/money';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { AiCostCard } from './ai-cost-card';
 import { AiSettingsDialog } from './ai-settings-dialog';
 import { AI_SETTINGS_ERROR_COPY } from './ai-usage-copy';
-import { aiState, costOfQuestions, formatCost, formatTokens, monthOptions } from './ai-usage-rules';
+import { aiState, billForQuestions, billOf, formatTokens, monthOptions } from './ai-usage-rules';
 import type { AiPlatformInfo, AiSettingsBody, AiUsageRow, AiUsageSort } from './types';
 import { useAiUsage, useSetAiSettings } from './use-ai-usage';
 
@@ -52,14 +53,15 @@ export function AiUsagePage() {
   const row = list.data?.items.find((item) => item.institutionId === editing);
   const shownMonth = months.find((option) => option.value === (month || currentMonth))!;
 
-  // Six columns: more would not fit beside the menu on a 1024 px screen, and the table never scrolls sideways.
+  // Five columns: more would not fit beside the menu on a 1024 px screen, and the table never scrolls sideways.
   const columns: Column<AiUsageRow>[] = [
     {
       key: 'institution',
       header: 'Institution',
       primary: true,
       cell: (item) => (
-        <span className="wrap-anywhere">
+        // The least width keeps names from breaking inside words when the figures beside them are long.
+        <span className="block min-w-32 wrap-anywhere">
           <span className="font-medium">{item.institutionName}</span>
           <span className="block text-caption text-ink-secondary">{item.societyName}</span>
         </span>
@@ -80,20 +82,19 @@ export function AiUsagePage() {
     },
     { key: 'cap', header: 'Cap used', cell: (item) => <CapMeter row={item} /> },
     {
-      key: 'tokens',
-      header: 'Tokens in and out',
+      key: 'cost',
+      header: 'Cost incl. GST',
       align: 'end',
+      // The tokens sit under the cost they make: a column of their own leaves no room at 1024 px.
       cell: (item) => (
         <span className="tabular">
-          {formatTokens(item.inputTokensThisMonth)} / {formatTokens(item.outputTokensThisMonth)}
+          {formatMoney(billOf(Number(item.estimatedCostInr)).total)}
+          <span className="block text-caption text-ink-secondary">
+            <span className="whitespace-nowrap">{formatTokens(item.inputTokensThisMonth)} tokens in,</span>{' '}
+            <span className="whitespace-nowrap">{formatTokens(item.outputTokensThisMonth)} out</span>
+          </span>
         </span>
       ),
-    },
-    {
-      key: 'cost',
-      header: 'Estimated cost',
-      align: 'end',
-      cell: (item) => <span className="tabular">{formatCost(item.estimatedCostInr)}</span>,
     },
     {
       key: 'status',
@@ -232,7 +233,9 @@ function CapMeter({ row }: { row: AiUsageRow }) {
         valueText={text}
       />
       <span className="text-caption text-ink-secondary tabular">
-        At most {row.aiEnabled ? costOfQuestions(row.effectiveCap, row.costPerQuestionInr) : '₹0.00'} a month
+        At most{' '}
+        {formatMoney(billForQuestions(row.aiEnabled ? row.effectiveCap : 0, row.costPerQuestionInr).total)} a
+        month incl. GST
       </span>
     </div>
   );

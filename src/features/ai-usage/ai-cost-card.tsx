@@ -1,24 +1,45 @@
 'use client';
 
 import { useState } from 'react';
+import { MoneyBreakdown } from '@/components/ui/money-breakdown';
 import { TextField } from '@/components/ui/text-field';
 import { formatCount } from '@/lib/format/count';
-import { costBasis, costOfQuestions, formatCost } from './ai-usage-rules';
+import { billForQuestions, costBasis, formatCost, GST_PERCENT } from './ai-usage-rules';
 import { typedNumber } from './cap-form';
 import type { AiPlatformInfo } from './types';
 
 /** Nine digits: far more questions than any month, and still a figure that fits the card. */
 const MAX_DIGITS = 9;
 
-/** The line beside the field. A number too long to price is said to be so: a shorter one is never priced instead. */
-function answer(typed: string, costPerQuestionInr: string): string {
+/**
+ * The bill for the number typed: before GST, the GST and the total. A number too long to price is said to be so: a
+ * shorter one is never priced instead.
+ */
+function QuestionsBill({ typed, costPerQuestionInr }: { typed: string; costPerQuestionInr: string }) {
   const [whole = ''] = typed.split('.');
-  if (whole === '') return 'Type a number to see what it would cost.';
-  if (whole.length > MAX_DIGITS) return `That number is too long. Use at most ${MAX_DIGITS} digits.`;
-  return `${formatCount(Number(whole))} questions cost about ${costOfQuestions(Number(whole), costPerQuestionInr)}`;
+  if (whole === '') return <p className="pt-7 text-body">Type a number to see what it would cost.</p>;
+  if (whole.length > MAX_DIGITS) {
+    return <p className="pt-7 text-body">That number is too long. Use at most {MAX_DIGITS} digits.</p>;
+  }
+  const questions = Number(whole);
+  const bill = billForQuestions(questions, costPerQuestionInr);
+  return (
+    <MoneyBreakdown
+      label="Estimated bill"
+      rows={[
+        {
+          label: 'Amount before GST',
+          note: `${formatCount(questions)} questions × ${formatCost(costPerQuestionInr)}`,
+          amount: bill.beforeGst,
+        },
+        { label: `GST at ${GST_PERCENT}%`, amount: bill.gst },
+      ]}
+      total={{ label: 'Total including GST', amount: bill.total }}
+    />
+  );
 }
 
-/** What a question costs, and what any number of them would (PRD 9.6): estimates, worked out as the number is typed. */
+/** What a question costs, and the bill for any number of them (PRD 9.6): estimates, worked out as the number is typed. */
 export function AiCostCard({ platform }: { platform: AiPlatformInfo }) {
   const [questions, setQuestions] = useState('');
   return (
@@ -31,11 +52,11 @@ export function AiCostCard({ platform }: { platform: AiPlatformInfo }) {
           What questions cost
         </h2>
         <p className="text-caption text-ink-secondary">
-          About {formatCost(platform.costPerQuestionInr)} a question, {costBasis(platform.costFromOwnUse)}. An
-          estimate before 18% GST, not a bill.
+          About {formatCost(platform.costPerQuestionInr)} a question before GST,{' '}
+          {costBasis(platform.costFromOwnUse)}. These are estimates, not a bill from Google.
         </p>
       </div>
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-2">
         <TextField
           label="Number of questions"
           inputMode="numeric"
@@ -43,9 +64,9 @@ export function AiCostCard({ platform }: { platform: AiPlatformInfo }) {
           value={questions}
           onChange={(event) => setQuestions(typedNumber(event.target.value))}
         />
-        <output aria-live="polite" className="flex min-h-10 items-center text-body">
-          {answer(questions, platform.costPerQuestionInr)}
-        </output>
+        <div role="status" aria-live="polite" className="w-full max-w-sm">
+          <QuestionsBill typed={questions} costPerQuestionInr={platform.costPerQuestionInr} />
+        </div>
       </div>
     </section>
   );

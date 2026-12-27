@@ -6,8 +6,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { TextField } from '@/components/ui/text-field';
 import { formatCount } from '@/lib/format/count';
-import { costBasis, costOfQuestions } from './ai-usage-rules';
-import { capErrors, capFormOf, isChanged, settingsBody, type CapForm, typedNumber } from './cap-form';
+import { formatMoney } from '@/lib/format/money';
+import { billForQuestions, costBasis, GST_PERCENT } from './ai-usage-rules';
+import {
+  capErrors,
+  capFormOf,
+  isChanged,
+  MAX_CAP,
+  settingsBody,
+  type CapForm,
+  typedNumber,
+} from './cap-form';
 import type { AiPlatformInfo, AiSettingsBody, AiUsageRow } from './types';
 
 /**
@@ -44,7 +53,9 @@ export function AiSettingsDialog({
     setForm((current) => ({ ...current, ...patch }));
   };
   const cap = form.useDefault ? platform.defaultMonthlyQuestionCap : Number(form.cap);
-  const capTyped = form.useDefault || (form.cap !== '' && Number.isInteger(cap));
+  // A cap that can be saved: nothing is priced for one that is still empty, part of a question or over the limit.
+  const capTyped = form.useDefault || (form.cap !== '' && Number.isInteger(cap) && cap <= MAX_CAP);
+  const most = billForQuestions(capTyped ? cap : 0, row.costPerQuestionInr);
   const belowUse = isThisMonth && form.enabled && capTyped && cap <= row.questionsThisMonth;
 
   return (
@@ -91,8 +102,9 @@ export function AiSettingsDialog({
         )}
         {form.enabled && capTyped ? (
           <p aria-live="polite" className="text-caption text-ink-secondary">
-            At most about {costOfQuestions(cap, row.costPerQuestionInr)} a month for {formatCount(cap)}{' '}
-            questions, at {costBasis(row.costFromOwnUse)}. An estimate before 18% GST.
+            At most about {formatMoney(most.total)} a month including GST for {formatCount(cap)} questions:{' '}
+            {formatMoney(most.beforeGst)} plus {formatMoney(most.gst)} GST at {GST_PERCENT}%. An estimate at{' '}
+            {costBasis(row.costFromOwnUse)}.
           </p>
         ) : null}
       </div>

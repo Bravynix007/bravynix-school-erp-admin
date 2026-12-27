@@ -70,45 +70,55 @@ describe('AiUsagePage', () => {
     expect(rows[1]).toHaveTextContent('Sri Vidya Education Society');
     expect(rows[1]).toHaveTextContent('1,200');
     expect(rows[1]).toHaveTextContent('40% of 3,000 (default)');
-    expect(rows[1]).toHaveTextContent('4.8M / 600.0K');
-    expect(rows[1]).toHaveTextContent('₹74.40');
+    expect(rows[1]).toHaveTextContent('4.8M tokens in, 600.0K out');
+    // ₹74.40 used, with 18% GST.
+    expect(rows[1]).toHaveTextContent('₹87.79');
+    expect(screen.getByRole('columnheader', { name: 'Cost incl. GST' })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('42 today');
     // The cap of 3,000 at this school's own 20 paise a question.
-    expect(rows[1]).toHaveTextContent('At most ₹600.00 a month');
+    expect(rows[1]).toHaveTextContent('At most ₹708.00 a month incl. GST');
     expect(rows[1]).toHaveTextContent('On');
     expect(rows[2]).toHaveTextContent('85% of 1,000');
     expect(rows[2]).not.toHaveTextContent('(default)');
     expect(rows[2]).toHaveTextContent('Near the cap');
     // Its own cap of 1,000, not the platform default.
-    expect(rows[2]).toHaveTextContent('At most ₹200.00 a month');
+    expect(rows[2]).toHaveTextContent('At most ₹236.00 a month incl. GST');
     expect(rows[3]).toHaveTextContent('Off');
-    expect(rows[3]).toHaveTextContent('At most ₹0.00 a month');
+    expect(rows[3]).toHaveTextContent('At most ₹0.00 a month incl. GST');
     expect(rows[4]).toHaveTextContent('100% cap 0');
     expect(rows[4]).toHaveTextContent('Cap reached');
     expect(screen.getByText(/4 Institutions in December 2026/)).toBeInTheDocument();
     expect(lastQuery()).toMatchObject({ month: '', q: '', sort: 'questionsThisMonth', page: 1 });
   });
 
-  it('says about what a question costs, and works out any number of them as it is typed', async () => {
+  it('says about what a question costs, and bills any number of them as it is typed', async () => {
     renderScreen(<AiUsagePage />);
     const card = await screen.findByRole('region', { name: 'What questions cost' });
-    expect(card).toHaveTextContent('About ₹0.2328 a question, the price of a typical question.');
+    expect(card).toHaveTextContent('About ₹0.2328 a question before GST, the price of a typical question.');
+    expect(card).toHaveTextContent('These are estimates, not a bill from Google.');
     expect(card).toHaveTextContent('Type a number to see what it would cost.');
     const field = within(card).getByLabelText('Number of questions');
     await user().type(field, '1,000');
     expect(field).toHaveValue('1000');
-    expect(within(card).getByRole('status')).toHaveTextContent('1,000 questions cost about ₹232.80');
+    const bill = within(card).getByRole('status');
+    const lines = within(bill)
+      .getAllByRole('term')
+      .map((term) => `${term.textContent} = ${term.nextElementSibling?.textContent}`);
+    expect(lines).toEqual([
+      'Amount before GST1,000 questions × ₹0.2328 = ₹232.80',
+      'GST at 18% = ₹41.90',
+      'Total including GST = ₹274.70',
+    ]);
     await user().clear(field);
-    expect(within(card).getByRole('status')).toHaveTextContent('Type a number');
-    expect(card).toHaveTextContent('An estimate before 18% GST, not a bill.');
+    expect(bill).toHaveTextContent('Type a number');
   });
 
   it.each([
-    ['1,00,00,000', '1,00,00,000 questions cost about ₹23,28,000.00'],
-    ['10,000,000', '1,00,00,000 questions cost about ₹23,28,000.00'],
-    ['2500.00', '2,500 questions cost about ₹582.00'],
-    ['12.5', '12 questions cost about ₹2.79'],
-    ['123456789', '12,34,56,789 questions cost about'],
+    ['1,00,00,000', '1,00,00,000 questions × ₹0.2328₹23,28,000.00'],
+    ['10,000,000', '1,00,00,000 questions × ₹0.2328₹23,28,000.00'],
+    ['2500.00', '2,500 questions × ₹0.2328₹582.00'],
+    ['12.5', '12 questions × ₹0.2328₹2.79'],
+    ['123456789', '12,34,56,789 questions × ₹0.2328'],
     ['1234567890', 'That number is too long. Use at most 9 digits.'],
   ])('prices %s as it is pasted or typed, never a shorter number', async (entered, expected) => {
     renderScreen(<AiUsagePage />);
@@ -134,7 +144,7 @@ describe('AiUsagePage', () => {
     });
     renderScreen(<AiUsagePage />);
     expect(await screen.findByRole('region', { name: 'What questions cost' })).toHaveTextContent(
-      'About ₹0.15 a question, the average of the last 90 days.',
+      'About ₹0.15 a question before GST, the average of the last 90 days.',
     );
   });
 
@@ -221,12 +231,14 @@ describe('AiUsagePage', () => {
     it('shows the most the cap being typed can cost, and nothing once the assistant is off', async () => {
       const dialog = await open();
       expect(dialog).toHaveTextContent(
-        'At most about ₹600.00 a month for 3,000 questions, at the average of the last 90 days.',
+        'At most about ₹708.00 a month including GST for 3,000 questions: ₹600.00 plus ₹108.00 GST at 18%. An estimate at the average of the last 90 days.',
       );
       await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
       expect(dialog).not.toHaveTextContent('At most about');
       await user().type(within(dialog).getByLabelText(/Questions a month/), '1500');
-      expect(dialog).toHaveTextContent('At most about ₹300.00 a month for 1,500 questions');
+      expect(dialog).toHaveTextContent(
+        'At most about ₹354.00 a month including GST for 1,500 questions: ₹300.00 plus ₹54.00 GST',
+      );
       await user().click(within(dialog).getByRole('checkbox', { name: /AI assistant is on/ }));
       expect(dialog).not.toHaveTextContent('At most about');
     });
@@ -250,6 +262,16 @@ describe('AiUsagePage', () => {
       await user().click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(await within(dialog).findByText(/Use at most 10,00,000/)).toBeInTheDocument();
       expect(api.setSettings).not.toHaveBeenCalled();
+    });
+
+    it('prices no cap that is over the limit', async () => {
+      const dialog = await open();
+      await user().click(within(dialog).getByRole('checkbox', { name: /Use the platform default/ }));
+      const field = within(dialog).getByLabelText(/Questions a month/);
+      await user().type(field, '1000000');
+      expect(dialog).toHaveTextContent('for 10,00,000 questions');
+      await user().type(field, '0');
+      expect(dialog).not.toHaveTextContent('At most about');
     });
 
     it('never reads a decimal point away: 2500.00 is 2500, and a part question is refused', async () => {
