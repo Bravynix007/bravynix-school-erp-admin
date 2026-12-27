@@ -375,6 +375,41 @@ test('Super Admin looks after a paid due: shows the proof, takes the receipt bac
   ]);
 });
 
+test('a PDF of a due kept in the file store opens in the preview', async ({ page }) => {
+  // Test browsers may have no PDF viewer of their own, where the preview only offers the download.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { get: () => true }));
+  const stored = 'https://acct.r2.cloudflarestorage.com/private/receipt';
+  await signIn(page);
+  await mockApi(page, 'platform/dues*', () => page1([line(2)]));
+  await mockApi(page, 'platform/dues/d1', () =>
+    envelope({ ...full(2), receipt: { issuedAt: '2026-11-01T05:00:00.000Z', withdrawnAt: null } }),
+  );
+  await mockApi(page, 'platform/dues/d1/receipt', () =>
+    envelope({
+      previewUrl: stored,
+      downloadUrl: `${stored}?save`,
+      contentType: 'application/pdf',
+      expiresAt: '2026-11-01T05:05:00.000Z',
+    }),
+  );
+  // A page stands in for the PDF, so that what reaches the frame can be read in any browser.
+  await page.route(stored, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<p>The stored receipt</p>' }),
+  );
+
+  await page.goto('/dues/');
+  await page.getByRole('row').filter({ hasText: 'BNX/FY2026-27/0007' }).click();
+  await page
+    .getByRole('dialog', { name: 'BNX/FY2026-27/0007' })
+    .getByRole('region', { name: 'Receipt' })
+    .getByRole('button', { name: 'Preview' })
+    .click();
+
+  await expect(
+    page.frameLocator('iframe[title="Receipt for BNX/FY2026-27/0007"]').getByText('The stored receipt'),
+  ).toBeVisible();
+});
+
 test('Super Admin changes the contact details printed on receipts', async ({ page }) => {
   let contacts = { email: 'support@bravynix.test', phone: null as string | null, address: null, version: 1 };
   const sent: object[] = [];

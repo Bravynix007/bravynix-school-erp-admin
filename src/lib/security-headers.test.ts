@@ -43,7 +43,7 @@ describe('securityHeaders (SDD 13.1)', () => {
     expect(headers['Content-Security-Policy']).toContain(
       "img-src 'self' data: blob: http://localhost:3000 https:",
     );
-    expect(headers['Content-Security-Policy']).toContain('frame-src http://localhost:3000;');
+    expect(headers['Content-Security-Policy']).toContain(`frame-src http://localhost:3000 ${STORE_ORIGIN};`);
   });
 
   it('refuses a deployed build that does not name the public file address', () => {

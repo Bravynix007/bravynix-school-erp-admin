@@ -32,7 +32,7 @@ const HSTS_SECONDS = 63_072_000;
  * The headers for a build that calls `apiBaseUrl` and shows logos from `filesBaseUrl`, the backend's public file address
  * (`R2_PUBLIC_BASE_URL`). A deployed build must name it. A local build (an API on this machine, over HTTP) gets no
  * HTTPS-only header, which would break it, and takes pictures from its API's local file store or any https address,
- * because a developer's backend may use either.
+ * and frames from that local file store or R2, because a developer's backend may use either.
  */
 export function securityHeaders(apiBaseUrl: string, filesBaseUrl?: string): SecurityHeader[] {
   const api = new URL(apiBaseUrl);
@@ -43,8 +43,8 @@ export function securityHeaders(apiBaseUrl: string, filesBaseUrl?: string): Secu
     );
   }
   const pictures = local ? `${api.origin} https:` : `${new URL(filesBaseUrl!).origin} ${STORE_ORIGIN}`;
-  // A preview of a private PDF: from the store, or in a local build from the API's own file store.
-  const frames = local ? api.origin : STORE_ORIGIN;
+  // A preview of a private PDF: from the store, and in a local build from the API's own file store too.
+  const frames = local ? `${api.origin} ${STORE_ORIGIN}` : STORE_ORIGIN;
   const policy = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
