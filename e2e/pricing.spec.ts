@@ -27,6 +27,8 @@ const institution = {
   status: 1,
   version: 2,
   blockedSections: [],
+  activeStudents: 200,
+  activeStaff: 14,
   ...stamps,
 };
 const rate = (id: string, amount: string, from: string, inForce: boolean, note: string | null = null) => ({
@@ -94,6 +96,8 @@ test('Super Admin opens an Institution from the list, reads its rate history and
         boardCode: null,
         status: 1,
         blockedSections: [],
+        activeStudents: 200,
+        activeStaff: 14,
         ...stamps,
       },
     ]),
@@ -111,6 +115,7 @@ test('Super Admin opens an Institution from the list, reads its rate history and
   const current = page.getByRole('region', { name: 'Rate in force' });
   await expect(current).toContainText('₹50.00');
   await expect(current).toContainText('In force since 01-06-2026');
+  await expect(current).toContainText('200 active students × ₹50.00 = ₹10,000.00');
   await expect(page.getByText('Renewal 2026')).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 

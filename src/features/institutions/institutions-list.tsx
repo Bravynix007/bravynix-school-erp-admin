@@ -19,6 +19,7 @@ import { societyWorkspaceHref } from '@/features/societies/societies-list';
 import { formatStamp } from '@/lib/format/date';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
+import { headCountColumns } from './head-count-columns';
 import { institutionWorkspaceHref } from './institution-workspace';
 import type { InstitutionSummary } from './types';
 import { useInstitutionList } from './use-institutions';
@@ -84,6 +85,7 @@ export function InstitutionsList() {
         </Link>
       ),
     },
+    ...headCountColumns<InstitutionSummary>(),
     {
       key: 'status',
       header: 'Status',

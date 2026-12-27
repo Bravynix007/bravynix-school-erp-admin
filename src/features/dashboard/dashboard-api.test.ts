@@ -8,7 +8,7 @@ describe('dashboard api', () => {
     const figures = {
       societies: 3,
       institutions: 5,
-      activeStudents: null,
+      activeStudents: 1240,
       duesOutstandingAmount: '80000.00',
       duesCollectedThisMonthAmount: '0.00',
       duesCollectedLastMonthAmount: '0.00',

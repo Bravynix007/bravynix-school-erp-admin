@@ -25,6 +25,7 @@ import { StampBlock } from '@/components/ui/stamp-block';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import { BlockedSectionChips } from '@/features/blocks/blocked-section-chips';
+import { headCountColumns, headCountItems } from '@/features/institutions/head-count-columns';
 import { institutionWorkspaceHref } from '@/features/institutions/institution-workspace';
 import { AddPersonDialog } from '@/features/users/person-dialogs';
 import { formatSchoolDate } from '@/lib/format/date';
@@ -120,6 +121,7 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
         </>
       ),
     },
+    ...headCountColumns<Institution>(),
     {
       key: 'status',
       header: 'Status',
@@ -211,6 +213,10 @@ function Workspace({ society, reload }: { society: SocietyDetail; reload: () => 
           <div className="flex flex-col gap-6 pt-4">
             <KeyValueList
               items={[
+                ...headCountItems(
+                  society,
+                  society.institutions.some((row) => row.status === 0),
+                ),
                 { label: 'Email', value: society.email ?? '—' },
                 {
                   label: 'Phone',

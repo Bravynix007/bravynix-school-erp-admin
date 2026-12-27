@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as DuesApiModule from '@/features/billing/dues-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +62,8 @@ describe('InstitutionWorkspace', () => {
     expect(screen.getByText('12 Lake Road, 560066')).toBeInTheDocument();
     expect(screen.getByText(/Added by A. Rao/)).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Active students').nextElementSibling).toHaveTextContent(/^200$/);
+    expect(screen.getByText('Active staff').nextElementSibling).toHaveTextContent(/^14$/);
   });
 
   it('says the Institution sets its logo in the app, and offers no way to change it here', async () => {
@@ -98,7 +100,10 @@ describe('InstitutionWorkspace', () => {
     expect(pricing.history).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('tab', { name: 'Pricing' }));
     expect(window.location.search).toBe('?id=i1&tab=pricing');
-    expect(await screen.findByRole('region', { name: 'Rate in force' })).toBeInTheDocument();
+    const current = await screen.findByRole('region', { name: 'Rate in force' });
+    expect(within(current).getByText(/active students/)).toHaveTextContent(
+      '200 active students × ₹50.00 = ₹10,000.00',
+    );
     expect(pricing.history).toHaveBeenCalledWith('i1');
   });
 

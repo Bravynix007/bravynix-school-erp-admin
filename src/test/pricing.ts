@@ -49,6 +49,8 @@ export const institutionDetail = (changes: Partial<InstitutionDetail> = {}): Ins
   version: 2,
   blockedSections: [],
   logoFileId: null,
+  activeStudents: 200,
+  activeStaff: 14,
   ...stamps,
   ...changes,
 });

@@ -55,6 +55,10 @@ describe('SocietiesList', () => {
     renderScreen(<SocietiesList />);
     expect(await screen.findByText('Sri Vidya Educational Society')).toBeInTheDocument();
     expect(screen.getByText('SVES')).toBeInTheDocument();
+    expect(screen.getAllByText('Students').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Staff').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1,240').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('62').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Inactive').length).toBeGreaterThan(0);
     expect(screen.getAllByText('2 Societies').length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /Onboard Society/ })).toHaveAttribute('href', '/societies/new');

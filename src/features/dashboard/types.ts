@@ -4,8 +4,8 @@ export interface PlatformDashboard {
   societies: number;
   /** Active Institutions inside active Societies. */
   institutions: number;
-  /** `null` until the People module holds students (Phase 4). */
-  activeStudents: number | null;
+  /** The students of the active Institutions of active Societies. */
+  activeStudents: number;
   duesOutstandingAmount: string;
   duesCollectedThisMonthAmount: string;
   duesCollectedLastMonthAmount: string;

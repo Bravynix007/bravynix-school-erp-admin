@@ -59,7 +59,7 @@ export const quote = (changes: Partial<DueQuote> = {}): DueQuote => ({
 export const dashboardFigures = (changes: Partial<PlatformDashboard> = {}): PlatformDashboard => ({
   societies: 3,
   institutions: 5,
-  activeStudents: null,
+  activeStudents: 1240,
   duesOutstandingAmount: '240000.00',
   duesCollectedThisMonthAmount: '80000.00',
   duesCollectedLastMonthAmount: '0.00',

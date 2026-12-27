@@ -34,7 +34,7 @@ test('the sign-in page and the dashboard run under the policy without a refusal'
     envelope({
       societies: 3,
       institutions: 5,
-      activeStudents: null,
+      activeStudents: 1240,
       duesOutstandingAmount: '0.00',
       duesCollectedThisMonthAmount: '0.00',
       duesCollectedLastMonthAmount: '0.00',

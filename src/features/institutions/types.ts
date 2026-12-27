@@ -1,8 +1,14 @@
 import type { Stamped } from '@/lib/api/envelope';
 import type { Phone } from '@/features/societies/types';
 
+/** Active students, and active teachers and staff (API design 10.4n). */
+export interface HeadCounts {
+  activeStudents: number;
+  activeStaff: number;
+}
+
 /** One row of PLT-19 (API design 10.4c). */
-export interface InstitutionSummary extends Stamped {
+export interface InstitutionSummary extends Stamped, HeadCounts {
   societyId: string;
   societyName: string;
   /** 1 active, 0 deactivated. The Institution keeps its own status when its Society is deactivated. */
@@ -19,7 +25,7 @@ export interface InstitutionSummary extends Stamped {
 }
 
 /** PLT-45: one Institution of any Society, as Super Admin reads it (API design 10.4c). */
-export interface InstitutionDetail extends Stamped {
+export interface InstitutionDetail extends Stamped, HeadCounts {
   societyId: string;
   societyName: string;
   /** 1 active, 0 deactivated. The Institution keeps its own status when its Society is deactivated. */

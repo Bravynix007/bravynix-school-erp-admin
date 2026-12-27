@@ -87,6 +87,11 @@ describe('dueFormErrors', () => {
     ).toBeUndefined();
   });
 
+  it('asks for no note about the count while the system has not counted yet', () => {
+    const unquoted = { autoCount: undefined, rate: null };
+    expect(dueFormErrors(form({ studentCountNote: '' }), unquoted).studentCountNote).toBeUndefined();
+  });
+
   it('needs a note for an adjustment that is not zero, and none for zero or nothing', () => {
     expect(dueFormErrors(form({ adjustmentNote: '' }), context).adjustmentNote).toMatch(/Say why/);
     expect(dueFormErrors(form({ adjustment: '', adjustmentNote: '' }), context)).toEqual({});

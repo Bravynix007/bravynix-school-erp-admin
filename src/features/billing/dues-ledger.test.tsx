@@ -296,6 +296,7 @@ describe('raising a due', () => {
     await fillPeriod(dialog);
     await waitFor(() => expect(api.quote).toHaveBeenCalledWith('i1', '2026-10-01', '2026-12-31'));
     await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('1650'));
+    expect(within(dialog).getByText('The Institution has 1,650 active students now.')).toBeInTheDocument();
     const preview = await within(dialog).findByLabelText('Amount of this due');
     expect(within(preview).getByText('1,650 students × ₹50.00')).toBeInTheDocument();
     expect(within(preview).getAllByText('₹82,500.00')).toHaveLength(2);
@@ -306,9 +307,9 @@ describe('raising a due', () => {
   it('does not prefill a count of zero, and then asks where the typed count comes from', async () => {
     api.quote.mockResolvedValue(quote());
     const dialog = await openForm();
+    expect(within(dialog).getByText(/Filled in from the active students once/)).toBeInTheDocument();
     await fillPeriod(dialog);
-    await within(dialog).findByLabelText(/Where the count comes from/);
-    await waitFor(() => expect(api.quote).toHaveBeenCalled());
+    expect(await within(dialog).findByText(/has no active students, so type the count/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/Students/)).toHaveValue('');
     await userEvent.type(within(dialog).getByLabelText(/Students/), '1650');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));

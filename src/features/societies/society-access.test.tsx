@@ -25,6 +25,8 @@ const institution = (blockedSections: ('staff' | 'students')[] = [], status = 1)
   name: 'Sri Vidya High School',
   status,
   blockedSections,
+  activeStudents: 200,
+  activeStaff: 14,
 });
 
 beforeEach(() => {
@@ -178,7 +180,7 @@ describe('SocietyAccess', () => {
         society={society({
           institutions: [
             institution(['staff']),
-            { id: 'i2', code: 'SVPS', name: 'Sri Vidya Primary', status: 1, blockedSections: ['staff'] },
+            { ...institution(['staff']), id: 'i2', code: 'SVPS', name: 'Sri Vidya Primary' },
           ],
         })}
       />,

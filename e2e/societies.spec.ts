@@ -15,6 +15,8 @@ const row = {
   status: 1,
   institutionCount: 1,
   blocked: false,
+  activeStudents: 200,
+  activeStaff: 14,
   ...stamps,
 };
 const detail = (changes: object = {}) => ({
@@ -29,7 +31,17 @@ const detail = (changes: object = {}) => ({
   blockedSections: [],
   logoFileId: null,
   logoUrl: null,
-  institutions: [{ id: 'i1', code: 'SVHS', name: 'Sri Vidya High School', status: 1, blockedSections: [] }],
+  institutions: [
+    {
+      id: 'i1',
+      code: 'SVHS',
+      name: 'Sri Vidya High School',
+      status: 1,
+      blockedSections: [],
+      activeStudents: 200,
+      activeStaff: 14,
+    },
+  ],
   owners: [{ id: 'o1', displayName: 'Asha Rao', email: 'asha@example.org', accountStatus: 1 }],
   ...changes,
 });
@@ -53,6 +65,8 @@ test('the Societies list opens a Society, which shows its Owners and Institution
   await mockApi(page, 'platform/societies/s1', () => envelope(detail()));
   await page.goto('/societies/');
   await expect(page.getByText('SVES')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Students' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '200', exact: true })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByText('Sri Vidya Educational Society').click();

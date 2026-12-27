@@ -1,3 +1,4 @@
+import type { HeadCounts } from '@/features/institutions/types';
 import type { Stamped } from '@/lib/api/envelope';
 
 /** Where a Society's deletion stands (PRD 9.10): none, waiting its 30 days, being deleted, or a tombstone. */
@@ -14,8 +15,8 @@ export interface Address {
   pincode: string | null;
 }
 
-/** One row of PLT-02 (API design 10.4b). */
-export interface SocietySummary extends Stamped {
+/** One row of PLT-02 (API design 10.4b), with the people of its active Institutions. */
+export interface SocietySummary extends Stamped, HeadCounts {
   code: string;
   name: string;
   /** The public address of the logo, or `null` while there is none (API design 10.4g). */
@@ -54,14 +55,15 @@ export interface Society extends Stamped {
   logoFileId: string | null;
 }
 
-export interface SocietyDetail extends Society {
-  institutions: {
+/** PLT-04: the totals are of the active Institutions; each Institution carries its own. */
+export interface SocietyDetail extends Society, HeadCounts {
+  institutions: ({
     id: string;
     code: string;
     name: string;
     status: number;
     blockedSections: ('staff' | 'students')[];
-  }[];
+  } & HeadCounts)[];
   owners: { id: string; displayName: string; email: string; accountStatus: number }[];
 }
 

@@ -16,9 +16,14 @@ beforeEach(() => {
   api.remove.mockReset();
 });
 
-const show = (canChange = true) =>
+const show = (canChange = true, activeStudents = 200) =>
   renderScreen(
-    <PricingTab institutionId="i1" institutionName="Sri Vidya High School" canChange={canChange} />,
+    <PricingTab
+      institutionId="i1"
+      institutionName="Sri Vidya High School"
+      canChange={canChange}
+      activeStudents={activeStudents}
+    />,
   );
 
 describe('PricingTab', () => {
@@ -26,7 +31,7 @@ describe('PricingTab', () => {
     api.history.mockResolvedValue(history());
     show();
     const current = await screen.findByRole('region', { name: 'Rate in force' });
-    expect(within(current).getByText(/₹50\.00/)).toBeInTheDocument();
+    expect(within(current).getByText('per student').closest('p')).toHaveTextContent('₹50.00 per student');
     expect(within(current).getByText(/In force since/)).toHaveTextContent('In force since 01-06-2026');
     expect(screen.getByText(/Dues keep the rate in force on their period start date/)).toBeInTheDocument();
 
@@ -47,10 +52,29 @@ describe('PricingTab', () => {
     expect(screen.queryByText(/quarterly/i)).not.toBeInTheDocument();
   });
 
+  it('works out what the rate in force comes to for the active students', async () => {
+    api.history.mockResolvedValue(history());
+    show(true, 1650);
+    const current = await screen.findByRole('region', { name: 'Rate in force' });
+    expect(within(current).getByText(/active students/)).toHaveTextContent(
+      '1,650 active students × ₹50.00 = ₹82,500.00',
+    );
+  });
+
+  it('counts one student as one student', async () => {
+    api.history.mockResolvedValue(history());
+    show(true, 1);
+    expect(await screen.findByText(/1 active student ×/)).toHaveTextContent(
+      '1 active student × ₹50.00 = ₹50.00',
+    );
+  });
+
   it('says there is no rate in force while every rate is still to come', async () => {
     api.history.mockResolvedValue([rate({ id: 'a', effectiveFromDate: '2027-04-01', inForce: false })]);
     show();
     expect(await screen.findByText('None yet')).toBeInTheDocument();
+    // The count is still there to price from; there is nothing to multiply it by yet.
+    expect(screen.getByText('200 active students')).toBeInTheDocument();
     expect(
       screen.getByText(
         /A due cannot be raised for this Institution until the first rate starts on 01-04-2027/,

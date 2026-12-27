@@ -11,9 +11,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusChip, type StatusTone } from '@/components/ui/status-chip';
 import { Timeline, type TimelineEntry } from '@/components/ui/timeline';
 import { useToast } from '@/components/ui/toast';
+import { formatCount } from '@/lib/format/count';
 import { formatMoney } from '@/lib/format/money';
 import { formatSchoolDate } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
+import { sumDue } from './due-math';
 import { rateSpans, type RateSpan, type RateState } from './rate-history';
 import { RateDialog } from './rate-dialog';
 import { emptyRate, rateFormOf } from './rate-form';
@@ -54,18 +56,20 @@ function period(span: RateSpan): string {
 }
 
 /**
- * The Pricing tab of an Institution (PLT-22, PLT-23, PLT-59, PLT-60; PRD 9.2): the rate in force and the history of
- * every rate. There is one rate per student and no billing cycle. A scheduled rate can be edited or deleted.
+ * The Pricing tab of an Institution (PLT-22, PLT-23, PLT-59, PLT-60; PRD 9.2): the rate in force, what it comes to for
+ * the active students, and the history of every rate. There is one rate per student and no billing cycle. A scheduled rate can be edited or deleted.
  * `canChange` is false for a deactivated Institution, which takes no new or edited rate; deleting stays.
  */
 export function PricingTab({
   institutionId,
   institutionName,
   canChange,
+  activeStudents,
 }: {
   institutionId: string;
   institutionName: string;
   canChange: boolean;
+  activeStudents: number;
 }) {
   const history = useRateHistory(institutionId);
   const setRate = useSetRate(institutionId);
@@ -118,6 +122,8 @@ export function PricingTab({
 
   const spans = rateSpans(history.data);
   const current = spans.find((span) => span.state === 'In force');
+  const students = `${formatCount(activeStudents)} active ${activeStudents === 1 ? 'student' : 'students'}`;
+  const atRate = current && sumDue(activeStudents, current.rate.ratePerStudentAmount, '0');
   const upcoming = spans.filter((span) => span.state === 'Scheduled');
   const setButton = canChange ? (
     <Button variant={current ? 'secondary' : 'primary'} onClick={() => setSetting(true)}>
@@ -198,9 +204,18 @@ export function PricingTab({
                     In force since{' '}
                     <span className="tabular">{formatSchoolDate(current.rate.effectiveFromDate)}</span>
                   </p>
+                  {atRate ? (
+                    <p className="mt-3 text-body tabular">
+                      {students} × {formatMoney(current.rate.ratePerStudentAmount)} ={' '}
+                      <span className="font-semibold">{formatMoney(atRate.base)}</span>
+                    </p>
+                  ) : null}
                 </>
               ) : (
-                <p className="mt-1 text-h3 font-semibold">None yet</p>
+                <>
+                  <p className="mt-1 text-h3 font-semibold">None yet</p>
+                  <p className="mt-1 text-caption text-ink-secondary tabular">{students}</p>
+                </>
               )}
             </div>
             {setButton}
