@@ -19,7 +19,7 @@ import { societyWorkspaceHref } from '@/features/societies/societies-list';
 import { formatStamp } from '@/lib/format/date';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
-import { headCountColumns } from './head-count-columns';
+import { HeadCountLine, headCountColumns } from './head-count-columns';
 import { institutionWorkspaceHref } from './institution-workspace';
 import type { InstitutionSummary } from './types';
 import { useInstitutionList } from './use-institutions';
@@ -72,6 +72,7 @@ export function InstitutionsList() {
           <span className="min-w-0">
             <span className="block font-medium">{row.name}</span>
             <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
+            <HeadCountLine counts={row} />
           </span>
         </span>
       ),
@@ -85,7 +86,8 @@ export function InstitutionsList() {
         </Link>
       ),
     },
-    ...headCountColumns<InstitutionSummary>(),
+    // Below xl the Access buttons need the width: the figures go under the name, and Updated is left to wide screens.
+    ...headCountColumns<InstitutionSummary>(true),
     {
       key: 'status',
       header: 'Status',
@@ -99,6 +101,7 @@ export function InstitutionsList() {
     {
       key: 'updated',
       header: 'Updated',
+      wideOnly: true,
       cell: (row) => (
         <span className="text-caption text-ink-secondary tabular">
           {formatStamp(row.updatedBy, row.updatedAt)}

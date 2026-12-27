@@ -11,8 +11,9 @@ export const dueKeys = {
   all: ['dues'] as const,
   list: (query: DueListQuery) => [...dueKeys.all, 'list', query] as const,
   detail: (id: string) => [...dueKeys.all, 'detail', id] as const,
+  quotes: () => [...dueKeys.all, 'quote'] as const,
   quote: (institutionId: string, start: string, end: string) =>
-    [...dueKeys.all, 'quote', institutionId, start, end] as const,
+    [...dueKeys.quotes(), institutionId, start, end] as const,
 };
 
 export function useDueList(query: DueListQuery) {
@@ -56,6 +57,10 @@ function useDueWrite<Input>(write: (input: Input) => Promise<Due>, { rereadWhenL
       // Not awaited: offline, the read waits for the connection, and the write has already failed.
       if (rereadWhenLost && error instanceof ApiError && error.code === 'NETWORK_ERROR') {
         void client.invalidateQueries({ queryKey: dueKeys.all });
+      }
+      // A note was asked for that the form did not ask for: the students may have changed since its quote was read.
+      if (error instanceof ApiError && error.code === 'NOTE_REQUIRED') {
+        void client.invalidateQueries({ queryKey: dueKeys.quotes() });
       }
     },
     onSuccess: async (due) => {

@@ -59,7 +59,12 @@ export function EditDueDialog({
       <DueFields
         form={form}
         autoCount={due.studentCountAuto}
-        countHint={`The system counted ${formatCount(due.studentCountAuto)} when this due was raised.`}
+        countHint={
+          // A due raised before the system counted students holds 0, which is not to say the school was empty.
+          due.studentCountAuto === 0
+            ? 'Nothing was counted automatically when this due was raised.'
+            : `The system counted ${formatCount(due.studentCountAuto)} when this due was raised.`
+        }
         onChange={change}
         errorOf={(field) => errors[field] ?? server.of(field)}
       />

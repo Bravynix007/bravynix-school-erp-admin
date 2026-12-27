@@ -57,8 +57,8 @@ function period(span: RateSpan): string {
 
 /**
  * The Pricing tab of an Institution (PLT-22, PLT-23, PLT-59, PLT-60; PRD 9.2): the rate in force, what it comes to for
- * the active students, and the history of every rate. There is one rate per student and no billing cycle. A scheduled rate can be edited or deleted.
- * `canChange` is false for a deactivated Institution, which takes no new or edited rate; deleting stays.
+ * the active students, and the history of every rate. There is one rate per student and no billing cycle. A scheduled
+ * rate can be edited or deleted. `canChange` is false for a deactivated Institution, which takes no new or edited rate; deleting stays.
  */
 export function PricingTab({
   institutionId,

@@ -304,6 +304,51 @@ describe('raising a due', () => {
     expect(await within(dialog).findByText('₹80,000.00')).toBeInTheDocument();
   });
 
+  const countRefused = () =>
+    new ApiError(422, 'NOTE_REQUIRED', 'x', 'req-9', [
+      { field: 'studentCountNote', code: 'NOTE_REQUIRED', message: 'A note is required' },
+    ]);
+
+  it('reads the count again when the server asks for a note, and an untyped count follows it', async () => {
+    api.quote.mockResolvedValueOnce(quote({ studentCountAuto: 120 }));
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 121 }));
+    api.raise.mockRejectedValueOnce(countRefused()).mockResolvedValue(due());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('121'));
+    expect(within(dialog).getByText(/The number of active students changed/)).toBeInTheDocument();
+    expect(within(dialog).getByText('The Institution has 121 active students now.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Where the count comes from/)).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+    await waitFor(() => expect(api.raise).toHaveBeenCalledTimes(2));
+    expect(api.raise.mock.calls[1]![0]).toMatchObject({ studentCount: 121 });
+  });
+
+  it('keeps a typed count, and the line under its note, when the count has moved', async () => {
+    api.quote.mockResolvedValueOnce(quote({ studentCountAuto: 120 }));
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 121 }));
+    api.raise.mockRejectedValue(countRefused());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.clear(within(dialog).getByLabelText(/Students/));
+    await userEvent.type(within(dialog).getByLabelText(/Students/), '120');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    expect(await within(dialog).findByText(/The number of active students changed/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120');
+    expect(within(dialog).getByLabelText(/Where the count comes from/)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+  });
+
   it('does not prefill a count of zero, and then asks where the typed count comes from', async () => {
     api.quote.mockResolvedValue(quote());
     const dialog = await openForm();

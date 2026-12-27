@@ -167,7 +167,9 @@ describe('DueSheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit BNX/FY2026-27/0007' });
     expect(within(dialog).getByLabelText(/Students/)).toHaveValue('1650');
-    expect(within(dialog).getByText('The system counted 0 when this due was raised.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Nothing was counted automatically when this due was raised.'),
+    ).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/^Adjustment/)).toHaveValue('-2500.00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(within(dialog).getByText('Nothing has changed yet.')).toBeInTheDocument();

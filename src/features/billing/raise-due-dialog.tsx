@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FormDialog, useServerErrors, type WriteState } from '@/components/shell/form-dialog';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApiError } from '@/lib/api/api-error';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 import { formatCount } from '@/lib/format/count';
 import { dueFormErrors, emptyDueForm, isRealDay, raiseBody, studentCountOf, type DueForm } from './due-form';
@@ -46,6 +47,8 @@ export function RaiseDueDialog({
   const [form, setForm] = useState<DueForm>(emptyDueForm);
   const [typedCount, setTypedCount] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** The automatic count the form showed when it was last sent. */
+  const [sentAgainst, setSentAgainst] = useState<number | undefined>(undefined);
   const server = useServerErrors(write.error);
   const keyForSend = useIdempotencyKey(write.error);
 
@@ -61,6 +64,14 @@ export function RaiseDueDialog({
     ...form,
     studentCount: typedCount || !autoCount ? form.studentCount : String(autoCount),
   };
+
+  // A student joined or left between the quote and the send, and the quote has been read again (`useRaiseDue`).
+  const countMoved =
+    write.error instanceof ApiError &&
+    write.error.code === 'NOTE_REQUIRED' &&
+    sentAgainst !== undefined &&
+    autoCount !== undefined &&
+    autoCount !== sentAgainst;
 
   const change = (key: keyof DueForm, value: string) => {
     server.edit(DUE_FIELD[key]);
@@ -83,6 +94,7 @@ export function RaiseDueDialog({
         setErrors(found);
         if (institution === null || Object.keys(found).length > 0) return;
         const body = raiseBody(institution.id, shown);
+        setSentAgainst(autoCount);
         onSubmit(body, keyForSend());
       }}
     >
@@ -97,8 +109,18 @@ export function RaiseDueDialog({
         autoCount={autoCount}
         countHint={countHint(autoCount)}
         onChange={change}
-        errorOf={(field) => errors[field] ?? server.of(field)}
+        errorOf={(field) =>
+          // An untyped count has followed the new one, so the note the server asked for is not wanted any more.
+          errors[field] ??
+          (field === 'studentCountNote' && countMoved && !typedCount ? undefined : server.of(field))
+        }
       />
+      {countMoved ? (
+        <InlineAlert tone="warning">
+          The number of active students changed while this form was open. Check the count and the total, then
+          raise the due again.
+        </InlineAlert>
+      ) : null}
       {institution !== null && periodKnown && quote.isPending ? <Skeleton className="h-24 w-full" /> : null}
       {institution !== null && periodKnown && quote.isError ? (
         <InlineAlert tone="warning">
