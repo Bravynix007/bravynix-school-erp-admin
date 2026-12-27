@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { LoadFailed } from '@/components/shell/load-failed';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { MoneyBreakdown } from '@/components/ui/money-breakdown';
@@ -17,17 +18,27 @@ import { formatMoney } from '@/lib/format/money';
 import { toPaise } from './due-math';
 import { formatInstant, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
+import { WriteError } from '@/components/shell/write-error';
 import { CancelDueDialog } from './cancel-due-dialog';
+import { CorrectPaymentDialog } from './correct-payment-dialog';
 import { DueProofSection } from './due-proof';
-import { SETTLED_ERROR_COPY } from './dues-copy';
+import { DueReceiptSection } from './due-receipt';
+import { PAYMENT_ERROR_COPY, SETTLED_ERROR_COPY } from './dues-copy';
 import { EditDueDialog } from './edit-due-dialog';
 import { DueStatusChip } from './due-status';
 import { PayDueDialog } from './pay-due-dialog';
 import { DueStatus, PAYMENT_MODE_NAMES, type Due } from './types';
-import { useCancelDue, useDue, useEditDue, useMarkDuePaid } from './use-dues';
+import {
+  useCancelDue,
+  useCorrectPayment,
+  useDue,
+  useEditDue,
+  useMarkDuePaid,
+  useUndoPayment,
+} from './use-dues';
 import { formatCount } from '@/lib/format/count';
 
-type Action = 'edit' | 'pay' | 'cancel';
+type Action = 'edit' | 'pay' | 'cancel' | 'correct' | 'undo';
 
 const day = (value: string | null) => (value ? formatSchoolDate(value) : '—');
 
@@ -39,7 +50,9 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const edit = useEditDue(id);
   const pay = useMarkDuePaid(id);
   const cancel = useCancelDue(id);
-  const writes = { edit, pay, cancel };
+  const correct = useCorrectPayment(id);
+  const undo = useUndoPayment(id);
+  const writes = { edit, pay, cancel, correct, undo };
   const attempt = useGuardedWrite();
   const due = query.data;
   const open = due?.dueStatus === DueStatus.Due;
@@ -54,11 +67,11 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
     close();
     void query.refetch();
   }
-  const write = (key: Action) => ({
+  const write = (key: Action, overrides = SETTLED_ERROR_COPY) => ({
     pending: writes[key].isPending,
     error: writes[key].error,
     onReload: reloadDue,
-    overrides: SETTLED_ERROR_COPY,
+    overrides,
   });
   const clearRefusal = (key: Action) => () => {
     if (writes[key].isError) writes[key].reset();
@@ -69,7 +82,7 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
   }
 
   let body: ReactNode;
-  if (due) body = <DueBody due={due} />;
+  if (due) body = <DueBody due={due} onReload={() => void query.refetch()} />;
   else if (query.isError) {
     body = (
       <LoadFailed
@@ -106,6 +119,15 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
               </Button>
               <Button onClick={() => setAction('pay')}>Mark as paid</Button>
             </>
+          ) : due?.dueStatus === DueStatus.Paid ? (
+            <>
+              <Button variant="secondary" onClick={() => setAction('undo')}>
+                Undo payment
+              </Button>
+              <Button variant="secondary" onClick={() => setAction('correct')}>
+                Correct payment
+              </Button>
+            </>
           ) : undefined
         }
       >
@@ -141,6 +163,41 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
           }
         />
       ) : null}
+      {due && action === 'correct' ? (
+        <CorrectPaymentDialog
+          due={due}
+          write={write('correct', PAYMENT_ERROR_COPY)}
+          onEdit={clearRefusal('correct')}
+          onClose={close}
+          onSubmit={(body) =>
+            attempt(
+              (settled) => correct.mutate(body, settled),
+              () => finish('Payment corrected'),
+            )
+          }
+        />
+      ) : null}
+      {due && action === 'undo' ? (
+        <ConfirmDialog
+          open
+          title={`Undo the payment of ${due.invoiceNo}?`}
+          consequence="The due is unpaid again, so you can edit it or mark it paid again. Its receipt and payment proof are removed."
+          confirmLabel="Undo payment"
+          tone="danger"
+          loading={undo.isPending}
+          onCancel={close}
+          onConfirm={() =>
+            attempt(
+              (settled) => undo.mutate(due.version, settled),
+              () => finish('Payment undone'),
+            )
+          }
+        >
+          {undo.isError ? (
+            <WriteError error={undo.error} onReload={reloadDue} overrides={PAYMENT_ERROR_COPY} />
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
       {due && action === 'cancel' ? (
         <CancelDueDialog
           due={due}
@@ -159,7 +216,7 @@ export function DueSheet({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function DueBody({ due }: { due: Due }) {
+function DueBody({ due, onReload }: { due: Due; onReload: () => void }) {
   const rows = [
     {
       label: `${formatCount(due.studentCount)} ${due.studentCount === 1 ? 'student' : 'students'} × ${formatMoney(due.ratePerStudentAmount)}`,
@@ -229,7 +286,12 @@ function DueBody({ due }: { due: Due }) {
           ]}
         />
       ) : null}
-      {due.dueStatus === DueStatus.Paid ? <DueProofSection key={due.id} due={due} /> : null}
+      {due.receipt ? (
+        <DueReceiptSection key={`receipt-${due.id}`} due={due} receipt={due.receipt} onReload={onReload} />
+      ) : null}
+      {due.dueStatus === DueStatus.Paid ? (
+        <DueProofSection key={due.id} due={due} onReload={onReload} />
+      ) : null}
       <StampBlock
         createdBy={due.createdBy}
         createdAt={due.createdAt}

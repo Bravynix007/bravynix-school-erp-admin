@@ -1,10 +1,11 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/lib/api/api-error';
 import { shrinkImage } from '@/lib/files/shrink-image';
 import { MAX_FILE_BYTES, uploadFile } from '@/lib/files/upload-file';
 import { duesApi, type DueListQuery } from './dues-api';
-import type { CancelDueBody, EditDueBody, PayDueBody, RaiseDueBody } from './types';
+import type { CancelDueBody, Due, EditDueBody, PayDueBody, PaymentBody, RaiseDueBody } from './types';
 
 export const dueKeys = {
   all: ['dues'] as const,
@@ -41,13 +42,24 @@ export function useDueQuote(institutionId: string | null, start: string, end: st
 
 /**
  * A due write changes the ledger and what each Society owes (PLT-02, PLT-04) and what the dashboard totals (PLT-01),
- * so all three are read again.
+ * so all three are read again. The due a write answers with is shown at once, so a failed re-read cannot leave the
+ * screen saying what was true before it.
+ *
+ * `rereadWhenLost` is for the writes that send no version: when their answer is lost they may still have been made, and
+ * the due is read again to show which.
  */
-function useDueWrite<Input, Output>(write: (input: Input) => Promise<Output>) {
+function useDueWrite<Input>(write: (input: Input) => Promise<Due>, { rereadWhenLost = false } = {}) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: write,
-    onSuccess: async () => {
+    onError: (error) => {
+      // Not awaited: offline, the read waits for the connection, and the write has already failed.
+      if (rereadWhenLost && error instanceof ApiError && error.code === 'NETWORK_ERROR') {
+        void client.invalidateQueries({ queryKey: dueKeys.all });
+      }
+    },
+    onSuccess: async (due) => {
+      client.setQueryData(dueKeys.detail(due.id), due);
       await Promise.all([
         client.invalidateQueries({ queryKey: dueKeys.all }),
         client.invalidateQueries({ queryKey: ['societies'] }),
@@ -98,23 +110,48 @@ export const useMarkDuePaid = (id: string) =>
 
 /** PLT-65: the file becomes the proof of a Paid due, in place of any it has. */
 export const useAttachProof = (id: string) =>
-  useDueWrite(async (proof: ChosenProof) => duesApi.attachProof(id, await uploadProof(proof)));
+  useDueWrite(async (proof: ChosenProof) => duesApi.attachProof(id, await uploadProof(proof)), {
+    rereadWhenLost: true,
+  });
 
-export const useRemoveProof = (id: string) => useDueWrite(() => duesApi.removeProof(id));
+export const useRemoveProof = (id: string) =>
+  useDueWrite(() => duesApi.removeProof(id), { rereadWhenLost: true });
 
 export const useCancelDue = (id: string) => useDueWrite((body: CancelDueBody) => duesApi.cancel(id, body));
 
-/** PLT-67 for Download, asked each time: the links last five minutes, and every call is recorded. */
-export const useProofLinks = (id: string) => useMutation({ mutationFn: () => duesApi.proofLinks(id) });
+export const useCorrectPayment = (id: string) =>
+  useDueWrite((body: PaymentBody) => duesApi.correctPayment(id, body));
+
+export const useUndoPayment = (id: string) =>
+  useDueWrite((version: number) => duesApi.undoPayment(id, version));
+
+export const useShowProof = (id: string) =>
+  useDueWrite((showToSchool: boolean) => duesApi.showProof(id, showToSchool), { rereadWhenLost: true });
+
+export const useWithdrawReceipt = (id: string) =>
+  useDueWrite(() => duesApi.withdrawReceipt(id), { rereadWhenLost: true });
+
+export const useIssueReceipt = (id: string) =>
+  useDueWrite(() => duesApi.issueReceipt(id), { rereadWhenLost: true });
+
+/** The two files of a Paid due that are opened by link: its proof (PLT-67) and its receipt (PLT-72). */
+export type DueFile = 'proof' | 'receipt';
+
+const linksOf = (file: DueFile, id: string) =>
+  file === 'proof' ? duesApi.proofLinks(id) : duesApi.receiptLinks(id);
+
+/** The links for Download, asked each time: they last five minutes, and a proof's are recorded. */
+export const useFileLinks = (file: DueFile, id: string) =>
+  useMutation({ mutationFn: () => linksOf(file, id) });
 
 /**
- * PLT-67 for Preview: asked once when the preview opens, and forgotten when it closes. Its key is not under
+ * The links for Preview: asked once when the preview opens, and forgotten when it closes. Its key is not under
  * `dueKeys`, so a due write does not ask again.
  */
-export const useProofPreview = (id: string) =>
+export const useFilePreview = (file: DueFile, id: string) =>
   useQuery({
-    queryKey: ['due-proof-preview', id],
-    queryFn: () => duesApi.proofLinks(id),
+    queryKey: ['due-file-preview', file, id],
+    queryFn: () => linksOf(file, id),
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
