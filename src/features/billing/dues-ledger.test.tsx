@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   edit: vi.fn(),
   markPaid: vi.fn(),
   cancel: vi.fn(),
+  receiptContacts: vi.fn(),
 }));
 vi.mock('./dues-api', async (original) => ({
   ...(await original<typeof DuesApiModule>()),
@@ -65,6 +66,25 @@ beforeEach(() => {
 });
 
 describe('DuesLedger', () => {
+  it('opens the receipt details from the whole ledger, and not from inside one Institution', async () => {
+    api.receiptContacts.mockResolvedValue({
+      email: 'help@bravynix.test',
+      phone: null,
+      address: null,
+      version: 1,
+    });
+    const user = userEvent.setup();
+    const whole = renderScreen(<DuesLedger />);
+    await user.click(screen.getByRole('button', { name: 'Receipt details' }));
+    expect(await screen.findByLabelText(/^Email/)).toHaveValue('help@bravynix.test');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    whole.unmount();
+
+    renderScreen(<DuesLedger scope={scope()} />);
+    expect(screen.queryByRole('button', { name: 'Receipt details' })).not.toBeInTheDocument();
+  });
+
   it('lists the dues with their Institution, period, total and status, and the totals above', async () => {
     api.list.mockResolvedValue(
       page([

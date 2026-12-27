@@ -26,6 +26,7 @@ import { RAISE_ERROR_COPY } from './dues-copy';
 import { DueSheet } from './due-sheet';
 import { DueStatusChip } from './due-status';
 import { RaiseDueDialog } from './raise-due-dialog';
+import { ReceiptContactsDialog } from './receipt-contacts-dialog';
 import type { Due, DueLine } from './types';
 import { useDueList, useRaiseDue } from './use-dues';
 
@@ -57,6 +58,7 @@ export function DuesLedger({ scope }: { scope?: LedgerScope }) {
   );
   const [dueId, setDueId] = useUrlState('due', '');
   const [raising, setRaising] = useState(false);
+  const [editingContacts, setEditingContacts] = useState(false);
   const raise = useRaiseDue();
   const attempt = useGuardedWrite();
   const region = useRef<HTMLDivElement>(null);
@@ -159,7 +161,14 @@ export function DuesLedger({ scope }: { scope?: LedgerScope }) {
                 .
               </>
             }
-            actions={raiseButton}
+            actions={
+              <>
+                <Button variant="secondary" onClick={() => setEditingContacts(true)}>
+                  Receipt details
+                </Button>
+                {raiseButton}
+              </>
+            }
           />
           <Totals />
         </>
@@ -242,6 +251,7 @@ export function DuesLedger({ scope }: { scope?: LedgerScope }) {
       </div>
 
       {dueId ? <DueSheet id={dueId} onClose={() => setDueId('')} /> : null}
+      {editingContacts ? <ReceiptContactsDialog onClose={() => setEditingContacts(false)} /> : null}
       {raising ? (
         <RaiseDueDialog
           institution={

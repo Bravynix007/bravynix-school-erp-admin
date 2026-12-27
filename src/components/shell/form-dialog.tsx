@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { fieldErrorsOf } from '@/lib/api/field-errors';
+import { reveal } from '@/lib/dom/reveal';
 import { WriteError } from './write-error';
 
 export interface WriteState {
@@ -70,7 +71,10 @@ export function FormDialog({
       <form id={formId} noValidate onSubmit={submit} className="flex flex-col gap-4">
         {children}
         {write.error ? (
-          <WriteError error={write.error} onReload={write.onReload} overrides={write.overrides} />
+          // Below the fields, so on a short screen it would arrive out of sight and Submit would seem to do nothing.
+          <div ref={reveal}>
+            <WriteError error={write.error} onReload={write.onReload} overrides={write.overrides} />
+          </div>
         ) : null}
       </form>
     </Dialog>
