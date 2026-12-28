@@ -333,14 +333,10 @@ describe('when something goes wrong', () => {
   it('tells an open page of a role change, so that it reads as the new role', async () => {
     authApi.me.mockResolvedValue(me());
     authApi.switchRole.mockResolvedValue({ accessToken: 'as-teacher', userType: 4, activeContext: teacher });
+    // One element for every render, so only its own query can draw it again.
+    const reader = <Reader />;
     renderSignedIn(
-      <RequireSchoolUser withRole>
-        {(who) => (
-          <SchoolFrame me={who}>
-            <Reader />
-          </SchoolFrame>
-        )}
-      </RequireSchoolUser>,
+      <RequireSchoolUser withRole>{(who) => <SchoolFrame me={who}>{reader}</SchoolFrame>}</RequireSchoolUser>,
     );
     expect(await screen.findByText('read as first')).toBeInTheDocument();
     await switchToTeacher();
