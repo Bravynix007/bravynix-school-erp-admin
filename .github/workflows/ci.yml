@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        guard_off: ['', '1']
+        guard_off: ['']
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

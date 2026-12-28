@@ -129,6 +129,14 @@ export async function signIn(page: Page) {
   await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'access-1' }));
 }
 
+/**
+ * Presses "Send code" from the keyboard. Playwright's Firefox now and then loses the mouse press of a click made just
+ * after a page loads (microsoft/playwright#44265), and the spec then waits for a code step that never comes.
+ */
+export async function pressSendCode(page: Page, name: string | RegExp = 'Send code') {
+  await page.getByRole('button', { name }).press('Enter');
+}
+
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 /** WCAG 2.2 AA violations a scanner can find on the page as it is now. */
