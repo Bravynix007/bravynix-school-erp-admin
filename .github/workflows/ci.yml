@@ -15,11 +15,16 @@ permissions:
 
 jobs:
   trace:
-    name: Firefox sign-in trace
+    name: Firefox sign-in trace (guard off = ${{ matrix.guard_off }})
+    strategy:
+      fail-fast: false
+      matrix:
+        guard_off: ['', '1']
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+      FF_NO_INPUT_GUARD: ${{ matrix.guard_off }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,10 +34,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps firefox
       - run: npm run build:local
-      - run: npx playwright test login.spec login-edges.spec --project=firefox --repeat-each=30 --retries=0 --reporter=line --max-failures=8
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-traces
-          path: test-results/
-          retention-days: 3
+      - run: npx playwright test login.spec login-edges.spec --project=firefox --repeat-each=100 --retries=0 --reporter=line --max-failures=15

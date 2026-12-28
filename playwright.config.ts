@@ -26,7 +26,17 @@ export default defineConfig({
       },
     },
     // Operators use Chrome, Edge, Firefox and Safari (QA strategy 3, 8).
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        launchOptions: {
+          firefoxUserPrefs: process.env.FF_NO_INPUT_GUARD
+            ? { 'dom.input_events.security.minNumTicks': 0, 'dom.input_events.security.minTimeElapsed': 0 }
+            : {},
+        },
+      },
+    },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
