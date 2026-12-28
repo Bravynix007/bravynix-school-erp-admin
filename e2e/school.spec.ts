@@ -9,7 +9,88 @@ const admin = {
   societyName: 'Sri Vidya Educational Society',
   isBlocked: false,
 };
-const parent = { roleCode: 5, societyId: null, societyName: null, isBlocked: false };
+const parent = {
+  roleCode: 5,
+  societyId: null,
+  societyName: null,
+  isBlocked: false,
+  children: [
+    {
+      studentId: 'c1',
+      firstName: 'Diya',
+      lastName: 'Reddy',
+      institutionName: 'Sri Vidya Higher Primary and High School',
+      className: '6',
+      sectionName: 'A',
+      isBlocked: false,
+      feesOnly: false,
+    },
+  ],
+};
+
+const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
+const upcomingEvents = [
+  {
+    id: 'e1',
+    title: 'Sankranti holiday',
+    venue: null,
+    startDate: '2027-01-14',
+    durationLabel: 'All day',
+    isHoliday: true,
+  },
+];
+const ADMIN_HOME = {
+  greeting,
+  banners: [],
+  upcomingEvents,
+  tiles: { totalStudents: 1240, teachersAndStaff: 68, pendingAdmissions: 9 },
+  studentTrend: [
+    { date: '2026-12-21', students: 1231 },
+    { date: '2026-12-28', students: 1240 },
+  ],
+  admissionsSplit: { newEnquiries: 4, visited: 2, followUpsDue: 1 },
+  weekAttendance: {
+    days: Array.from({ length: 7 }, (_, day) => ({
+      date: `2026-12-${22 + day}`,
+      percentage: day === 5 ? null : 88 + day,
+    })),
+    weekPercentage: 91,
+    previousWeekPercentage: 93,
+  },
+  feesSnapshot: {
+    total: '12500000.00',
+    collected: '9912500.00',
+    pending: '2587500.00',
+    collectedPercent: 79.3,
+  },
+  actionRequired: [
+    {
+      id: 'q1',
+      studentName: 'Kiran Venkataraman Subramanian',
+      className: 'Class 5',
+      enquiryStatus: 2,
+      followUpDate: '2026-12-27',
+    },
+  ],
+  recentAdmissions: [],
+};
+const CHILD_HOME = {
+  greeting,
+  banners: [],
+  upcomingEvents,
+  todayTimetable: [],
+  attendanceCard: {
+    todayStatus: 'present',
+    holidayTitle: null,
+    monthPercentage: 96,
+    recentDays: Array.from({ length: 14 }, (_, day) => ({
+      date: `2026-12-${10 + day}`,
+      status: day === 3 ? 'absent' : day === 6 ? 'holiday' : 'present',
+    })),
+  },
+  recentMarks: [],
+  diaryNotes: [],
+};
 
 /** A school user with two roles. ME-01 answers with the role chosen and the language saved so far. */
 async function schoolApi(page: Page) {
@@ -43,6 +124,15 @@ async function schoolApi(page: Page) {
     return envelope({ accessToken: 'school-2', userType: roleCode, activeContext: account.activeContext });
   });
   await mockApi(page, 'auth/logout', () => envelope(null));
+  await mockApi(page, 'institutions', () =>
+    envelope([
+      { id: 'i1', name: 'Sri Vidya Higher Primary and High School', logoUrl: null },
+      { id: 'i2', name: 'Sri Vidya Pre-University College', logoUrl: null },
+    ]),
+  );
+  await mockApi(page, 'home?*', (route) =>
+    envelope(route.request().url().includes('studentId') ? CHILD_HOME : ADMIN_HOME),
+  );
   return account;
 }
 
@@ -65,7 +155,11 @@ test('a school user signs in with the email code alone, chooses a role and can s
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: /Institution Admin/ }).click();
-  await expect(page).toHaveURL(/\/school\/profile\/$/);
+  await expect(page).toHaveURL(/\/school\/home\/$/);
+  await expect(page.getByText('1,240', { exact: true })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 
@@ -74,6 +168,10 @@ test('a school user signs in with the email code alone, chooses a role and can s
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: /Parent \/ Student/ }).click();
   await expect(page.getByRole('button', { name: 'Parent / Student, Switch role' })).toBeVisible();
+  await expect(page).toHaveURL(/\/school\/home\/$/);
+  await expect(page.getByText('Diya today')).toBeVisible();
+  await expect(page.getByText('1,240', { exact: true })).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('banner').getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login\/$/);
@@ -101,10 +199,13 @@ test('each kind of person is sent from the other’s pages to their own', async 
   await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
 
   await page.goto('/societies/');
-  await expect(page).toHaveURL(/\/school\/profile\/$/);
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Profile']);
+  await expect(page).toHaveURL(/\/school\/home\/$/);
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
+    'Home',
+    'Profile',
+  ]);
   await page.goto('/');
-  await expect(page).toHaveURL(/\/school\/profile\/$/);
+  await expect(page).toHaveURL(/\/school\/home\/$/);
 });
 
 test('a Super Admin opening a school page goes to the dashboard', async ({ page }) => {
@@ -127,7 +228,9 @@ for (const [width, height] of [
   [1024, 800],
   [1280, 800],
 ] as const) {
-  test(`sign-in and Profile fit a ${width} by ${height} screen in all four languages`, async ({ page }) => {
+  test(`sign-in, Home and Profile fit a ${width} by ${height} screen in all four languages`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/login/');
     for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -141,16 +244,18 @@ for (const [width, height] of [
     account.activeContext = admin;
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
-    await page.goto('/school/profile/');
-
-    for (const language of ['en', 'hi', 'kn', 'te']) {
-      await page.getByRole('banner').getByRole('combobox').selectOption(language);
-      await expect(page.locator('html')).toHaveAttribute('lang', language);
-      expect(await overflow(page), `Profile ${language} at ${width}`).toBeLessThanOrEqual(0);
+    for (const path of ['home', 'profile']) {
+      await page.goto(`/school/${path}/`);
+      for (const language of ['en', 'hi', 'kn', 'te']) {
+        await page.getByRole('banner').getByRole('combobox').selectOption(language);
+        await expect(page.locator('html')).toHaveAttribute('lang', language);
+        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
+      }
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toBeVisible();
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(2);
       expect(await axeViolations(page)).toEqual([]);
     }
   });

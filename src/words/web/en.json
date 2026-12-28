@@ -11,5 +11,7 @@
   "webUnreachableTitle": "Can't reach the server",
   "webRetryIn": "Try again in {time}",
   "webOffline": "You're offline. Changes can't be saved.",
-  "webUnreachableBody": "We couldn't check your sign-in. Check your connection and try again."
+  "webUnreachableBody": "We couldn't check your sign-in. Check your connection and try again.",
+  "webAds": "Advertisements",
+  "webChildFeesOnly": "{child} has left the school. Fees are shown in the phone app."
 }

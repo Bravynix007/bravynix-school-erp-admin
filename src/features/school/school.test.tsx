@@ -102,7 +102,7 @@ beforeEach(() => {
 describe('where each person starts', () => {
   it.each([
     ['a Super Admin', superAdmin(), '/dashboard'],
-    ['a school user with a role in use', me(), '/school/profile'],
+    ['a school user with a role in use', me(), '/school/home'],
     ['a school user who has not chosen a role', noRoleYet([admin, teacher]), '/school/choose-role'],
   ])('%s', (_, who, address) => {
     expect(destinationFor(who)).toBe(address);
@@ -125,7 +125,7 @@ describe('pages for one kind of person', () => {
     renderSignedIn(
       <RequireAudience allows={(who) => who.userType === 1}>{() => <p>Societies</p>}</RequireAudience>,
     );
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/home'));
     expect(screen.queryByText('Societies')).not.toBeInTheDocument();
   });
 
@@ -159,7 +159,7 @@ describe('the school frame and Profile', () => {
     expect(header.getByText('Priya Sharma')).toBeInTheDocument();
     expect(header.getByRole('button', { name: 'Institution Admin, Switch role' })).toBeInTheDocument();
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
-    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Profile']);
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Profile']);
     expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('priya@school.test')).toBeInTheDocument();
   });
@@ -197,7 +197,7 @@ describe('the school frame and Profile', () => {
     );
 
     await userEvent.click(within(dialog).getByRole('button', { name: /Teacher \/ Staff/ }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/home'));
     expect(authApi.switchRole).toHaveBeenCalledWith(teacher);
     expect(tokenStore.get()).toBe('as-teacher');
     expect(await screen.findByRole('button', { name: 'Teacher / Staff, Switch role' })).toBeInTheDocument();
@@ -253,7 +253,7 @@ describe('choosing a role', () => {
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Parent \/ Student/ }));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/home'));
     expect(authApi.switchRole).toHaveBeenCalledWith(parent);
   });
 
