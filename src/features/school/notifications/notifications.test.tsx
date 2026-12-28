@@ -375,6 +375,20 @@ describe('the inbox read a page at a time', () => {
     await waitFor(() => expect(rows()[1]).toHaveFocus());
   });
 
+  it('leaves the keyboard where the person has moved it meanwhile', async () => {
+    let answer: (next: object) => void = () => {};
+    notificationsApi.inbox
+      .mockResolvedValueOnce(page([notice()], 'c2'))
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderWith(<InboxScreen roleCode={OWNER} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    const tab = screen.getByRole('tab', { name: 'Only for you' });
+    act(() => tab.focus());
+    await act(async () => answer(page([notice({ id: 'n2', title: 'Sports day' })])));
+    expect(await screen.findByText('Sports day')).toBeInTheDocument();
+    expect(tab).toHaveFocus();
+  });
+
   it('reads a tab anew on coming back to it', async () => {
     notificationsApi.inbox
       .mockResolvedValueOnce(page([notice()]))
