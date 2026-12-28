@@ -9,6 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildWords } from '../src/words/compile.ts';
 import { APP_WORDS, WORD_LANGUAGES } from '../src/words/keys.ts';
+import { readAppFile } from '../src/words/read-app-file.ts';
 
 const OUT = 'src/words/generated';
 const APP_FILES = 'https://raw.githubusercontent.com/Bravynix007/bravynix-school-erp-app';
@@ -17,14 +18,7 @@ async function appFile(language) {
   const name = `app_${language}.arb`;
   const folder = process.env.APP_WORDS_DIR;
   if (folder) return JSON.parse(await readFile(join(folder, name), 'utf8'));
-  const address = `${APP_FILES}/${process.env.APP_WORDS_REF ?? 'main'}/lib/l10n/arb/${name}`;
-  const response = await fetch(address, { signal: AbortSignal.timeout(30_000) }).catch((error) => {
-    throw new Error(`Could not read ${address}. Set APP_WORDS_DIR to the app's lib/l10n/arb folder.`, {
-      cause: error,
-    });
-  });
-  if (!response.ok) throw new Error(`${address} answered ${response.status}`);
-  return response.json();
+  return readAppFile(`${APP_FILES}/${process.env.APP_WORDS_REF ?? 'main'}/lib/l10n/arb/${name}`);
 }
 
 const files = await Promise.all(
