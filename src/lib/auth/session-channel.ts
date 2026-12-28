@@ -9,7 +9,9 @@ export type SessionMessage =
   | { type: 'signed-out' }
   | { type: 'ended'; reason: string }
   /** The session now acts as another role (AUTH-06); every tab shows that role's pages. */
-  | { type: 'role-changed' };
+  | { type: 'role-changed' }
+  /** The account may have changed (a saved language, an unanswered role switch); other tabs ask again, keeping their pages. */
+  | { type: 'read-again' };
 
 export interface SessionChannel {
   post(message: SessionMessage): void;
@@ -22,7 +24,7 @@ function isSessionMessage(value: unknown): value is SessionMessage {
   if (typeof value !== 'object' || value === null) return false;
   const { type, reason } = value as { type?: unknown; reason?: unknown };
   if (type === 'ended') return typeof reason === 'string';
-  return type === 'signed-in' || type === 'signed-out' || type === 'role-changed';
+  return ['signed-in', 'signed-out', 'role-changed', 'read-again'].includes(type as string);
 }
 
 /**
