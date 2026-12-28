@@ -41,10 +41,7 @@ export async function mockApi(page: Page, path: string, reply: (route: Route) =>
 export const test = base.extend<{ signedOut: void }>({
   // Every page starts by asking /auth/refresh; by default there is no session.
   signedOut: [
-<<<<<<< ours
-    async ({ page }, use) => {
-=======
-    async ({ page, context }, use, info) => {
+    async ({ page }, use, info) => {
       const start = Date.now();
       const log: string[] = [];
       const note = (line: string) => log.push(`${Date.now() - start} ${line}`);
@@ -77,9 +74,6 @@ export const test = base.extend<{ signedOut: void }>({
           }
         }
       });
-      // For every tab a spec opens; a spec's own mock of a tab comes first.
-      await mockApi(context, 'me', () => envelope(SUPER_ADMIN));
->>>>>>> theirs
       await mockApi(page, 'auth/refresh', () => failure(401, 'REFRESH_TOKEN_INVALID'), 401);
       await use();
       if (info.status !== info.expectedStatus) {
