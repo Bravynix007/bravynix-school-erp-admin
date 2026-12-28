@@ -364,3 +364,60 @@ for (const [width, height] of [
     }
   });
 }
+
+const TEACHER_HOME = {
+  greeting,
+  banners: [],
+  upcomingEvents,
+  todayTimetable: [
+    {
+      periodNo: 1,
+      label: null,
+      startTime: '09:00',
+      endTime: '09:45',
+      isBreak: false,
+      subject: { name: 'Environmental Science' },
+      teacher: { displayName: 'Priya Sharma' },
+      sectionName: 'Vivekananda',
+      className: '10 (English Medium)',
+    },
+  ],
+  diaryDue: 1,
+  attendanceCard: {
+    section: { name: 'Vivekananda', className: '10 (English Medium)' },
+    isHoliday: false,
+    holidayTitle: null,
+    rosterCount: 40,
+    presentCount: 37,
+    isSubmitted: true,
+  },
+  recentDiaryEntries: [],
+  recentResults: [],
+};
+
+for (const width of [320, 390]) {
+  test(`a teacher’s Home fits a ${width} px phone with a long class name and a period on now`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // 09:15 in India, during the first period.
+    await page.clock.setFixedTime(new Date('2026-12-28T03:45:00Z'));
+    const account = await schoolApi(page);
+    account.userType = 4;
+    account.activeContext = { ...admin, roleCode: 4, homeInstitutionId: 'i1' };
+    await mockApi(page, 'home?*', () => envelope(TEACHER_HOME));
+    await page.unroute('http://localhost:3000/v1/auth/refresh');
+    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+    await page.goto('/school/home/');
+    const period = page.locator('[aria-current="time"]');
+    for (const language of ['en', 'hi', 'kn', 'te']) {
+      await page.getByRole('banner').getByRole('combobox').selectOption(language);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      expect(await overflow(page), `${language} at ${width}`).toBeLessThanOrEqual(0);
+      // The subject has the width of the period, not what the time and "Now" leave of it.
+      const whole = (await period.boundingBox())!.width;
+      const subject = (await period.getByText('Environmental Science').boundingBox())!.width;
+      expect(subject, `${language} at ${width}`).toBeGreaterThan(whole * 0.85);
+    }
+  });
+}

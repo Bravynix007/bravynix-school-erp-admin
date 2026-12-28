@@ -19,22 +19,26 @@ export function StatusChip({
   tone,
   label,
   icon,
+  wrap,
   className,
 }: {
   tone: StatusTone;
   label: string;
   icon?: ReactNode;
+  /** A label that may be long, such as one holding a name, runs onto more lines instead of off the page. */
+  wrap?: boolean;
   className?: string;
 }) {
   return (
     <span
       className={cn(
-        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-label font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 text-label font-medium',
+        wrap ? 'min-h-6 max-w-full py-0.5 wrap-anywhere' : 'h-6 whitespace-nowrap',
         tones[tone],
         className,
       )}
     >
-      {icon ?? <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
+      {icon ?? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />}
       {label}
     </span>
   );

@@ -40,15 +40,16 @@ export function TimetableCard({ lessons, now }: { lessons: HomeLesson[]; now: Da
           <div
             key={lesson.periodNo}
             aria-current={standing === 'now' ? 'time' : undefined}
+            // On a phone the time and Now or Next sit above the subject, which then has the whole width.
             className={cn(
-              'flex flex-wrap items-start gap-x-4 gap-y-1',
+              'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_auto]',
               standing === 'now' && 'rounded-md bg-primary-tint p-2',
             )}
           >
-            <p className="w-28 shrink-0 text-caption text-ink-secondary tabular">
+            <p className="text-caption text-ink-secondary tabular">
               {t('homeLessonTimes', { start: lesson.startTime, end: lesson.endTime })}
             </p>
-            <div className="min-w-0 flex-1">
+            <div className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
               <p
                 className={cn(
                   'text-body break-words',
@@ -60,7 +61,7 @@ export function TimetableCard({ lessons, now }: { lessons: HomeLesson[]; now: Da
               {who ? <p className="text-caption break-words text-ink-secondary">{who}</p> : null}
             </div>
             {standing === 'now' || standing === 'next' ? (
-              <span className="text-label font-medium text-primary">
+              <span className="col-start-2 row-start-1 text-label font-medium text-primary sm:col-start-3">
                 {t(standing === 'now' ? 'homeLessonNow' : 'homeLessonNext')}
               </span>
             ) : null}
