@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { axeViolations, envelope, expect, failure, mockApi, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode } from './fixtures';
 
 /** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
 
@@ -137,7 +137,7 @@ async function schoolApi(page: Page) {
 }
 
 async function signInByCode(page: Page) {
-  await page.getByRole('button', { name: /Send code|कोड भेजें/ }).click();
+  await pressSendCode(page, /Send code|कोड भेजें/);
   await page.getByLabel(/Digit 1 of 6|6 में से अंक 1/).pressSequentially('482017');
 }
 
@@ -262,7 +262,7 @@ for (const [width, height] of [
     );
     await page.getByRole('combobox').selectOption('en');
     await page.getByLabel('Email address').fill('priya@school.test');
-    await page.getByRole('button', { name: 'Send code' }).click();
+    await pressSendCode(page);
     await page.getByLabel('Digit 1 of 6').pressSequentially('111111');
     await expect(page.locator('#otp-error')).toBeVisible();
     for (const language of ['en', 'hi', 'kn', 'te']) {

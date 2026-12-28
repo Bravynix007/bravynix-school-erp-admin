@@ -1,4 +1,4 @@
-import { envelope, expect, failure, mockApi, test } from './fixtures';
+import { envelope, expect, failure, mockApi, test, pressSendCode } from './fixtures';
 
 test('signed-out visitors land on sign-in', async ({ page }) => {
   await page.goto('/societies/');
@@ -35,7 +35,7 @@ test('email → code → authenticator → dashboard', async ({ page }) => {
 
   await page.goto('/login/');
   await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await pressSendCode(page);
   await expect(page.getByText('a••••@bravynix.in')).toBeVisible();
   await expect(page.getByText(/Resend code in 0:5\d|Resend code in 1:00/)).toBeVisible();
 
@@ -62,7 +62,7 @@ test('a wrong code shows the attempts left', async ({ page }) => {
   );
   await page.goto('/login/');
   await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await pressSendCode(page);
   await page.getByLabel('Digit 1 of 6').pressSequentially('111111');
   await expect(page.getByText('Incorrect code. 4 attempts left.')).toBeVisible();
 });
