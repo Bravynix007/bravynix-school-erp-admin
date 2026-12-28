@@ -14,7 +14,7 @@ export function TeacherTiles({
 }) {
   const t = useWords();
   // Only a teacher has a diary count; a parent's timetable is no tile.
-  if (diaryDue === undefined) return null;
+  if (diaryDue === undefined || (!lessons && diaryDue === null)) return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {lessons ? (

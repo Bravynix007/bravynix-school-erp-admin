@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequireAudience } from '@/features/auth/require-audience';
+import { StartPage } from '@/features/auth/start-page';
 import { ApiError } from '@/lib/api/api-error';
 import type * as AuthApiModule from '@/lib/auth/auth-api';
 import type { Me, RoleContext } from '@/lib/auth/auth-api';
@@ -45,6 +46,15 @@ const admin: RoleContext = {
 };
 const teacher: RoleContext = { ...admin, roleCode: 4 };
 const parent: RoleContext = { roleCode: 5, societyId: null, societyName: null, isBlocked: false };
+
+/** A part of a page that stays open over a role change, showing what the server answered it with. */
+function Reader() {
+  const read = useQuery({
+    queryKey: ['reader'],
+    queryFn: async () => `read as ${tokenStore.get() ?? 'first'}`,
+  });
+  return <p>{read.data ?? 'reading'}</p>;
+}
 
 function me(overrides: Partial<Me> & { language?: string } = {}): Me {
   const { language = 'en', ...rest } = overrides;
@@ -98,6 +108,8 @@ beforeEach(() => {
   act(() => setLanguage('en'));
   api.refresh.mockResolvedValue({ ok: true });
 });
+
+const HINDI_EXPIRED = 'आपका सेशन खत्म हो गया। फिर से साइन इन करें।';
 
 describe('where each person starts', () => {
   it.each([
@@ -299,5 +311,67 @@ describe('choosing a role', () => {
       screen.getByText('Your Institution Admin access was removed. Sign in again to use your other roles.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('priya@school.test')).not.toBeInTheDocument();
+  });
+});
+
+describe('when something goes wrong', () => {
+  const switchToTeacher = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Institution Admin, Switch role' }));
+    const dialog = screen.getByRole('dialog', { name: 'Switch role' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /Teacher \/ Staff/ }));
+  };
+
+  it('tells an open page of a role change, so that it reads as the new role', async () => {
+    authApi.me.mockResolvedValue(me());
+    authApi.switchRole.mockResolvedValue({ accessToken: 'as-teacher', userType: 4, activeContext: teacher });
+    renderSignedIn(
+      <RequireSchoolUser withRole>
+        {(who) => (
+          <SchoolFrame me={who}>
+            <Reader />
+          </SchoolFrame>
+        )}
+      </RequireSchoolUser>,
+    );
+    expect(await screen.findByText('read as first')).toBeInTheDocument();
+    await switchToTeacher();
+    expect(await screen.findByText('read as as-teacher')).toBeInTheDocument();
+  });
+
+  it('reads who is signed in again when the answer to a role change is lost', async () => {
+    authApi.me.mockResolvedValueOnce(me());
+    authApi.me.mockResolvedValue(me({ userType: 4, session: { activeContext: teacher } }));
+    authApi.switchRole.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    frame();
+    await switchToTeacher();
+    expect(await screen.findByRole('button', { name: 'Teacher / Staff, Switch role' })).toBeInTheDocument();
+  });
+
+  it('offers to try again when who is signed in cannot be read', async () => {
+    authApi.me.mockRejectedValueOnce(ApiError.network(new TypeError('Failed to fetch')));
+    authApi.me.mockResolvedValue(me());
+    frame();
+    await userEvent.click(await screen.findByRole('button', { name: /Try again/ }));
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('stays signed in and says so when signing out fails', async () => {
+    authApi.me.mockResolvedValue(me());
+    authApi.logout.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    frame();
+    const header = within(await screen.findByRole('banner'));
+    await userEvent.click(header.getByRole('button', { name: 'Log out' }));
+    expect(await header.findByRole('alert')).toHaveTextContent(/Can't reach the server/);
+    expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it('gives the reason a session ended on the start page in the language of the page', async () => {
+    act(() => setLanguage('hi'));
+    authApi.me.mockReturnValue(new Promise(() => {}));
+    renderSignedIn(<StartPage />);
+    await waitFor(() => expect(document.documentElement.lang).toBe('hi'));
+    const [ended] = api.setSessionEndedHandler.mock.lastCall as [(error: ApiError) => void];
+    act(() => ended(new ApiError(401, 'TOKEN_EXPIRED', 'Expired', 'r1')));
+    expect(await screen.findByText(HINDI_EXPIRED)).toBeInTheDocument();
   });
 });

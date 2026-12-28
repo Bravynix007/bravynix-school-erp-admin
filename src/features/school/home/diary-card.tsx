@@ -29,14 +29,17 @@ export function DiaryCard({
   };
   return (
     <HomeSection title={title} empty={t('homeDiaryNone')}>
-      {entries.map((entry) => (
-        <div key={entry.id}>
-          <p className="text-body font-semibold break-words">{entry.subject.name}</p>
-          <p className="text-caption break-words text-ink-secondary">{about(entry)}</p>
-          {/* An entry can run to 2,000 characters; the diary has the whole of it. */}
-          <p className="mt-1 line-clamp-3 text-body break-words whitespace-pre-line">{entry.description}</p>
-        </div>
-      ))}
+      {entries.map((entry) => {
+        const meta = about(entry);
+        return (
+          <div key={entry.id}>
+            <p className="text-body font-semibold break-words">{entry.subject.name}</p>
+            {meta ? <p className="text-caption break-words text-ink-secondary">{meta}</p> : null}
+            {/* An entry can run to 2,000 characters: Home shows its start. */}
+            <p className="mt-1 line-clamp-3 text-body break-words whitespace-pre-line">{entry.description}</p>
+          </div>
+        );
+      })}
     </HomeSection>
   );
 }

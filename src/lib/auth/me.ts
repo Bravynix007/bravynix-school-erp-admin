@@ -45,6 +45,8 @@ export function useSwitchRole(onSwitched: () => void) {
       );
       onSwitched();
     },
+    // The server may have switched though no answer arrived, and a refused role means the list has changed.
+    onError: () => void queryClient.invalidateQueries(),
   });
 }
 

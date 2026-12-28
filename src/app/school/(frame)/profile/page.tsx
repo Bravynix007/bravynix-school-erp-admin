@@ -1,10 +1,8 @@
-'use client';
+import type { Metadata } from 'next';
+import { ProfilePage } from '@/features/school/profile-page';
 
-import { ProfileScreen } from '@/features/school/profile-screen';
-import { useMe } from '@/lib/auth/me';
+export const metadata: Metadata = { title: 'Profile' };
 
-export default function ProfilePage() {
-  const { data } = useMe();
-  // The frame draws a page only once it knows who is signed in.
-  return data ? <ProfileScreen me={data} /> : null;
+export default function Page() {
+  return <ProfilePage />;
 }

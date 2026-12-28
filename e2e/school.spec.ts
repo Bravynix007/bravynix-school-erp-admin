@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { axeViolations, envelope, expect, mockApi, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, test } from './fixtures';
 
 /** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
 
@@ -152,15 +152,18 @@ test('a school user signs in with the email code alone, chooses a role and can s
   await signInByCode(page);
   await expect(page).toHaveURL(/\/school\/choose-role\/$/);
   await expect(page.getByRole('heading', { name: 'Choose a role' })).toBeVisible();
+  await expect(page).toHaveTitle('Choose a role · Bravynix ERP');
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: /Institution Admin/ }).click();
   await expect(page).toHaveURL(/\/school\/home\/$/);
   await expect(page.getByText('1,240', { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Home · Bravynix ERP');
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
+  await expect(page).toHaveTitle('Profile · Bravynix ERP');
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Institution Admin, Switch role' }).click();
@@ -219,6 +222,16 @@ test('a Super Admin opening a school page goes to the dashboard', async ({ page 
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+/** The room between the last code box and the inner edge of its card; negative when the boxes run out of it. */
+const spareBesideLastBox = (page: Page) =>
+  page
+    .locator('input[inputmode="numeric"]')
+    .last()
+    .evaluate((box) => {
+      const card = box.closest('form')!;
+      return card.getBoundingClientRect().right - box.getBoundingClientRect().right;
+    });
+
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
 for (const [width, height] of [
   [320, 800],
@@ -237,6 +250,26 @@ for (const [width, height] of [
       await page.getByRole('combobox').selectOption(language);
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       expect(await overflow(page), `sign-in ${language} at ${width}`).toBeLessThanOrEqual(0);
+    }
+
+    // The code step, with a refused code: six boxes and an error inside the card.
+    await mockApi(page, 'auth/otp', () => envelope({ resendAfterSeconds: 60, expiresInSeconds: 600 }), 202);
+    await mockApi(
+      page,
+      'auth/otp/verify',
+      () => failure(401, 'OTP_INVALID', { data: { attemptsLeft: 4 } }),
+      401,
+    );
+    await page.getByRole('combobox').selectOption('en');
+    await page.getByLabel('Email address').fill('priya@school.test');
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await page.getByLabel('Digit 1 of 6').pressSequentially('111111');
+    await expect(page.locator('#otp-error')).toBeVisible();
+    for (const language of ['en', 'hi', 'kn', 'te']) {
+      await page.getByRole('combobox').selectOption(language);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      expect(await overflow(page), `code step ${language} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await spareBesideLastBox(page), `code boxes ${language} at ${width}`).toBeGreaterThanOrEqual(0);
     }
 
     const account = await schoolApi(page);

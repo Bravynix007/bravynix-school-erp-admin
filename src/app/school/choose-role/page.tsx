@@ -1,8 +1,8 @@
-'use client';
+import type { Metadata } from 'next';
+import { ChooseRolePage } from '@/features/school/choose-role-page';
 
-import { ChooseRole } from '@/features/school/choose-role';
-import { RequireSchoolUser } from '@/features/school/school-guard';
+export const metadata: Metadata = { title: 'Choose a role' };
 
-export default function ChooseRolePage() {
-  return <RequireSchoolUser withRole={false}>{(me) => <ChooseRole me={me} />}</RequireSchoolUser>;
+export default function Page() {
+  return <ChooseRolePage />;
 }
