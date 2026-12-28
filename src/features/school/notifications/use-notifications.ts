@@ -13,16 +13,33 @@ import type { NoticePage, PushSetting } from './types';
 
 const UNREAD_KEY = ['school', 'unread-count'] as const;
 const SETTINGS_KEY = ['school', 'notification-settings'] as const;
-const inboxKey = (tab: number) => ['school', 'inbox', tab] as const;
+const INBOX_KEY = ['school', 'inbox'] as const;
+const inboxKey = (tab: number) => [...INBOX_KEY, tab] as const;
 
-/** The bell's number, read again every minute while the page is open and on coming back to it. */
+/** Reads the open tab again, keeping what it shows meanwhile. Away from the inbox it does nothing. */
+export function useReadInboxAgain() {
+  const queryClient = useQueryClient();
+  return () => void queryClient.invalidateQueries({ queryKey: INBOX_KEY });
+}
+
+/**
+ * The bell's number, read again every minute while the page is open and on coming back to it. A number that has gone
+ * up means a new notice, so an open inbox is read again too.
+ */
 export function useUnreadCount() {
+  const queryClient = useQueryClient();
+  const readInboxAgain = useReadInboxAgain();
   return useQuery({
     queryKey: UNREAD_KEY,
-    queryFn: () => notificationsApi.unreadCount(),
+    queryFn: async () => {
+      const before = queryClient.getQueryData<number>(UNREAD_KEY);
+      const count = await notificationsApi.unreadCount();
+      if (before !== undefined && count > before) readInboxAgain();
+      return count;
+    },
     refetchInterval: 60_000,
     refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: 'always',
   });
 }
 

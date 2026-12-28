@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorBanner } from '@/components/ui/error-banner';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { LinkButton } from '@/components/ui/link-button';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { useWords } from '@/words/words';
@@ -23,6 +24,7 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
   const tabs = inboxTabs(roleCode);
   const [tab, setTab] = useState<InboxTab>(tabs[0]!);
   const [confirming, setConfirming] = useState(false);
+  const [arrived, setArrived] = useState<string | null>(null);
   const inbox = useInbox(tab);
   const markRead = useMarkRead();
   const change = useChangeTab();
@@ -37,7 +39,20 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
     // A refusal belongs to the tab it happened on.
     change.reset();
     markRead.reset();
+    setArrived(null);
     setTab(next);
+  }
+
+  async function loadMore(button: HTMLButtonElement) {
+    const pages = inbox.data?.pages.length ?? 0;
+    const shown = notices.length;
+    const answer = await inbox.fetchNextPage();
+    // Not if the person has moved on meanwhile; a button that has gone leaves the focus on the page.
+    if (document.activeElement !== button && document.activeElement !== document.body) return;
+    if ((answer.data?.pages.length ?? 0) > pages) {
+      const all = answer.data!.pages.flatMap((page) => page.items);
+      setArrived((all[shown] ?? all.at(-1))?.id ?? null);
+    }
   }
 
   return (
@@ -91,6 +106,9 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
               {inbox.isError && !inbox.data ? (
                 <ReadFailed error={inbox.error} onRetry={() => void inbox.refetch()} />
               ) : null}
+              {inbox.isRefetchError && !inbox.isFetchNextPageError ? (
+                <InlineAlert tone="warning">{t('homeRefreshFailed')}</InlineAlert>
+              ) : null}
               {inbox.data && notices.length === 0 ? (
                 <EmptyState title={t('inboxEmptyTitle')} description={t('inboxEmptyMessage')} />
               ) : null}
@@ -100,6 +118,7 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
                     <NoticeRow
                       key={notice.id}
                       notice={notice}
+                      takeFocus={notice.id === arrived}
                       onRead={() => markRead.mutate({ tab, id: notice.id })}
                     />
                   ))}
@@ -114,7 +133,7 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
                   className="self-center"
                   loading={inbox.isFetchingNextPage}
                   aria-disabled={busy}
-                  onClick={() => void inbox.fetchNextPage()}
+                  onClick={(event) => void loadMore(event.currentTarget)}
                 >
                   {inbox.isFetchNextPageError ? t('retry') : t('inboxLoadMore')}
                 </Button>

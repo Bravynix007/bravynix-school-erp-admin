@@ -244,7 +244,9 @@ test('the bell leads to the inbox, where a notice is read, cleared and its alert
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: /Parent-teacher meeting/ }).click();
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Notifications' })).toBeVisible();
+  await expect(
+    page.getByRole('banner').getByRole('link', { name: 'Notifications', exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Clear all' }).click();
   await expect(page.getByRole('dialog', { name: 'Clear notifications?' })).toBeVisible();

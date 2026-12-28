@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -28,6 +28,7 @@ vi.mock('./notifications-api', async (importOriginal) => ({
 }));
 
 const OWNER = 2;
+const ADMIN = 3;
 const TEACHER = 4;
 const PARENT = 5;
 
@@ -47,8 +48,13 @@ function notice(overrides: Partial<Notice> = {}): Notice {
 const page = (items: Notice[], nextCursor: string | null = null) => ({ items, nextCursor });
 const serverError = () => new ApiError(500, 'INTERNAL_ERROR', 'Something went wrong', null);
 
-function renderWith(node: ReactNode) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** Cached as the app caches (app/providers.tsx), so a screen reads again only where it asks to. */
+const newClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } },
+  });
+
+function renderWith(node: ReactNode, queryClient = newClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <WordsProvider>{node}</WordsProvider>
@@ -129,6 +135,24 @@ describe('the bell', () => {
     renderWith(<NotificationBell />);
     await waitFor(() => expect(notificationsApi.unreadCount).toHaveBeenCalled());
     expect(screen.getByRole('link', { name: 'Notifications' })).toHaveTextContent('');
+  });
+
+  it('reads the count again when it is drawn again and on coming back to the window', async () => {
+    notificationsApi.unreadCount.mockResolvedValue(1);
+    const queryClient = newClient();
+    const first = renderWith(<NotificationBell />, queryClient);
+    await screen.findByRole('link', { name: 'Notifications, 1 unread' });
+    first.unmount();
+    renderWith(<NotificationBell />, queryClient);
+    await waitFor(() => expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(2));
+    await screen.findByRole('link', { name: 'Notifications, 1 unread' });
+
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(notificationsApi.unreadCount).toHaveBeenCalledTimes(3));
+    focusManager.setFocused(undefined);
   });
 
   it('reads the count again every minute', async () => {
@@ -270,6 +294,102 @@ describe('the inbox', () => {
   });
 });
 
+describe('the bell beside the inbox', () => {
+  const both = (queryClient = newClient()) =>
+    renderWith(
+      <>
+        <NotificationBell />
+        <InboxScreen roleCode={OWNER} />
+      </>,
+      queryClient,
+    );
+
+  it.each([
+    ['a notice is read', async () => userEvent.click(screen.getByRole('button', { name: /School closed/ }))],
+    ['all are marked read', async () => userEvent.click(button('Mark all as read'))],
+    [
+      'the tab is cleared',
+      async () => {
+        await userEvent.click(button('Clear all'));
+        await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear' }));
+      },
+    ],
+  ])('counts again once %s', async (_, act) => {
+    notificationsApi.unreadCount.mockResolvedValueOnce(1).mockResolvedValue(0);
+    notificationsApi.inbox.mockResolvedValue(page([notice()]));
+    notificationsApi.markRead.mockResolvedValue(notice({ isRead: true }));
+    notificationsApi.markAllRead.mockResolvedValue(null);
+    notificationsApi.clear.mockResolvedValue(null);
+    both();
+    await screen.findByRole('link', { name: 'Notifications, 1 unread' });
+    await screen.findByText('School closed on Friday');
+    await act();
+    expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument();
+  });
+
+  it('shows a new notice when the count goes up, and when the bell is pressed', async () => {
+    notificationsApi.unreadCount.mockResolvedValueOnce(1).mockResolvedValue(2);
+    notificationsApi.inbox
+      .mockResolvedValueOnce(page([notice()]))
+      .mockResolvedValueOnce(page([notice({ id: 'n2', title: 'Sports day' }), notice()]))
+      .mockResolvedValue(
+        page([notice({ id: 'n3', title: 'Fee reminder' }), notice({ id: 'n2', title: 'Sports day' })]),
+      );
+    const queryClient = newClient();
+    both(queryClient);
+    await screen.findByText('School closed on Friday');
+    await screen.findByRole('link', { name: 'Notifications, 1 unread' });
+
+    await act(() => queryClient.refetchQueries({ queryKey: ['school', 'unread-count'] }));
+    expect(await screen.findByText('Sports day')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Notifications, 2 unread' }));
+    expect(await screen.findByText('Fee reminder')).toBeInTheDocument();
+  });
+
+  it('keeps the list and says so when reading it again fails', async () => {
+    notificationsApi.inbox.mockResolvedValueOnce(page([notice()])).mockRejectedValue(serverError());
+    both();
+    await screen.findByText('School closed on Friday');
+    await userEvent.click(screen.getByRole('link', { name: 'Notifications' }));
+    expect(await screen.findByText('Could not refresh. Showing what was loaded before.')).toBeInTheDocument();
+    expect(screen.getByText('School closed on Friday')).toBeInTheDocument();
+  });
+});
+
+describe('the inbox read a page at a time', () => {
+  it.each([
+    ['the last page', null],
+    ['a page with more after it', 'c3'],
+  ])('puts the keyboard on the first new notice of %s', async (_, nextCursor) => {
+    notificationsApi.inbox
+      .mockResolvedValueOnce(page([notice()], 'c2'))
+      .mockResolvedValue(
+        page(
+          [notice({ id: 'n2', title: 'Sports day' }), notice({ id: 'n3', title: 'Fee reminder' })],
+          nextCursor,
+        ),
+      );
+    renderWith(<InboxScreen roleCode={OWNER} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(rows()[1]).toHaveFocus());
+  });
+
+  it('reads a tab anew on coming back to it', async () => {
+    notificationsApi.inbox
+      .mockResolvedValueOnce(page([notice()]))
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValue(page([notice({ id: 'n2', title: 'Sports day' })]));
+    renderWith(<InboxScreen roleCode={OWNER} />);
+    await screen.findByText('School closed on Friday');
+    await userEvent.click(screen.getByRole('tab', { name: 'All' }));
+    await screen.findByText('Nothing here yet');
+    await userEvent.click(screen.getByRole('tab', { name: 'Only for you' }));
+    expect(await screen.findByText('Sports day')).toBeInTheDocument();
+    expect(screen.queryByText('School closed on Friday')).not.toBeInTheDocument();
+  });
+});
+
 describe('the alert settings', () => {
   const stored = [
     { category: 3, pushEnabled: true },
@@ -280,8 +400,16 @@ describe('the alert settings', () => {
   it.each([
     [OWNER, ['Events and holidays', 'Fees', 'Marks sheets', 'Announcements', 'AI reports', 'Platform dues']],
     [
+      ADMIN,
+      ['Events and holidays', 'Fees', 'Admission follow-ups', 'Marks sheets', 'Announcements', 'AI reports'],
+    ],
+    [
       TEACHER,
       ['Events and holidays', 'Exam datesheets and results', 'Admission follow-ups', 'Announcements'],
+    ],
+    [
+      PARENT,
+      ['Attendance', 'Diary', 'Events and holidays', 'Exam datesheets and results', 'Fees', 'Announcements'],
     ],
   ])('lists what role %i receives', async (roleCode, names) => {
     notificationsApi.settings.mockResolvedValue(stored);
@@ -311,6 +439,29 @@ describe('the alert settings', () => {
     act(() => answer([{ category: 3, pushEnabled: false }]));
     await waitFor(() => expect(toggle('Announcements')).not.toHaveAttribute('aria-disabled'));
     expect(toggle('Events and holidays')).not.toBeChecked();
+  });
+
+  it('shows what the server answers a change with', async () => {
+    notificationsApi.settings.mockResolvedValue(stored);
+    // Switched on the phone meanwhile.
+    notificationsApi.setPush.mockResolvedValue([
+      { category: 3, pushEnabled: false },
+      { category: 4, pushEnabled: true },
+    ]);
+    renderWith(<SettingsScreen roleCode={TEACHER} />);
+    await screen.findAllByRole('switch');
+    await userEvent.click(toggle('Events and holidays'));
+    await waitFor(() => expect(toggle('Exam datesheets and results')).toBeChecked());
+  });
+
+  it('reads the settings again each time it is opened', async () => {
+    notificationsApi.settings.mockResolvedValue(stored);
+    const queryClient = newClient();
+    const first = renderWith(<SettingsScreen roleCode={TEACHER} />, queryClient);
+    await screen.findAllByRole('switch');
+    first.unmount();
+    renderWith(<SettingsScreen roleCode={TEACHER} />, queryClient);
+    await waitFor(() => expect(notificationsApi.settings).toHaveBeenCalledTimes(2));
   });
 
   it('puts the switch back when the change is refused', async () => {

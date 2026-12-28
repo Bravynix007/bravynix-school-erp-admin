@@ -14,7 +14,7 @@ import {
   IconUserPlus,
   type Icon,
 } from '@tabler/icons-react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { formatInstant } from '@/lib/format/date';
 import { useWords } from '@/words/words';
@@ -34,9 +34,21 @@ const ICONS: Record<number, Icon> = {
 };
 
 /** One notice, read in full. An unread one is marked read when it is pressed. */
-export function NoticeRow({ notice, onRead }: { notice: Notice; onRead: () => void }) {
+export function NoticeRow({
+  notice,
+  takeFocus,
+  onRead,
+}: {
+  notice: Notice;
+  /** The first of the rows Load more brought: the keyboard carries on from here. */
+  takeFocus: boolean;
+  onRead: () => void;
+}) {
   const t = useWords();
   const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (takeFocus) row.current?.focus();
+  }, [takeFocus]);
   const NoticeIcon = ICONS[notice.category] ?? IconBell;
   const when = formatInstant(notice.createdAt);
   const content = (
@@ -58,7 +70,7 @@ export function NoticeRow({ notice, onRead }: { notice: Notice; onRead: () => vo
   );
   const shape = 'flex w-full items-start gap-3 px-5 py-4 text-left';
   return (
-    // Takes the focus of a row that stops being a button, so a keyboard user keeps their place.
+    // Takes the focus of a button that goes away (this row's own, or Load more), so a keyboard user keeps their place.
     <li ref={row} tabIndex={-1}>
       {notice.isRead ? (
         <div className={shape}>{content}</div>
