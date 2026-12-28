@@ -17,7 +17,7 @@ const loginOk = envelope(
 
 async function toCodeStep(page: Page) {
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
   await page.getByRole('button', { name: 'Send code' }).click();
 }
 
@@ -33,7 +33,7 @@ test('trims and lower-cases the email before sending it', async ({ page }) => {
     202,
   );
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('  Ananya.Rao@BravyNix.in ');
+  await page.getByLabel('Email address').fill('  Ananya.Rao@BravyNix.in ');
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect.poll(() => sent).toMatchObject({ email: 'ananya.rao@bravynix.in' });
 });
@@ -51,7 +51,7 @@ test('a double click on Send code sends one request', async ({ page }) => {
     202,
   );
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
   await page.getByRole('button', { name: 'Send code' }).dblclick();
   await expect(page.getByText('a••••@bravynix.in')).toBeVisible();
   expect(calls).toBe(1);

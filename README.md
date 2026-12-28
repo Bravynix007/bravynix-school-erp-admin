@@ -1,9 +1,15 @@
 # bravynix-school-erp-admin
 
-The BravyNix School ERP **Super Admin console**: onboarding, deactivating and reactivating Societies,
-a view of their Institutions, platform dues and pricing, access pause, messages to every school,
-forced app updates, AI reports and the audit log. Only Super Admins (at most three) sign in here; everyone
-else uses the Flutter app.
+The BravyNix School ERP **website**: the **Super Admin console** and the schools' web version of the app.
+
+- The console: onboarding, deactivating and reactivating Societies, a view of their Institutions, platform dues and
+  pricing, access pause, messages to every school, forced app updates, AI reports and the audit log. Only Super Admins
+  (at most three) use it, and it is in English.
+- The school pages (`/school`): Society Owners, Institution Admins, teachers and parents do in a browser what their
+  role does in the Flutter app, in the same four languages. Areas arrive phase by phase (PRD 6.5); so far sign-in,
+  the role chooser and Profile.
+
+One sign-in page serves everyone: email and a 6-digit code, and for a Super Admin the authenticator code too.
 
 Built with Next.js 16 (App Router, TypeScript) and **statically exported**: `npm run build`
 writes plain HTML, CSS and JS to `out/`, which a static host serves (system design 6.1,
@@ -33,11 +39,21 @@ code arrives in Mailpit at http://localhost:8025.
 | `npm test`             | Vitest unit and component tests (jsdom)                                                  |
 | `npm run test:e2e`     | Playwright in Chromium, Firefox and WebKit against `out/` from `build:local`, API mocked |
 | `npm run format:check` | Prettier, with Tailwind class sorting                                                    |
+| `npm run words`        | Copies the app's words into `src/words/generated`; the scripts above run it first        |
 
 `npx playwright install chromium firefox webkit` fetches the browsers once. Where only Chromium
 is installed (as in Claude Code cloud sessions), point Playwright at it and run that project:
 `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:e2e -- --project=chromium`. CI
 runs all three.
+
+## The words of the school pages
+
+The school pages say what the phone app says. `scripts/words.mjs` copies the messages named in `src/words/keys.ts`
+from the app's language files (its `main` branch on GitHub), so `dev`, `build`, `typecheck` and the tests need the
+network. `APP_WORDS_REF` names another branch or commit, and `APP_WORDS_DIR` a local folder that holds the files,
+such as `../bravynix-school-erp-app/lib/l10n/arb`. A sentence the app has no use for goes in
+`src/words/web/<language>.json`, in all four. A missing message, or a translation that names a value English does
+not, fails the build.
 
 ## Security headers
 
@@ -127,16 +143,17 @@ one restores it.
 
 ```
 src/
-  app/                    Routes only (App Router). (auth) = sign-in card, (console) = shell
+  app/                    Routes only (App Router). (auth) = sign-in, (console) = Super Admin, school = schools
   features/<module>/      Screens, forms and hooks for one module
   components/ui/          Design-system primitives: Button, fields (TextField, Select, MoneyField...),
                           DataTable, FilterBar, Tabs, KpiTile, Timeline, StatusChip... Shown on /gallery
                           (local and staging builds only)
-  components/shell/       Sidebar, top bar, page header, session-ended, placeholders
+  components/shell/       Sidebar, top bar, page header, session-ended, sign-in frame, placeholders
   lib/api/                The API client, envelope types, ApiError
   lib/auth/               Session provider, in-memory token store, auth calls
   lib/format/             Money (₹1,24,500.00, ₹6.8 L) and IST dates (DD-MM-YYYY HH:mm)
-  config/navigation.ts    The sidebar's 8 destinations
+  config/navigation.ts    The console sidebar's destinations
+  words/                  The school pages' words: the app's messages, the website's own, the language
 e2e/                      Playwright specs and API mocks
 ```
 
@@ -147,11 +164,13 @@ e2e/                      Playwright specs and API mocks
   (`/societies/workspace/?id=...`) rather than `[id]` segments.
 - **Security headers come from `src/lib/security-headers.ts`.** A new address the page must
   reach (another API, a file store) goes in its policy, or the browser blocks it.
-- **The API is the security boundary.** The console's route guard is a convenience; every call
+- **The API is the security boundary.** The route guard (`features/auth/require-audience.tsx`) is a convenience; every call
   is authorised by the API's role policy.
 - **Tokens stay in memory.** The access token lives in `lib/auth/token-store.ts`; the refresh
   token is an HttpOnly cookie the script never sees. ESLint blocks `localStorage` and
-  `sessionStorage`.
+  `sessionStorage`. Only choices about the screen are remembered on the browser: the language, and the shortcuts.
+- **School pages take their words from `useWords()`**, never written out, and a menu entry appears only once its area
+  is finished.
 - **All API calls go through `lib/api/client.ts`** (ESLint blocks bare `fetch`). It unwraps the
   envelope, maps errors to `ApiError`, refreshes once on `TOKEN_EXPIRED`, and sets the request
   id. Branch on `error.code`, never on `message`.
@@ -163,7 +182,7 @@ e2e/                      Playwright specs and API mocks
   Status chips use the fixed `statusTone` mapping.
 - **Money is a decimal string** from the API and is formatted without floating point. Dates and
   times are shown in IST.
-- **No passwords anywhere.** Login is email code, then authenticator code.
+- **No passwords anywhere.** Login is an email code, and for a Super Admin the authenticator code too.
 - Comments cite the doc section they implement, e.g. "API design 6.2".
 
 ## Design references

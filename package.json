@@ -1,28 +1,37 @@
 {
   "name": "bravynix-school-erp-admin",
   "version": "0.1.0",
-  "description": "BravyNix School ERP Super Admin console (Next.js, static export)",
+  "description": "BravyNix School ERP website: Super Admin console and school pages (Next.js, static export)",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
+    "predev": "npm run words",
     "dev": "next dev --port 3001",
+    "prebuild": "npm run words",
     "build": "next build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/write-headers.mjs",
+    "prebuild:local": "npm run words",
     "build:local": "node scripts/build-local.mjs",
     "start": "npx serve out -l 3001",
     "lint": "eslint --max-warnings 0",
+    "pretypecheck": "npm run words",
     "typecheck": "next typegen && tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "pretest": "npm run words",
     "test": "vitest run",
+    "pretest:watch": "npm run words",
     "test:watch": "vitest",
+    "pretest:cov": "npm run words",
     "test:cov": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:live": "playwright test --config playwright.live.config.ts"
+    "test:e2e:live": "playwright test --config playwright.live.config.ts",
+    "words": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/words.mjs"
   },
   "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "^2.11.4",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/turbopack": "^4.3.3",

@@ -47,3 +47,6 @@ next-env.d.ts
 
 !.env.example
 !.env.development
+
+# Words copied from the app before each build (scripts/words.mjs)
+/src/words/generated/

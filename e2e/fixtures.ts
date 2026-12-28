@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test as base, type Locator, type Page, type Route } from '@playwright/test';
+import { test as base, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 
 export const API = 'http://localhost:3000/v1';
 
@@ -20,9 +20,14 @@ export function failure(statusCode: number, code: string, extra: Record<string, 
   };
 }
 
-/** Answers one API path with a JSON envelope; CORS preflights pass. */
-export async function mockApi(page: Page, path: string, reply: (route: Route) => unknown, status = 200) {
-  await page.route(`${API}/${path}`, async (route) => {
+/** Answers one API path with a JSON envelope, for one tab or every tab; CORS preflights pass. */
+export async function mockApi(
+  target: Page | BrowserContext,
+  path: string,
+  reply: (route: Route) => unknown,
+  status = 200,
+) {
+  await target.route(`${API}/${path}`, async (route) => {
     const cors = {
       'Access-Control-Allow-Origin': 'http://localhost:3001',
       'Access-Control-Allow-Credentials': 'true',
@@ -38,10 +43,22 @@ export async function mockApi(page: Page, path: string, reply: (route: Route) =>
   });
 }
 
+/** ME-01 of the Super Admin the console specs act as. */
+const SUPER_ADMIN = {
+  userType: 1,
+  session: {
+    activeContext: { roleCode: 1, societyId: null, societyName: null, isBlocked: false },
+  },
+  person: { email: 'ananya.rao@bravynix.in', firstName: 'Ananya', lastName: 'Rao', preferredLanguage: 'en' },
+  contexts: [{ roleCode: 1, societyId: null, societyName: null, isBlocked: false }],
+};
+
 export const test = base.extend<{ signedOut: void }>({
-  // Every page starts by asking /auth/refresh; by default there is no session.
+  // Every page starts by asking /auth/refresh; by default there is no session, and whoever signs in is a Super Admin.
   signedOut: [
-    async ({ page }, use) => {
+    async ({ page, context }, use) => {
+      // For every tab a spec opens; a spec's own mock of a tab comes first.
+      await mockApi(context, 'me', () => envelope(SUPER_ADMIN));
       await mockApi(page, 'auth/refresh', () => failure(401, 'REFRESH_TOKEN_INVALID'), 401);
       await use();
     },

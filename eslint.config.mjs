@@ -38,6 +38,8 @@ export default defineConfig([
     files: [
       'src/lib/api/client.ts',
       'src/lib/files/upload-file.ts',
+      // The build reads the app's language files; it is not a call to the API.
+      'scripts/words.mjs',
       '**/*.test.ts',
       '**/*.test.tsx',
       'e2e/**',
@@ -52,5 +54,6 @@ export default defineConfig([
     'playwright-report/**',
     'test-results/**',
     'next-env.d.ts',
+    'src/words/generated/**',
   ]),
 ]);

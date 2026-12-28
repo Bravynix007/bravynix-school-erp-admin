@@ -8,6 +8,7 @@ import { OtpInput } from '@/components/ui/otp-input';
 import { ApiError } from '@/lib/api/api-error';
 import { authApi, isMfaChallenge, type LoginTokens, type MfaChallenge } from '@/lib/auth/auth-api';
 import { formatCountdown, useCountdown } from '@/lib/hooks/use-countdown';
+import { useWords } from '@/words/words';
 import { isLockedOut, isRestartError, loginErrorMessage, maskEmail } from './login-errors';
 import { RestartPanel } from './restart-panel';
 
@@ -27,6 +28,7 @@ export function CodeStep({
   onMfa(challenge: MfaChallenge): void;
   onTokens(tokens: LoginTokens): void;
 }) {
+  const t = useWords();
   const [code, setCode] = useState('');
   const secondsLeft = useCountdown(resendAt);
 
@@ -50,14 +52,20 @@ export function CodeStep({
 
   const error = verify.error ?? resend.error;
   const codeError =
-    verify.error && !isRestartError(verify.error) ? loginErrorMessage(verify.error) : undefined;
-  const bandError = error && !codeError ? loginErrorMessage(error) : null;
+    verify.error && !isRestartError(verify.error) ? loginErrorMessage(t, verify.error) : undefined;
+  const bandError = error && !codeError ? loginErrorMessage(t, error) : null;
 
   // A locked email cannot be sent a new code, so there is nothing to type or resend: only a way back.
   // Either call may carry the lock.
   const locked = [verify.error, resend.error].find(isLockedOut);
   if (locked) {
-    return <RestartPanel message={loginErrorMessage(locked)} onRestart={onChangeEmail} />;
+    return (
+      <RestartPanel
+        message={loginErrorMessage(t, locked)}
+        action={t('startAgain')}
+        onRestart={onChangeEmail}
+      />
+    );
   }
 
   return (
@@ -70,14 +78,13 @@ export function CodeStep({
       }}
     >
       <div>
-        <h1 className="text-h2 font-semibold">Check your email</h1>
-        <p className="mt-1 text-body text-ink-secondary">
-          Enter the 6-digit code sent to <span className="font-medium text-ink">{maskEmail(email)}</span>
-        </p>
+        <h1 className="text-h2 font-semibold">{t('codeTitle')}</h1>
+        <p className="mt-1 text-body text-ink-secondary">{t('codeSubtitle')}</p>
+        <p className="mt-1 text-label font-medium break-all text-ink">{maskEmail(email)}</p>
       </div>
       {bandError ? <InlineAlert tone="error">{bandError}</InlineAlert> : null}
       <OtpInput
-        label="Email code"
+        label={t('codeLabel')}
         value={code}
         onChange={setCode}
         onComplete={(value) => {
@@ -88,19 +95,21 @@ export function CodeStep({
         autoFocus
       />
       <Button type="submit" loading={verify.isPending} disabled={code.length !== 6} className="w-full">
-        Verify
+        {t('verify')}
       </Button>
-      <div className="flex items-center justify-between text-caption">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
         {secondsLeft > 0 ? (
           // Not a live region: a ticking timer is noise for screen readers (DESIGN.md 15).
-          <span className="text-ink-tertiary tabular">Resend code in {formatCountdown(secondsLeft)}</span>
+          <span className="text-ink-tertiary tabular">
+            {t('resendIn', { time: formatCountdown(secondsLeft) })}
+          </span>
         ) : (
           <Button variant="tertiary" size="sm" loading={resend.isPending} onClick={() => resend.mutate()}>
-            Resend code
+            {t('resendCode')}
           </Button>
         )}
         <Button variant="tertiary" size="sm" onClick={onChangeEmail}>
-          Use a different email
+          {t('useDifferentEmail')}
         </Button>
       </div>
     </form>

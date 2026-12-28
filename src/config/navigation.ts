@@ -21,7 +21,8 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  title: string;
+  /** A heading over the items; a short list has none. */
+  title?: string;
   items: NavItem[];
 }
 

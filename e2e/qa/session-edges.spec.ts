@@ -113,7 +113,7 @@ test('signing in in one tab signs in the other tab without exposing the token', 
   });
 
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
   await page.getByRole('button', { name: 'Send code' }).click();
   await page.getByLabel('Digit 1 of 6').pressSequentially('482017');
   // The second code goes into the authenticator screen's boxes, so wait until that screen is there.

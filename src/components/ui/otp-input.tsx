@@ -2,6 +2,7 @@
 
 import { useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
+import { useWords } from '@/words/words';
 
 const LENGTH = 6;
 
@@ -22,6 +23,7 @@ export interface OtpInputProps {
  * carries `autocomplete="one-time-code"` so browsers can offer the code.
  */
 export function OtpInput({ value, onChange, onComplete, label, error, disabled, autoFocus }: OtpInputProps) {
+  const t = useWords();
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? '');
 
@@ -78,7 +80,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
             maxLength={LENGTH}
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             autoFocus={autoFocus && index === 0}
-            aria-label={`Digit ${index + 1} of ${LENGTH}`}
+            aria-label={t('webDigit', { number: index + 1, total: LENGTH })}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'otp-error' : undefined}
             onKeyDown={onKeyDown(index)}

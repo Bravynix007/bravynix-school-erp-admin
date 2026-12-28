@@ -5,7 +5,11 @@
  * operator's data on a shared PC (API design 6.1).
  */
 export type SessionMessage =
-  { type: 'signed-in' } | { type: 'signed-out' } | { type: 'ended'; reason: string };
+  | { type: 'signed-in' }
+  | { type: 'signed-out' }
+  | { type: 'ended'; reason: string }
+  /** The session now acts as another role (AUTH-06); every tab shows that role's pages. */
+  | { type: 'role-changed' };
 
 export interface SessionChannel {
   post(message: SessionMessage): void;
@@ -17,7 +21,8 @@ export const SESSION_CHANNEL = 'bravynix-console-session';
 function isSessionMessage(value: unknown): value is SessionMessage {
   if (typeof value !== 'object' || value === null) return false;
   const { type, reason } = value as { type?: unknown; reason?: unknown };
-  return type === 'signed-in' || type === 'signed-out' || (type === 'ended' && typeof reason === 'string');
+  if (type === 'ended') return typeof reason === 'string';
+  return type === 'signed-in' || type === 'signed-out' || type === 'role-changed';
 }
 
 /**

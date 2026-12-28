@@ -237,4 +237,8 @@ export class ApiClient {
   }
 }
 
-export const api = new ApiClient({ baseUrl: env.NEXT_PUBLIC_API_BASE_URL });
+export const api = new ApiClient({
+  baseUrl: env.NEXT_PUBLIC_API_BASE_URL,
+  // The language of the page on screen (src/words/words.tsx); English everywhere a Super Admin works.
+  language: () => document.documentElement.lang || 'en',
+});

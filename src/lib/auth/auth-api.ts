@@ -1,7 +1,7 @@
 import { api, CONSOLE_CSRF_HEADER, type ApiClient } from '@/lib/api/client';
 
-/** `clientType` 2 is the console (API design 10.1). */
-const CONSOLE = 2;
+/** `clientType` 2 is a browser: the console and the schools' web version (API design 10.1). */
+const BROWSER = 2;
 
 export interface OtpRequested {
   resendAfterSeconds: number;
@@ -33,21 +33,50 @@ export interface MfaEnrolment {
   secret: string;
 }
 
-/** The console's login calls: AUTH-01, 02, 03, 04, 07, 08 (API design 9.1, 10.1, 10.2). */
+/** One role the person can act in (API design 10.2). */
+export interface RoleContext {
+  roleCode: number;
+  societyId: string | null;
+  societyName: string | null;
+  isBlocked: boolean;
+}
+
+/** Who is signed in and which role the session acts as (ME-01, API design 10.4a). */
+export interface Me {
+  /** The role in use, 1 to 5; null until the person has chosen one. */
+  userType: number | null;
+  session: { activeContext: RoleContext | null };
+  person: {
+    email: string;
+    firstName: string | null;
+    lastName: string | null;
+    preferredLanguage: string;
+  };
+  contexts: RoleContext[];
+}
+
+/** AUTH-06: the token that acts as the chosen role (API design 10.4). */
+export interface SwitchedRole {
+  accessToken: string;
+  userType: number | null;
+  activeContext: RoleContext;
+}
+
+/** The browser's sign-in and session calls: AUTH-01 to 04 and 06 to 08, ME-01 and ME-02 (API design 9.1, 10). */
 export function createAuthApi(client: ApiClient = api) {
   return {
     requestOtp(email: string) {
       return client.data<OtpRequested>('auth/otp', {
         method: 'POST',
         anonymous: true,
-        body: { email, clientType: CONSOLE },
+        body: { email, clientType: BROWSER },
       });
     },
     verifyOtp(email: string, code: string) {
       return client.data<MfaChallenge | LoginTokens>('auth/otp/verify', {
         method: 'POST',
         anonymous: true,
-        body: { email, code, clientType: CONSOLE },
+        body: { email, code, clientType: BROWSER },
       });
     },
     enrolMfa(mfaToken: string) {
@@ -62,6 +91,19 @@ export function createAuthApi(client: ApiClient = api) {
         method: 'POST',
         anonymous: true,
         body: { mfaToken, code },
+      });
+    },
+    me() {
+      return client.data<Me>('me');
+    },
+    changeLanguage(preferredLanguage: string) {
+      return client.data<Me>('me', { method: 'PATCH', body: { preferredLanguage } });
+    },
+    switchRole({ roleCode, societyId }: Pick<RoleContext, 'roleCode' | 'societyId'>) {
+      return client.data<SwitchedRole>('auth/context', {
+        method: 'POST',
+        // Role 5 is the person across Societies and names none.
+        body: societyId ? { roleCode, societyId } : { roleCode },
       });
     },
     logout() {

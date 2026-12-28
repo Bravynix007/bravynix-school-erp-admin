@@ -1,0 +1,303 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RequireAudience } from '@/features/auth/require-audience';
+import { ApiError } from '@/lib/api/api-error';
+import type * as AuthApiModule from '@/lib/auth/auth-api';
+import type { Me, RoleContext } from '@/lib/auth/auth-api';
+import { destinationFor } from '@/lib/auth/me';
+import { SessionProvider } from '@/lib/auth/session';
+import { tokenStore } from '@/lib/auth/token-store';
+import { noteSignIn, pickLanguage, setLanguage } from '@/words/language';
+import { WordsProvider } from '@/words/words';
+import { ChooseRole } from './choose-role';
+import { ProfileScreen } from './profile-screen';
+import { SchoolFrame } from './school-frame';
+import { RequireSchoolUser } from './school-guard';
+
+const replace = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace }),
+  usePathname: () => '/school/profile/',
+}));
+
+const api = vi.hoisted(() => ({ refresh: vi.fn(), setSessionEndedHandler: vi.fn() }));
+vi.mock('@/lib/api/client', () => ({ api }));
+
+const authApi = vi.hoisted(() => ({
+  me: vi.fn(),
+  switchRole: vi.fn(),
+  changeLanguage: vi.fn(),
+  logout: vi.fn(),
+}));
+vi.mock('@/lib/auth/auth-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof AuthApiModule>()),
+  authApi,
+}));
+
+const admin: RoleContext = {
+  roleCode: 3,
+  societyId: 's1',
+  societyName: 'Sri Vidya Educational Society',
+  isBlocked: false,
+};
+const teacher: RoleContext = { ...admin, roleCode: 4 };
+const parent: RoleContext = { roleCode: 5, societyId: null, societyName: null, isBlocked: false };
+
+function me(overrides: Partial<Me> & { language?: string } = {}): Me {
+  const { language = 'en', ...rest } = overrides;
+  return {
+    userType: 3,
+    session: { activeContext: admin },
+    person: {
+      email: 'priya@school.test',
+      firstName: 'Priya',
+      lastName: 'Sharma',
+      preferredLanguage: language,
+    },
+    contexts: [admin, teacher],
+    ...rest,
+  };
+}
+
+const superAdmin = () => me({ userType: 1, session: { activeContext: { ...parent, roleCode: 1 } } });
+const noRoleYet = (contexts: RoleContext[]) =>
+  me({ userType: null, session: { activeContext: null }, contexts });
+
+function renderSignedIn(children: ReactNode) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <WordsProvider>{children}</WordsProvider>
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const frame = () =>
+  renderSignedIn(
+    <RequireSchoolUser withRole>
+      {(who) => (
+        <SchoolFrame me={who}>
+          <ProfileScreen me={who} />
+        </SchoolFrame>
+      )}
+    </RequireSchoolUser>,
+  );
+
+const chooser = () =>
+  renderSignedIn(<RequireSchoolUser withRole={false}>{(who) => <ChooseRole me={who} />}</RequireSchoolUser>);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  tokenStore.clear();
+  act(() => setLanguage('en'));
+  api.refresh.mockResolvedValue({ ok: true });
+});
+
+describe('where each person starts', () => {
+  it.each([
+    ['a Super Admin', superAdmin(), '/dashboard'],
+    ['a school user with a role in use', me(), '/school/profile'],
+    ['a school user who has not chosen a role', noRoleYet([admin, teacher]), '/school/choose-role'],
+  ])('%s', (_, who, address) => {
+    expect(destinationFor(who)).toBe(address);
+  });
+});
+
+describe('pages for one kind of person', () => {
+  it.each([
+    ['a Super Admin away from a school page', superAdmin(), '/dashboard'],
+    ['a school user without a role to choose one first', noRoleYet([admin, teacher]), '/school/choose-role'],
+  ])('sends %s, without drawing the page', async (_, who, address) => {
+    authApi.me.mockResolvedValue(who);
+    frame();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(address));
+    expect(screen.queryByRole('heading', { name: 'Profile' })).not.toBeInTheDocument();
+  });
+
+  it('sends a school user away from a console page', async () => {
+    authApi.me.mockResolvedValue(me());
+    renderSignedIn(
+      <RequireAudience allows={(who) => who.userType === 1}>{() => <p>Societies</p>}</RequireAudience>,
+    );
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    expect(screen.queryByText('Societies')).not.toBeInTheDocument();
+  });
+
+  it('sends a person with no session to sign in', async () => {
+    api.refresh.mockResolvedValue({
+      ok: false,
+      error: new ApiError(401, 'REFRESH_TOKEN_INVALID', 'x', null),
+    });
+    frame();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    expect(authApi.me).not.toHaveBeenCalled();
+  });
+
+  it('offers to try again when who is signed in cannot be read', async () => {
+    authApi.me
+      .mockRejectedValueOnce(ApiError.network(new TypeError('Failed to fetch')))
+      .mockResolvedValue(me());
+    frame();
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+  });
+});
+
+describe('the school frame and Profile', () => {
+  it('names the Society, the person, the role in use and what they can reach', async () => {
+    authApi.me.mockResolvedValue(me());
+    frame();
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByText('Sri Vidya Educational Society')).toBeInTheDocument();
+    expect(header.getByText('Priya Sharma')).toBeInTheDocument();
+    expect(header.getByRole('button', { name: 'Institution Admin, Switch role' })).toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Profile']);
+    expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('priya@school.test')).toBeInTheDocument();
+  });
+
+  it('offers no switch to a person with one role, and calls them by email while they have no name', async () => {
+    authApi.me.mockResolvedValue({
+      ...me({ contexts: [admin] }),
+      person: { email: 'new@school.test', firstName: null, lastName: null, preferredLanguage: 'en' },
+    });
+    frame();
+    await screen.findByRole('heading', { name: 'Profile' });
+    expect(screen.queryByRole('button', { name: /Switch role/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByText('new@school.test')).toBeInTheDocument();
+  });
+
+  it('opens the navigation from the menu button on a narrow screen', async () => {
+    authApi.me.mockResolvedValue(me());
+    frame();
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu' }));
+    const drawer = screen.getByRole('dialog', { name: 'Main' });
+    expect(within(drawer).getByRole('link', { name: 'Profile' })).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('dialog', { name: 'Main' })).not.toBeInTheDocument();
+  });
+
+  it('switches role, keeping nothing of the last one, and goes to that role’s home', async () => {
+    authApi.me.mockResolvedValue(me());
+    authApi.switchRole.mockResolvedValue({ accessToken: 'as-teacher', userType: 4, activeContext: teacher });
+    frame();
+    await userEvent.click(await screen.findByRole('button', { name: 'Institution Admin, Switch role' }));
+    const dialog = screen.getByRole('dialog', { name: 'Switch role' });
+    expect(within(dialog).getByRole('button', { name: /Institution Admin/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /Teacher \/ Staff/ }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    expect(authApi.switchRole).toHaveBeenCalledWith(teacher);
+    expect(tokenStore.get()).toBe('as-teacher');
+    expect(await screen.findByRole('button', { name: 'Teacher / Staff, Switch role' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('saves a chosen language to the account before showing it', async () => {
+    authApi.me.mockResolvedValue(me());
+    authApi.changeLanguage.mockResolvedValue(me({ language: 'hi' }));
+    frame();
+    await userEvent.selectOptions((await screen.findAllByRole('combobox', { name: 'Language' }))[0]!, 'hi');
+    expect(authApi.changeLanguage).toHaveBeenCalledWith('hi');
+    expect(await screen.findByRole('heading', { name: 'प्रोफ़ाइल' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('hi');
+  });
+
+  it('keeps the language and says why when it cannot be saved', async () => {
+    authApi.me.mockResolvedValue(me());
+    authApi.changeLanguage.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    frame();
+    await userEvent.selectOptions((await screen.findAllByRole('combobox', { name: 'Language' }))[0]!, 'kn');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Can't reach the server/);
+    expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+  });
+
+  it("follows the account's language", async () => {
+    authApi.me.mockResolvedValue(me({ language: 'kn' }));
+    frame();
+    expect(await screen.findByRole('heading', { name: 'ಪ್ರೊಫೈಲ್' })).toBeInTheDocument();
+    expect(authApi.changeLanguage).not.toHaveBeenCalled();
+  });
+
+  it('gives the account the language picked on the sign-in page', async () => {
+    act(() => pickLanguage('te'));
+    noteSignIn();
+    authApi.me.mockResolvedValue(me());
+    authApi.changeLanguage.mockResolvedValue(me({ language: 'te' }));
+    frame();
+    await waitFor(() => expect(authApi.changeLanguage).toHaveBeenCalledWith('te'));
+    expect(authApi.changeLanguage).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('heading', { name: 'ప్రొఫైల్' })).toBeInTheDocument();
+  });
+});
+
+describe('choosing a role', () => {
+  it('lists each role with its Society, and goes home as the one picked', async () => {
+    authApi.me.mockResolvedValue(noRoleYet([admin, parent]));
+    authApi.switchRole.mockResolvedValue({ accessToken: 'as-parent', userType: 5, activeContext: parent });
+    chooser();
+    expect(await screen.findByRole('heading', { name: 'Choose a role' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Institution Admin\s*Sri Vidya Educational Society/ }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Parent \/ Student/ }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/school/profile'));
+    expect(authApi.switchRole).toHaveBeenCalledWith(parent);
+  });
+
+  it.each([
+    ['CONTEXT_NOT_AVAILABLE', {}, 'You no longer have that role. Choose another one or sign in again.'],
+    ['ACCESS_BLOCKED', {}, 'Access is blocked for that role. Choose another one or contact your Society.'],
+    [
+      'SECTION_BLOCKED',
+      { section: 'owners' },
+      'Access to your Society is blocked. Contact BravyNix support.',
+    ],
+    ['SECTION_BLOCKED', { section: 'staff' }, 'Access is blocked for your group. Contact your Society.'],
+  ])('says why %s %o refused it', async (code, details, copy) => {
+    authApi.me.mockResolvedValue(noRoleYet([{ ...admin, isBlocked: true }, teacher]));
+    authApi.switchRole.mockRejectedValue(new ApiError(403, code, 'x', null, [], details));
+    chooser();
+    const blocked = await screen.findByRole('button', { name: /Institution Admin/ });
+    expect(blocked).toHaveTextContent('Blocked');
+    await userEvent.click(blocked);
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('says so when the account has no role, and offers to log out', async () => {
+    authApi.me.mockResolvedValue(noRoleYet([]));
+    authApi.logout.mockResolvedValue(null);
+    chooser();
+    expect(await screen.findByRole('heading', { name: 'No role available' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+  });
+
+  it('says why a school session ended in the words the app uses', async () => {
+    authApi.me.mockResolvedValue(me());
+    let end: (error: ApiError) => void = () => {};
+    api.setSessionEndedHandler.mockImplementation((handler) => {
+      end = handler ?? end;
+    });
+    frame();
+    await screen.findByRole('heading', { name: 'Profile' });
+    act(() => end(new ApiError(401, 'SESSION_ENDED', 'x', null, [], { reason: 'admin_revoked' })));
+    expect(
+      screen.getByText('Your Institution Admin access was removed. Sign in again to use your other roles.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('priya@school.test')).not.toBeInTheDocument();
+  });
+});
