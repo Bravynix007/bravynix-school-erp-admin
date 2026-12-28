@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, fakeFetch, ok } from '@/test/fake-api';
 import { tokenStore } from '@/lib/auth/token-store';
 import { ApiError } from './api-error';
-import { ApiClient } from './client';
+import { api, ApiClient } from './client';
 
 const BASE = 'http://api.test/v1';
 
@@ -38,6 +38,19 @@ describe('ApiClient', () => {
     expect(headers.Authorization).toBe('Bearer access-1');
     expect(headers['X-Request-Id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(headers['Accept-Language']).toBe('en');
+  });
+
+  it('asks in the language of the page on screen', async () => {
+    const fetch = fakeFetch(ok(1));
+    vi.stubGlobal('fetch', fetch);
+    document.documentElement.lang = 'kn';
+    try {
+      await api.data('me');
+      expect(headersOf(fetch.mock.calls[0]!)['Accept-Language']).toBe('kn');
+    } finally {
+      document.documentElement.lang = 'en';
+      vi.unstubAllGlobals();
+    }
   });
 
   it('repeats array query values (status=1&status=2)', async () => {

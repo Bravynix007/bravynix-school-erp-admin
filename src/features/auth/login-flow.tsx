@@ -60,12 +60,15 @@ export function LoginFlow() {
       );
     case 'mfa':
       return (
-        <MfaStep
-          mfaToken={step.mfaToken}
-          enrolled={step.enrolled}
-          onTokens={finish}
-          onRestart={() => setStep({ kind: 'email', email: step.email })}
-        />
+        // The authenticator step is English only: only a Super Admin reaches it.
+        <div lang="en">
+          <MfaStep
+            mfaToken={step.mfaToken}
+            enrolled={step.enrolled}
+            onTokens={finish}
+            onRestart={() => setStep({ kind: 'email', email: step.email })}
+          />
+        </div>
       );
   }
 }

@@ -194,7 +194,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const roleChanged = useCallback(
     (accessToken: string) => {
       tokenStore.set(accessToken);
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_QUERY[0] });
+      // Reset, not removed: a page that stays open is told, and reads again as the new role.
+      void queryClient.resetQueries({ predicate: (query) => query.queryKey[0] !== ME_QUERY[0] });
       channel.current?.post({ type: 'role-changed' });
     },
     [queryClient],

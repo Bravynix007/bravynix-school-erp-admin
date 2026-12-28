@@ -5,7 +5,6 @@ import { ROLE } from '@/lib/auth/me';
 import type { Translate, WordKey } from '@/words/words';
 
 const TITLES: Record<number, WordKey> = {
-  [ROLE.superAdmin]: 'roleSuperAdmin',
   [ROLE.societyOwner]: 'roleSocietyOwner',
   [ROLE.institutionAdmin]: 'roleInstitutionAdmin',
   [ROLE.teacherStaff]: 'roleTeacherStaff',

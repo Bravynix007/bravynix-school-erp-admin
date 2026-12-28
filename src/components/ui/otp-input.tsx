@@ -64,7 +64,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
   };
 
   return (
-    <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
+    <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={disabled}>
       <legend className="mb-1.5 text-label font-medium text-ink">{label}</legend>
       <div className="flex gap-2">
         {digits.map((digit, index) => (
@@ -98,7 +98,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
             }}
             onFocus={(event) => event.target.select()}
             className={cn(
-              'h-12 w-11 rounded-md border bg-surface text-center text-h2 font-semibold text-ink tabular',
+              'h-12 max-w-11 min-w-0 flex-1 rounded-md border bg-surface text-center text-h2 font-semibold text-ink tabular',
               'focus:border-focus focus:outline-2 focus:outline-offset-2 focus:outline-focus',
               error ? 'border-error' : 'border-field hover:border-ink-secondary',
             )}
