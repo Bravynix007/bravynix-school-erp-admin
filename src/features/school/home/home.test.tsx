@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type { LinkedChild, Me, RoleContext } from '@/lib/auth/auth-api';
@@ -400,6 +400,149 @@ describe('the banners', () => {
     expect(link).toHaveAttribute('href', 'https://example.com/a');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByRole('img', { name: 'Advertisement: script' }).closest('a')).toBeNull();
+  });
+});
+
+describe('a browser that blocks site storage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('still opens Home and changes the Institution', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    });
+    homeApi.home.mockResolvedValue(answer(base));
+    renderHome(me(owner));
+    await userEvent.selectOptions(await screen.findByLabelText('Institution'), 'i2');
+    await waitFor(() => expect(homeApi.home).toHaveBeenLastCalledWith({ institutionId: 'i2' }));
+    expect(screen.getByLabelText('Institution')).toHaveValue('i2');
+  });
+});
+
+describe('what each role reads', () => {
+  it('asks why the Society is blocked for its Owner alone', async () => {
+    homeApi.home.mockResolvedValue(answer(base));
+    renderHome(me({ ...owner, roleCode: 3 }));
+    await waitFor(() => expect(homeApi.home).toHaveBeenCalled());
+    expect(homeApi.societyBlocks).not.toHaveBeenCalled();
+  });
+
+  it('says a blocked child is blocked in the words for it', async () => {
+    homeApi.home.mockRejectedValue(new ApiError(403, 'CHILD_ACCESS_BLOCKED', 'x', 'r1'));
+    renderHome(me(parent([child()])));
+    expect(
+      await screen.findByText("Access to this child's information is blocked. Contact the school."),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps what it has and says so when reading again fails', async () => {
+    homeApi.home.mockResolvedValueOnce(answer(adminCards, true));
+    homeApi.home.mockRejectedValue(ApiError.network(null));
+    renderHome(me(owner));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Could not refresh. Showing what was loaded before.')).toBeInTheDocument();
+    expect(screen.getByText('1,240')).toBeInTheDocument();
+  });
+});
+
+describe('the change in students', () => {
+  it.each([
+    [[1200, 1238, 1240], '▲ 2', '2 more students than a week ago'],
+    [[1200, 1240, 1237], '▼ 3', '3 fewer students than a week ago'],
+  ])('is counted from the week before (%j)', async (counts, badge, spoken) => {
+    const studentTrend = counts.map((students, week) => ({ date: `2026-12-${14 + week * 7}`, students }));
+    homeApi.home.mockResolvedValue(answer({ ...adminCards, studentTrend }));
+    renderHome(me(owner));
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(spoken)).toBeInTheDocument();
+  });
+});
+
+describe('the time of the school', () => {
+  const at = (instant: string) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(instant));
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['2026-12-28T06:29:00Z', 'Good morning'],
+    ['2026-12-28T06:30:00Z', 'Good afternoon'],
+    ['2026-12-28T11:29:00Z', 'Good afternoon'],
+    ['2026-12-28T11:30:00Z', 'Good evening'],
+  ])('greets by the clock in India (%s)', (instant, greeting) => {
+    at(instant);
+    renderHome(me({ ...owner, isBlocked: true }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`${greeting} Priya`);
+  });
+
+  it('moves from the next period to the one on now as the minute changes', async () => {
+    // 08:59 in India.
+    at('2026-12-28T03:29:00Z');
+    homeApi.home.mockResolvedValue(answer(teacherCards));
+    renderHome(me(teacher));
+    expect(await screen.findByText('Next')).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByText('Now')).toBeInTheDocument();
+    expect(screen.queryByText('Next')).not.toBeInTheDocument();
+  });
+});
+
+describe('what the cards leave out or point out', () => {
+  it('shows no follow-up of an enquiry that ended', async () => {
+    const [enquiry] = adminCards.actionRequired!;
+    homeApi.home.mockResolvedValue(
+      answer({
+        ...adminCards,
+        actionRequired: [],
+        recentAdmissions: [5, 6, 7].map((enquiryStatus) => ({
+          ...enquiry!,
+          id: `q${enquiryStatus}`,
+          enquiryStatus,
+        })),
+      }),
+    );
+    renderHome(me(owner));
+    expect(await screen.findByText('Closed')).toBeInTheDocument();
+    expect(screen.queryByText(/Follow up/)).not.toBeInTheDocument();
+  });
+
+  it('does not count a break as a period', async () => {
+    const [lesson] = teacherCards.todayTimetable!;
+    const pause = { ...lesson!, periodNo: 2, isBreak: true, startTime: '09:45', endTime: '10:00' };
+    homeApi.home.mockResolvedValue(answer({ ...teacherCards, todayTimetable: [lesson!, pause] }));
+    renderHome(me(teacher));
+    expect((await screen.findByText('Periods today')).parentElement).toHaveTextContent('Periods today1');
+  });
+
+  it('marks a result that was not passed', async () => {
+    const [marks] = (childCards as Required<HomeCards>).recentMarks!;
+    homeApi.home.mockResolvedValue(answer({ ...childCards, recentMarks: [{ ...marks!, isPassed: false }] }));
+    renderHome(me(parent([child()])));
+    expect(await screen.findByText('Failed')).toBeInTheDocument();
+  });
+
+  it('takes a status it does not know as not marked', async () => {
+    homeApi.home.mockResolvedValue(
+      answer({
+        ...childCards,
+        attendanceCard: {
+          todayStatus: 'excused' as never,
+          holidayTitle: null,
+          monthPercentage: null,
+          recentDays: [
+            { date: '2026-12-24', status: 'excused' as never },
+            { date: '2026-12-28', status: 'present' },
+          ],
+        },
+      }),
+    );
+    renderHome(me(parent([child()])));
+    expect(await screen.findByText('Not marked yet')).toBeInTheDocument();
+    expect(screen.getByText('1 Present')).toBeInTheDocument();
   });
 });
 

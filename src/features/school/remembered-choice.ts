@@ -2,9 +2,19 @@
 
 import { useState } from 'react';
 
+/** Null where nothing is kept, or where the browser blocks storage. */
+function read(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The Institution or child a person is looking at, remembered for this tab (as the app remembers it on the phone).
  * Only an ID is kept, and one that is not among `options` is ignored, so another person's choice never shows.
+ * Where the browser blocks storage the choice lasts until the page is left.
  */
 export function useRememberedChoice<T>(
   key: string,
@@ -13,12 +23,14 @@ export function useRememberedChoice<T>(
   fallback: T | undefined,
 ): [T | undefined, (id: string) => void] {
   const storageKey = `school.${key}`;
-  const [chosen, setChosen] = useState(() =>
-    typeof window === 'undefined' ? null : window.sessionStorage.getItem(storageKey),
-  );
+  const [chosen, setChosen] = useState(() => (typeof window === 'undefined' ? null : read(storageKey)));
   const selected = options.find((option) => idOf(option) === chosen) ?? fallback;
   const choose = (id: string) => {
-    window.sessionStorage.setItem(storageKey, id);
+    try {
+      window.sessionStorage.setItem(storageKey, id);
+    } catch {
+      /* storage blocked: the choice is not remembered */
+    }
     setChosen(id);
   };
   return [selected, choose];

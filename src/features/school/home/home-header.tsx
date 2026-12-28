@@ -54,7 +54,7 @@ export function HomeHeader({ me, cards, now }: { me: Me; cards: HomeCards | unde
               <StatusChip
                 tone="info"
                 label={t('homeClassTeacher', { section: `${led.className} ${led.name}` })}
-                className="h-auto whitespace-normal"
+                wrap
               />
             ) : null}
           </div>
