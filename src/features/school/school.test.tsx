@@ -10,6 +10,7 @@ import type * as AuthApiModule from '@/lib/auth/auth-api';
 import type { Me, RoleContext } from '@/lib/auth/auth-api';
 import { destinationFor } from '@/lib/auth/me';
 import { SessionProvider } from '@/lib/auth/session';
+import { SESSION_CHANNEL } from '@/lib/auth/session-channel';
 import { tokenStore } from '@/lib/auth/token-store';
 import { noteSignIn, pickLanguage, setLanguage } from '@/words/language';
 import { WordsProvider } from '@/words/words';
@@ -252,6 +253,49 @@ describe('the school frame and Profile', () => {
     expect(authApi.changeLanguage).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('heading', { name: 'ప్రొఫైల్' })).toBeInTheDocument();
   });
+
+  /** This tab, open on the sign-in page while another one signs a person in. */
+  async function signedInElsewhere() {
+    const tab = renderSignedIn(null);
+    await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(1));
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    other.postMessage({ type: 'signed-in' });
+    // Heard: this tab asks whose session it is now.
+    await waitFor(() => expect(api.refresh).toHaveBeenCalledTimes(2));
+    other.close();
+    tab.unmount();
+  }
+
+  /** The English teacher's school page: their language stays, on the account and on the screen. */
+  async function staysEnglish() {
+    authApi.me.mockResolvedValue(me());
+    frame();
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+    expect(authApi.changeLanguage).not.toHaveBeenCalled();
+  }
+
+  it('does not give the next person the language picked before someone signed in elsewhere', async () => {
+    act(() => pickLanguage('kn'));
+    await signedInElsewhere();
+    // The person at this tab now picks nothing.
+    noteSignIn();
+    await staysEnglish();
+  });
+
+  it('does not give a person who signs in elsewhere what was noted for an earlier sign-in here', async () => {
+    // A Super Admin's: no school page ever took it.
+    act(() => pickLanguage('kn'));
+    noteSignIn();
+    await signedInElsewhere();
+    await staysEnglish();
+  });
+
+  it('does not take a pick that another tab has since changed on screen', async () => {
+    act(() => pickLanguage('kn'));
+    act(() => setLanguage('hi'));
+    noteSignIn();
+    await staysEnglish();
+  });
 });
 
 describe('choosing a role', () => {
@@ -342,9 +386,14 @@ describe('when something goes wrong', () => {
     authApi.me.mockResolvedValueOnce(me());
     authApi.me.mockResolvedValue(me({ userType: 4, session: { activeContext: teacher } }));
     authApi.switchRole.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    const heard = vi.fn();
+    other.onmessage = (event) => heard(event.data);
     frame();
     await switchToTeacher();
     expect(await screen.findByRole('button', { name: 'Teacher / Staff, Switch role' })).toBeInTheDocument();
+    await waitFor(() => expect(heard).toHaveBeenCalledWith({ type: 'role-changed' }));
+    other.close();
   });
 
   it('offers to try again when who is signed in cannot be read', async () => {

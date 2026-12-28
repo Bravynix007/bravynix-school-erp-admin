@@ -19,8 +19,8 @@ const KEY = 'bravynix.language';
 const listeners = new Set<() => void>();
 /** The language set on this page, which holds where the browser blocks storage. */
 let chosen: WordLanguage | null = null;
-/** Whether the person picked a language on the sign-in page since they last signed in. */
-let picked = false;
+/** What was picked on the sign-in page since the last sign-in here. */
+let picked: WordLanguage | null = null;
 let arrival: SignInLanguage | null = null;
 
 /** [code] where the website has its words in it, else null. An account may hold a language it has none for. */
@@ -61,7 +61,7 @@ export function setLanguage(code: string): void {
 
 /** A choice made on the sign-in page, before there is an account to save it to. */
 export function pickLanguage(code: WordLanguage): void {
-  picked = true;
+  picked = code;
   setLanguage(code);
 }
 
@@ -74,8 +74,16 @@ export interface SignInLanguage {
 
 /** Called when a school user signs in, for the school pages to settle the language with their account. */
 export function noteSignIn(): void {
-  arrival = { shown: readLanguage(), picked, remembered: remembered() !== null };
-  picked = false;
+  const shown = readLanguage();
+  // A pick counts while it is still on screen: another tab may have changed the language since.
+  arrival = { shown, picked: picked === shown, remembered: remembered() !== null };
+  picked = null;
+}
+
+/** Someone signed in on another tab: what was picked or noted here belongs to whoever used this one before. */
+export function forgetSignIn(): void {
+  picked = null;
+  arrival = null;
 }
 
 export function takeSignIn(): SignInLanguage | null {

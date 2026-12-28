@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/api-error';
+import { forgetSignIn } from '@/words/language';
 import { authApi } from './auth-api';
 import { openSessionChannel, type SessionChannel } from './session-channel';
 import { tokenStore } from './token-store';
@@ -43,6 +44,8 @@ interface SessionContextValue {
   signedIn(accessToken: string): void;
   /** The session acts as another role now: nothing read for the last one is kept, in this tab or another. */
   roleChanged(accessToken: string): void;
+  /** A change of role got no answer: the server may have made it, so every tab asks again who it is. */
+  roleMayHaveChanged(): void;
   /**
    * Ends the session on the server first. If the API cannot be reached the
    * operator stays signed in and this rejects, so a shared PC is never left
@@ -137,6 +140,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setState((current) => endedElsewhere(current, reason));
       } else {
         // Someone signed in elsewhere: check whose session the cookie holds now.
+        forgetSignIn();
         setState({ status: 'checking' });
         setAttempt((n) => n + 1);
       }
@@ -201,6 +205,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  const roleMayHaveChanged = useCallback(() => {
+    void queryClient.invalidateQueries();
+    channel.current?.post({ type: 'role-changed' });
+  }, [queryClient]);
+
   const signOut = useCallback(
     async ({ everywhere = false } = {}) => {
       try {
@@ -223,8 +232,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, signedIn, roleChanged, signOut, retry }),
-    [state, signedIn, roleChanged, signOut, retry],
+    () => ({ state, signedIn, roleChanged, roleMayHaveChanged, signOut, retry }),
+    [state, signedIn, roleChanged, roleMayHaveChanged, signOut, retry],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
