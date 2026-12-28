@@ -12,7 +12,7 @@ import { destinationFor } from '@/lib/auth/me';
 import { SessionProvider } from '@/lib/auth/session';
 import { SESSION_CHANNEL } from '@/lib/auth/session-channel';
 import { tokenStore } from '@/lib/auth/token-store';
-import { noteSignIn, pickLanguage, setLanguage } from '@/words/language';
+import { noteSignIn, pickLanguage, readLanguage, setLanguage } from '@/words/language';
 import { WordsProvider } from '@/words/words';
 import { ChooseRole } from './choose-role';
 import { ProfileScreen } from './profile-screen';
@@ -55,6 +55,20 @@ function Reader() {
     queryFn: async () => `read as ${tokenStore.get() ?? 'first'}`,
   });
   return <p>{read.data ?? 'reading'}</p>;
+}
+
+/** An answer of ME-01 that arrives when the test says, and what it then changes is on the screen. */
+function lateAnswer() {
+  let resolve: (who: Me) => void = () => {};
+  const answer = new Promise<Me>((done) => {
+    resolve = done;
+  });
+  const arrive = (who: Me) =>
+    act(async () => {
+      resolve(who);
+      await new Promise((done) => setTimeout(done, 50));
+    });
+  return { answer, arrive };
 }
 
 function me(overrides: Partial<Me> & { language?: string } = {}): Me {
@@ -392,7 +406,61 @@ describe('when something goes wrong', () => {
     frame();
     await switchToTeacher();
     expect(await screen.findByRole('button', { name: 'Teacher / Staff, Switch role' })).toBeInTheDocument();
-    await waitFor(() => expect(heard).toHaveBeenCalledWith({ type: 'role-changed' }));
+    await waitFor(() => expect(heard).toHaveBeenCalledWith({ type: 'read-again' }));
+    other.close();
+  });
+
+  it('leaves the other tab on its page when a role change fails', async () => {
+    authApi.me.mockResolvedValueOnce(me()).mockResolvedValueOnce(me());
+    authApi.me.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    authApi.switchRole.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    const otherTab = renderSignedIn(<RequireSchoolUser withRole>{() => <Reader />}</RequireSchoolUser>);
+    expect(await within(otherTab.container).findByText('read as first')).toBeInTheDocument();
+    frame();
+
+    await switchToTeacher();
+    // Both tabs have asked again who is signed in, and neither got an answer.
+    await waitFor(() => expect(authApi.me).toHaveBeenCalledTimes(4));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(within(otherTab.container).getByText('read as first')).toBeInTheDocument();
+    expect(within(otherTab.container).queryByRole('button', { name: /Try again/ })).toBeNull();
+  });
+
+  it('keeps a saved language when another tab is answered late, from before the save', async () => {
+    const fromBeforeTheSave = lateAnswer();
+    authApi.me.mockReturnValueOnce(fromBeforeTheSave.answer).mockResolvedValueOnce(me());
+    authApi.me.mockResolvedValue(me({ language: 'te' }));
+    authApi.changeLanguage.mockResolvedValue(me({ language: 'te' }));
+    const otherTab = within(frame().container);
+    await waitFor(() => expect(authApi.me).toHaveBeenCalledTimes(1));
+
+    act(() => pickLanguage('te'));
+    noteSignIn();
+    frame();
+    // The other tab hears of the save and asks again.
+    await waitFor(() => expect(authApi.me).toHaveBeenCalledTimes(3));
+    await fromBeforeTheSave.arrive(me());
+
+    expect(await otherTab.findByRole('heading', { name: 'ప్రొఫైల్' })).toBeInTheDocument();
+    expect(readLanguage()).toBe('te');
+  });
+
+  it('keeps a saved language when a read begun before the save is answered after it', async () => {
+    const fromBeforeTheSave = lateAnswer();
+    authApi.me.mockResolvedValueOnce(me()).mockReturnValueOnce(fromBeforeTheSave.answer);
+    authApi.changeLanguage.mockResolvedValue(me({ language: 'hi' }));
+    frame();
+    const select = (await screen.findAllByRole('combobox', { name: 'Language' }))[0]!;
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    other.postMessage({ type: 'read-again' });
+    await waitFor(() => expect(authApi.me).toHaveBeenCalledTimes(2));
+
+    await userEvent.selectOptions(select, 'hi');
+    expect(await screen.findByRole('heading', { name: 'प्रोफ़ाइल' })).toBeInTheDocument();
+    await fromBeforeTheSave.arrive(me());
+
+    expect(screen.getByRole('heading', { name: 'प्रोफ़ाइल' })).toBeInTheDocument();
+    expect(readLanguage()).toBe('hi');
     other.close();
   });
 

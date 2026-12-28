@@ -44,8 +44,8 @@ interface SessionContextValue {
   signedIn(accessToken: string): void;
   /** The session acts as another role now: nothing read for the last one is kept, in this tab or another. */
   roleChanged(accessToken: string): void;
-  /** A change of role got no answer: the server may have made it, so every tab asks again who it is. */
-  roleMayHaveChanged(): void;
+  /** What this tab just did may have changed the account: the other tabs read it again, keeping their pages. */
+  readAgainElsewhere(): void;
   /**
    * Ends the session on the server first. If the API cannot be reached the
    * operator stays signed in and this rejects, so a shared PC is never left
@@ -131,6 +131,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void queryClient.resetQueries();
         return;
       }
+      if (message.type === 'read-again') {
+        // Cancelled first: an answer already on its way may be from before the change.
+        void queryClient.cancelQueries().then(() => queryClient.invalidateQueries());
+        return;
+      }
       tokenStore.clear();
       queryClient.clear();
       if (message.type === 'signed-out') {
@@ -205,10 +210,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  const roleMayHaveChanged = useCallback(() => {
-    void queryClient.invalidateQueries();
-    channel.current?.post({ type: 'role-changed' });
-  }, [queryClient]);
+  const readAgainElsewhere = useCallback(() => channel.current?.post({ type: 'read-again' }), []);
 
   const signOut = useCallback(
     async ({ everywhere = false } = {}) => {
@@ -232,8 +234,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, signedIn, roleChanged, roleMayHaveChanged, signOut, retry }),
-    [state, signedIn, roleChanged, roleMayHaveChanged, signOut, retry],
+    () => ({ state, signedIn, roleChanged, readAgainElsewhere, signOut, retry }),
+    [state, signedIn, roleChanged, readAgainElsewhere, signOut, retry],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
