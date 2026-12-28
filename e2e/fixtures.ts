@@ -41,9 +41,70 @@ export async function mockApi(page: Page, path: string, reply: (route: Route) =>
 export const test = base.extend<{ signedOut: void }>({
   // Every page starts by asking /auth/refresh; by default there is no session.
   signedOut: [
+<<<<<<< ours
     async ({ page }, use) => {
+=======
+    async ({ page, context }, use, info) => {
+      const start = Date.now();
+      const log: string[] = [];
+      const note = (line: string) => log.push(`${Date.now() - start} ${line}`);
+      page.on('console', (m) => note(`console ${m.type()} ${m.text()}`));
+      page.on('pageerror', (e) => note(`pageerror ${e.message}`));
+      page.on('request', (r) => note(`request ${r.method()} ${r.url()}`));
+      page.on('requestfinished', (r) => note(`finished ${r.method()} ${r.url()}`));
+      page.on('requestfailed', (r) => note(`failed ${r.method()} ${r.url()} ${r.failure()?.errorText}`));
+      page.on('framenavigated', (f) => f === page.mainFrame() && note(`navigated ${f.url()}`));
+      await page.addInitScript(() => {
+        const name = (t: EventTarget | null) => {
+          const e = t as HTMLElement | null;
+          return e?.tagName
+            ? `${e.tagName} ${e.getAttribute('type') ?? ''} "${e.textContent?.slice(0, 20)}"`
+            : String(t);
+        };
+        const types = ['pointerdown', 'mousedown', 'mouseup', 'click', 'submit', 'input', 'blur', 'focusin'];
+        for (const type of types) {
+          for (const capture of [true, false]) {
+            window.addEventListener(
+              type,
+              (e) => {
+                const at = e instanceof MouseEvent ? ` at ${e.clientX},${e.clientY}` : '';
+                console.log(
+                  `dom ${type} ${capture ? 'down' : 'up'} ${name(e.target)}${at} prevented=${e.defaultPrevented}`,
+                );
+              },
+              capture,
+            );
+          }
+        }
+      });
+      // For every tab a spec opens; a spec's own mock of a tab comes first.
+      await mockApi(context, 'me', () => envelope(SUPER_ADMIN));
+>>>>>>> theirs
       await mockApi(page, 'auth/refresh', () => failure(401, 'REFRESH_TOKEN_INVALID'), 401);
       await use();
+      if (info.status !== info.expectedStatus) {
+        const state = await page
+          .evaluate(() => {
+            const input = document.querySelector<HTMLInputElement>('input[type="email"]');
+            const button = document.querySelector<HTMLButtonElement>('button[type="submit"]');
+            const box = button?.getBoundingClientRect();
+            const hit = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return JSON.stringify({
+              url: location.href,
+              email: input?.value,
+              invalid: input?.getAttribute('aria-invalid'),
+              busy: button?.getAttribute('aria-busy'),
+              box,
+              hit: hit?.outerHTML.slice(0, 120),
+              active: document.activeElement?.outerHTML.slice(0, 120),
+              text: document.body.innerText.slice(0, 600),
+            });
+          })
+          .catch((e: Error) => e.message);
+        console.log(
+          `TRACE ${info.titlePath.join(' > ')} #${info.repeatEachIndex}\nSTATE ${state}\n${log.join('\n')}\nEND TRACE`,
+        );
+      }
     },
     { auto: true },
   ],
