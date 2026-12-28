@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode, PNG } from './fixtures';
 
 /** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
 
@@ -28,6 +28,23 @@ const parent = {
   ],
 };
 
+const institution = {
+  id: 'i1',
+  version: 1,
+  code: 'SVHPHS',
+  name: 'Sri Vidya Higher Primary and High School',
+  place: 'Whitefield',
+  boardCode: 1,
+  affiliationNumber: '830123456789012345',
+  gstin: '29ABCDE1234F1Z5',
+  email: 'office.higher.primary.and.high.school@school.test',
+  phone: { countryCode: '91', number: '9000000000' },
+  telephone: null,
+  address: { line1: '12 Temple Road, Near the Government Lake', line2: null, pincode: '560066' },
+  classesOffered: [{ id: 'cat1', name: 'Primary' }],
+  logoFileId: null as string | null,
+  logoUrl: null as string | null,
+};
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -138,10 +155,11 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'auth/logout', () => envelope(null));
   await mockApi(page, 'institutions', () =>
     envelope([
-      { id: 'i1', name: 'Sri Vidya Higher Primary and High School', logoUrl: null },
-      { id: 'i2', name: 'Sri Vidya Pre-University College', logoUrl: null },
+      institution,
+      { id: 'i2', code: 'SVPUC', name: 'Sri Vidya Pre-University College', place: null, boardCode: null },
     ]),
   );
+  await mockApi(page, 'institutions/i1', () => envelope(institution));
   await mockApi(page, 'home?*', (route) =>
     envelope(route.request().url().includes('studentId') ? CHILD_HOME : ADMIN_HOME),
   );
@@ -350,8 +368,15 @@ for (const [width, height] of [
     account.activeContext = admin;
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
-    for (const path of ['home', 'notifications', 'notifications/settings', 'profile']) {
-      await page.goto(`/school/${path}/`);
+    for (const path of [
+      'home',
+      'notifications',
+      'notifications/settings',
+      'profile',
+      'institutions',
+      'institutions/view/?id=i1',
+    ]) {
+      await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
         await page.getByRole('banner').getByRole('combobox').selectOption(language);
         await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -423,3 +448,83 @@ for (const width of [320, 390]) {
     }
   });
 }
+
+test('an Admin opens an Institution from the list and adds its logo', async ({ page }) => {
+  const logoUrl = 'https://cdn.test/public/s1/i1/2/f9';
+  const calls: string[] = [];
+  let current = institution;
+  let ticket: unknown;
+  let set: unknown;
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'institutions/i1', () => envelope(current));
+  await mockApi(page, 'files/uploads', (route) => {
+    calls.push('FIL-01');
+    ticket = route.request().postDataJSON();
+    return envelope({
+      fileId: 'f9',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f9',
+        method: 'PUT',
+        fields: {},
+        headers: { 'Content-Type': 'image/png' },
+      },
+    });
+  });
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f9', (route) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'PUT',
+    };
+    if (route.request().method() === 'PUT') calls.push('store');
+    return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: cors });
+  });
+  await mockApi(page, 'files/f9/confirm', () => {
+    calls.push('FIL-02');
+    return envelope({ id: 'f9', url: logoUrl });
+  });
+  await mockApi(page, 'institutions/i1/logo', (route) => {
+    calls.push('INS-11');
+    set = route.request().postDataJSON();
+    current = { ...institution, logoFileId: 'f9', logoUrl };
+    return envelope(current);
+  });
+  await page.route('https://cdn.test/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
+  );
+
+  await page.goto('/school/institutions/');
+  await expect(page).toHaveTitle('Institutions · Bravynix ERP');
+  await expect(page.getByRole('table', { name: 'Institutions' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('cell', { name: /Higher Primary/ }).click();
+  await expect(page).toHaveURL(/\/school\/institutions\/view\/\?id=i1$/);
+  await expect(page.getByRole('heading', { level: 1, name: institution.name })).toBeVisible();
+  await expect(page).toHaveTitle('Institution · Bravynix ERP');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page
+    .getByLabel(`Logo of ${institution.name}`)
+    .and(page.locator('input'))
+    .setInputFiles({ name: 'crest.png', mimeType: 'image/png', buffer: PNG });
+
+  await expect(page.getByRole('button', { name: 'Change logo' })).toBeVisible();
+  await expect(page.locator(`img[src="${logoUrl}"]`)).toBeVisible();
+  expect(calls).toEqual(['FIL-01', 'store', 'FIL-02', 'INS-11']);
+  expect(ticket).toEqual({
+    purpose: 2,
+    institutionId: 'i1',
+    contentType: 'image/png',
+    sizeBytes: PNG.length,
+    fileName: 'crest.png',
+  });
+  expect(set).toEqual({ logoFileId: 'f9' });
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
+  await expect(page).toHaveURL(/\/school\/institutions\/$/);
+});

@@ -7,12 +7,12 @@ import { Select } from '@/components/ui/select';
 import type { LinkedChild, Me, RoleContext } from '@/lib/auth/auth-api';
 import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
+import { useInstitutions } from '../institutions/use-institutions';
 import { ReadFailed } from '../read-failed';
 import { useRememberedChoice } from '../remembered-choice';
 import { CardsSkeleton } from '../cards-skeleton';
 import { BlockedNotice, SocietyBlocks } from './blocks-notice';
 import { HomeFrame, ScopedHome } from './home-cards';
-import { useInstitutions } from './use-home';
 
 /**
  * Home for every school role (PRD 6.1), as in the app: an Owner or an Admin looks at one Institution at a time, a

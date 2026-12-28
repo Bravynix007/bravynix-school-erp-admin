@@ -43,6 +43,12 @@ export async function mockApi(
   });
 }
 
+/** A 1×1 PNG: the smallest picture a browser can decode. */
+export const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 /** ME-01 of the Super Admin the console specs act as. */
 const SUPER_ADMIN = {
   userType: 1,

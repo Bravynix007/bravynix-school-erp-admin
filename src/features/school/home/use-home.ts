@@ -14,10 +14,6 @@ export function useHome(scope: HomeScope) {
   });
 }
 
-export function useInstitutions() {
-  return useQuery({ queryKey: ['school', 'institutions'], queryFn: () => homeApi.institutions() });
-}
-
 export function useSocietyBlocks() {
   return useQuery({ queryKey: ['school', 'society-blocks'], queryFn: () => homeApi.societyBlocks() });
 }

@@ -1,11 +1,8 @@
 'use client';
 
+import { LogoSection } from '@/components/shell/logo-section';
 import { WriteError } from '@/components/shell/write-error';
-import { Button } from '@/components/ui/button';
-import { EntityAvatar } from '@/components/ui/entity-avatar';
-import { FileButton } from '@/components/ui/file-button';
 import { useToast } from '@/components/ui/toast';
-import { IMAGE_TYPES } from '@/lib/files/upload-file';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import type { Society } from './types';
 import { useSetSocietyLogo } from './use-societies';
@@ -27,52 +24,40 @@ export function SocietyLogo({ society }: { society: Society }) {
       () => toast.success(file === null ? 'Logo removed' : 'Logo saved'),
     );
 
+  const pending = !setLogo.isPending ? null : setLogo.variables === null ? 'remove' : 'upload';
   return (
-    <section aria-labelledby="society-logo-heading" className="flex flex-col gap-3">
-      <h2 id="society-logo-heading" className="text-h3 font-semibold">
-        Logo
-      </h2>
-      <div className="flex flex-wrap items-center gap-4">
-        <EntityAvatar name={society.name} imageUrl={society.logoUrl} shape="square" size="lg" decorative />
-        <p className="min-w-0 flex-1 text-caption text-ink-secondary">
+    <LogoSection
+      name={society.name}
+      imageUrl={society.logoUrl}
+      heading="Logo"
+      note={
+        <>
           {hasLogo
             ? 'Shown in the app beside the Society’s name.'
             : 'No logo yet. The app shows the initials.'}{' '}
           {editable ? 'A JPEG, PNG or WebP picture up to 5 MB; a square one looks best.' : null}
-        </p>
-        {editable ? (
-          <div className="flex items-center gap-2">
-            <FileButton
-              accept={IMAGE_TYPES}
-              inputLabel="Logo picture"
-              onFile={save}
-              variant="secondary"
-              size="sm"
-              loading={setLogo.isPending && setLogo.variables !== null}
-              aria-disabled={setLogo.isPending || undefined}
-            >
-              {hasLogo ? 'Replace logo' : 'Upload logo'}
-            </FileButton>
-            {hasLogo ? (
-              <Button
-                variant="tertiary"
-                size="sm"
-                loading={setLogo.isPending && setLogo.variables === null}
-                aria-disabled={setLogo.isPending || undefined}
-                onClick={() => save(null)}
-              >
-                Remove logo
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      {setLogo.isError ? (
-        <WriteError
-          error={setLogo.error}
-          overrides={{ INVALID_STATE: 'This Society is deactivated, so its logo cannot change.' }}
-        />
-      ) : null}
-    </section>
+        </>
+      }
+      editing={
+        editable
+          ? {
+              inputLabel: 'Logo picture',
+              chooseLabel: hasLogo ? 'Replace logo' : 'Upload logo',
+              removeLabel: 'Remove logo',
+              pending,
+              onFile: save,
+              onRemove: () => save(null),
+            }
+          : undefined
+      }
+      error={
+        setLogo.isError ? (
+          <WriteError
+            error={setLogo.error}
+            overrides={{ INVALID_STATE: 'This Society is deactivated, so its logo cannot change.' }}
+          />
+        ) : null
+      }
+    />
   );
 }

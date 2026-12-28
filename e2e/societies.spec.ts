@@ -1,5 +1,15 @@
 import type { Page } from '@playwright/test';
-import { axeViolations, envelope, expect, failure, linesOfWords, mockApi, signIn, test } from './fixtures';
+import {
+  axeViolations,
+  envelope,
+  expect,
+  failure,
+  linesOfWords,
+  mockApi,
+  signIn,
+  test,
+  PNG,
+} from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -188,12 +198,6 @@ test('the open tab and the list search survive a refresh', async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel('Search Societies')).toHaveValue('vidya');
 });
-
-/** A 1×1 PNG: the smallest picture a browser can decode. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
-  'base64',
-);
 
 test('the operator uploads a Society logo, which is sent to the store, confirmed and set', async ({
   page,
