@@ -34,7 +34,7 @@ export function useMe() {
 
 /** AUTH-06: acts as another of the person's roles, then runs `onSwitched`. */
 export function useSwitchRole(onSwitched: () => void) {
-  const { roleChanged, roleMayHaveChanged } = useSession();
+  const { roleChanged, readAgainElsewhere } = useSession();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (context: RoleContext) => authApi.switchRole(context),
@@ -46,15 +46,24 @@ export function useSwitchRole(onSwitched: () => void) {
       onSwitched();
     },
     // The server may have switched though no answer arrived, and a refused role means the list has changed.
-    onError: roleMayHaveChanged,
+    onError: () => {
+      void queryClient.invalidateQueries();
+      readAgainElsewhere();
+    },
   });
 }
 
 /** ME-02: saves the language to the account. */
 export function useChangeLanguage() {
   const queryClient = useQueryClient();
+  const { readAgainElsewhere } = useSession();
   return useMutation({
     mutationFn: (language: string) => authApi.changeLanguage(language),
-    onSuccess: (me) => queryClient.setQueryData(ME_QUERY, me),
+    onSuccess: async (me) => {
+      // A read begun before the save would answer with the old language.
+      await queryClient.cancelQueries({ queryKey: ME_QUERY });
+      queryClient.setQueryData(ME_QUERY, me);
+      readAgainElsewhere();
+    },
   });
 }
