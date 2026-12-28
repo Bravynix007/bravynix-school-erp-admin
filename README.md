@@ -51,7 +51,7 @@ runs all three.
 The school pages say what the phone app says. `scripts/words.mjs` copies the messages named in `src/words/keys.ts`
 from the app's language files (its `main` branch on GitHub), so `dev`, `build`, `typecheck` and the tests need the
 network. `APP_WORDS_REF` names another branch or commit, and `APP_WORDS_DIR` a local folder that holds the files,
-such as `../bravynix-school-erp-app/lib/l10n/arb`. A sentence the app has no use for goes in
+such as `../bravynix-school-erp-app/lib/l10n/arb`. A read from GitHub that fails in passing is tried three times. A sentence the app has no use for goes in
 `src/words/web/<language>.json`, in all four. A missing message, or a translation that names a value English does
 not, fails the build.
 
