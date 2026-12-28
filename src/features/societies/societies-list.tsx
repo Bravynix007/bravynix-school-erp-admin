@@ -17,6 +17,7 @@ import { BlockedSectionChips } from '@/features/blocks/blocked-section-chips';
 import { formatStamp } from '@/lib/format/date';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
+import { headCountColumns } from '@/features/institutions/head-count-columns';
 import { DeletionStatusChip } from './deletion-status-chip';
 import { DeletionStatus, type SocietySummary } from './types';
 import { useSocietyList } from './use-societies';
@@ -56,7 +57,7 @@ export function SocietiesList() {
         <span className="flex items-center gap-3">
           <EntityAvatar name={row.name} imageUrl={row.logoUrl} shape="square" decorative />
           <span className="min-w-0">
-            <span className="block font-medium">{row.name}</span>
+            <span className="block min-w-28 font-medium wrap-anywhere">{row.name}</span>
             <Mono className="text-caption text-ink-secondary">{row.code}</Mono>
           </span>
         </span>
@@ -68,6 +69,7 @@ export function SocietiesList() {
       align: 'end',
       cell: (row) => <span className="tabular">{row.institutionCount}</span>,
     },
+    ...headCountColumns<SocietySummary>(),
     {
       key: 'status',
       header: 'Status',

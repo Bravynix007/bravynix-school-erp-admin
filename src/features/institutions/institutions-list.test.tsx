@@ -42,7 +42,7 @@ describe('InstitutionsList', () => {
   it('opens the Institution’s workspace from its name', async () => {
     api.list.mockResolvedValue(page([institution()]));
     renderScreen(<InstitutionsList />);
-    await userEvent.click(await screen.findByRole('button', { name: /^Sri Vidya High School\s*SVHS$/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Sri Vidya High School\s*SVHS/ }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/institutions/workspace?id=i1'));
   });
 
@@ -75,6 +75,10 @@ describe('InstitutionsList', () => {
     );
     expect(screen.getByText('Staff blocked')).toBeInTheDocument();
     expect(screen.getByText('Students blocked')).toBeInTheDocument();
+    expect(screen.getAllByText('200').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('14').length).toBeGreaterThan(0);
+    // The same figures in one line, which the screens below xl show in place of the two columns.
+    expect(screen.getAllByText('200 students · 14 staff')).toHaveLength(2);
     expect(screen.getAllByText('2 Institutions').length).toBeGreaterThan(0);
     expect(api.list).toHaveBeenCalledWith({
       page: 1,

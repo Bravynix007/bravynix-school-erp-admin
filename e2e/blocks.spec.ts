@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { API, axeViolations, envelope, expect, mockApi, signIn, test } from './fixtures';
+import { API, axeViolations, envelope, expect, linesOfWords, mockApi, signIn, test } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -20,6 +20,8 @@ const society = (staffBlocked: boolean) => ({
   address: { line1: null, line2: null, pincode: null },
   status: 1,
   institutionCount: 1,
+  activeStudents: 200,
+  activeStaff: 14,
   version: 3,
   blockedSections: [],
   institutions: [
@@ -29,6 +31,8 @@ const society = (staffBlocked: boolean) => ({
       name: 'Sri Vidya High School',
       status: 1,
       blockedSections: staffBlocked ? ['staff'] : [],
+      activeStudents: 200,
+      activeStaff: 14,
     },
   ],
   owners: [{ id: 'o1', displayName: 'Asha Rao', email: 'asha@example.org', accountStatus: 1 }],
@@ -128,6 +132,8 @@ test('the Institutions list shows blocked sections and filters on them', async (
           boardCode: null,
           status: 1,
           blockedSections: ['students'],
+          activeStudents: 200,
+          activeStaff: 14,
           ...stamps,
         },
       ]),
@@ -143,3 +149,49 @@ test('the Institutions list shows blocked sections and filters on them', async (
   await page.getByLabel('Access').selectOption('blocked');
   await expect.poll(() => asked.at(-1)).toContain('blocked=true');
 });
+
+// The table never scrolls sideways (DESIGN.md 9), so a column too many cuts off the Block and Unblock buttons.
+// `stamps` has a short name; a real one is longer and widens the Updated column.
+for (const width of [768, 1024, 1279, 1280]) {
+  test(`the Institutions list fits ${width} px with long names and both sections blocked`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await signIn(page);
+    const name = 'Sri Venkateshwara Vidyanikethan Higher Primary and High School Whitefield';
+    await mockApi(page, 'platform/institutions*', () => ({
+      ...envelope([
+        {
+          id: 'i1',
+          societyId: 's1',
+          societyName: 'Sri Vidya Educational and Charitable Society',
+          societyStatus: 1,
+          code: 'SVHS',
+          name,
+          place: null,
+          boardCode: null,
+          status: 1,
+          blockedSections: ['staff', 'students'],
+          activeStudents: 12412,
+          activeStaff: 340,
+          ...stamps,
+          updatedBy: { id: 'p1', displayName: 'Venkateshwara Raghunathan', roleName: 'Super Admin' },
+        },
+      ]),
+      meta: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+    }));
+    await page.goto('/institutions/');
+    await expect(page.getByRole('button', { name: `Unblock students of ${name}` })).toBeVisible();
+
+    const table = page.getByRole('table', { name: 'Institutions' });
+    const overflow = await table.evaluate((el) => el.scrollWidth - el.parentElement!.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    // The name wraps between its words, not inside one.
+    const longest = ['Venkateshwara', 'Vidyanikethan'];
+    expect(await linesOfWords(table.getByText(name, { exact: true }), longest)).toEqual([1, 1]);
+    // The figures are on screen once, as columns where they fit and under the name where they do not.
+    const wide = width >= 1280;
+    await expect(table.getByRole('columnheader', { name: 'Students' })).toBeVisible({ visible: wide });
+    await expect(table.getByText('12,412 students · 340 staff')).toBeVisible({ visible: !wide });
+  });
+}

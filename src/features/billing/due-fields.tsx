@@ -25,17 +25,20 @@ export const DUE_FIELD: Record<keyof DueForm, string> = {
 };
 
 /**
- * The fields the raise and the edit share (API design 10.22). `autoCount` is what the system counts, which is 0 until
- * People holds students; the count note is required when the typed count differs from it.
+ * The fields the raise and the edit share (API design 10.22). `autoCount` is the active students the system counted,
+ * `undefined` until a quote has given it; the count note is required when the typed count differs from it.
  */
 export function DueFields({
   form,
   autoCount,
+  countHint,
   onChange,
   errorOf,
 }: {
   form: DueForm;
-  autoCount: number;
+  autoCount: number | undefined;
+  /** What the system counted, in words. */
+  countHint: string;
   onChange: (key: keyof DueForm, value: string) => void;
   /** The line under a field, by the API's name for it: the form's own check, or the server's refusal. */
   errorOf: (field: string) => string | undefined;
@@ -46,7 +49,7 @@ export function DueFields({
     error: errorOf(DUE_FIELD[key]),
   });
   const count = studentCountOf(form.studentCount);
-  const countNeedsNote = count !== undefined && count !== autoCount;
+  const countNeedsNote = count !== undefined && autoCount !== undefined && count !== autoCount;
   const adjustmentNeedsNote = toPaise(adjustmentAmount(form.adjustment.trim())) !== 0n;
 
   return (
@@ -60,11 +63,7 @@ export function DueFields({
         inputMode="numeric"
         autoComplete="off"
         requiredMark
-        hint={
-          autoCount === 0
-            ? 'No students are on the system yet, so type the count and say where it comes from.'
-            : `The system counts ${formatCount(autoCount)}.`
-        }
+        hint={countHint}
         {...field('studentCount')}
       />
       <Textarea

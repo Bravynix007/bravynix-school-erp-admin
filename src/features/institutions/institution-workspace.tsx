@@ -21,6 +21,7 @@ import { ExportTab } from '@/features/exports/export-tab';
 import { societyWorkspaceHref } from '@/features/societies/societies-list';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { boardName } from './board';
+import { headCountItems } from './head-count-columns';
 import type { InstitutionDetail } from './types';
 import { useInstitution } from './use-institutions';
 
@@ -129,6 +130,7 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
             <KeyValueList
               items={[
                 { label: 'Society', value: institution.societyName },
+                ...headCountItems(institution),
                 {
                   label: 'Logo',
                   // INS-11: the Institution's Owners and Admins set it in the app, not here.
@@ -170,6 +172,7 @@ function Workspace({ institution }: { institution: InstitutionDetail }) {
             institutionId={institution.id}
             institutionName={institution.name}
             canChange={!deactivated}
+            activeStudents={institution.activeStudents}
           />
         </TabPanel>
 

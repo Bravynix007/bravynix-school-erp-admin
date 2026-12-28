@@ -17,7 +17,14 @@ export interface Column<Row> {
   sortable?: boolean;
   /** The first column: it holds the row's button when `onRowOpen` is set. */
   primary?: boolean;
+  /**
+   * A column there is room for only on a wide screen (xl and up). The stacked cards of a phone show it too. In
+   * between it is not shown, so a list that must not lose it says it inside another cell (`md:max-xl`).
+   */
+  wideOnly?: boolean;
 }
+
+const WIDE_ONLY = 'md:max-xl:hidden';
 
 export interface DataTableProps<Row> {
   /** Names the table for assistive technology, e.g. "Institutions". */
@@ -125,6 +132,7 @@ export function DataTable<Row>({
                   className={cn(
                     'sticky top-0 z-10 bg-sunken px-4 py-3 text-label font-medium text-ink-secondary',
                     column.align === 'end' ? 'text-right' : 'text-left',
+                    column.wideOnly && WIDE_ONLY,
                   )}
                 >
                   {column.sortable ? (
@@ -187,6 +195,7 @@ export function DataTable<Row>({
                       dense ? 'py-2' : 'py-3',
                       column.align === 'end' ? 'text-right tabular' : 'text-left',
                       'max-md:flex max-md:min-w-0 max-md:justify-between max-md:gap-4 max-md:p-0 max-md:text-left',
+                      column.wideOnly && WIDE_ONLY,
                     )}
                   >
                     <span aria-hidden="true" className="hidden text-caption text-ink-secondary max-md:inline">

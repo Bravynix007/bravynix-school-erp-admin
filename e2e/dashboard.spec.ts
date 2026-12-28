@@ -14,7 +14,7 @@ const due = {
   paidDate: null,
 };
 
-test('the dashboard shows the live figures, says "Not available yet" for the rest, and opens a due', async ({
+test('the dashboard shows the live figures, says "Not available yet" for the one that does not exist, and opens a due', async ({
   page,
 }) => {
   await signIn(page);
@@ -22,7 +22,7 @@ test('the dashboard shows the live figures, says "Not available yet" for the res
     envelope({
       societies: 3,
       institutions: 5,
-      activeStudents: null,
+      activeStudents: 1240,
       duesOutstandingAmount: '240000.00',
       duesCollectedThisMonthAmount: '118000.00',
       duesCollectedLastMonthAmount: '100000.00',
@@ -78,7 +78,8 @@ test('the dashboard shows the live figures, says "Not available yet" for the res
   await expect(figures).toContainText('Societies');
   await expect(figures).toContainText('₹1 L');
   await expect(figures).toContainText('last month');
-  await expect(figures.getByText('Not available yet')).toHaveCount(2);
+  await expect(figures.getByText('Not available yet')).toHaveCount(1);
+  await expect(figures.getByText('1,240')).toBeVisible();
   const queue = page.getByRole('region', { name: 'Open dues' });
   await expect(queue).toContainText('Past due');
   const blocked = page.getByRole('region', { name: 'Blocked access' });

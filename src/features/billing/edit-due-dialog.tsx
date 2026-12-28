@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FormDialog, useServerErrors, type WriteState } from '@/components/shell/form-dialog';
 import { InlineAlert } from '@/components/ui/inline-alert';
+import { formatCount } from '@/lib/format/count';
 import { dueFormErrors, dueFormOf, editBody, isUnchanged, studentCountOf, type DueForm } from './due-form';
 import { DUE_FIELD, DueFields, DuePreview } from './due-fields';
 import type { Due, EditDueBody } from './types';
@@ -58,6 +59,12 @@ export function EditDueDialog({
       <DueFields
         form={form}
         autoCount={due.studentCountAuto}
+        countHint={
+          // A due raised before the system counted students holds 0, which is not to say the school was empty.
+          due.studentCountAuto === 0
+            ? 'Nothing was counted automatically when this due was raised.'
+            : `The system counted ${formatCount(due.studentCountAuto)} when this due was raised.`
+        }
         onChange={change}
         errorOf={(field) => errors[field] ?? server.of(field)}
       />

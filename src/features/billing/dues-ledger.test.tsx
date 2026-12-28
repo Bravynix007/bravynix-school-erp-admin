@@ -296,6 +296,7 @@ describe('raising a due', () => {
     await fillPeriod(dialog);
     await waitFor(() => expect(api.quote).toHaveBeenCalledWith('i1', '2026-10-01', '2026-12-31'));
     await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('1650'));
+    expect(within(dialog).getByText('The Institution has 1,650 active students now.')).toBeInTheDocument();
     const preview = await within(dialog).findByLabelText('Amount of this due');
     expect(within(preview).getByText('1,650 students × ₹50.00')).toBeInTheDocument();
     expect(within(preview).getAllByText('₹82,500.00')).toHaveLength(2);
@@ -303,12 +304,77 @@ describe('raising a due', () => {
     expect(await within(dialog).findByText('₹80,000.00')).toBeInTheDocument();
   });
 
+  const countRefused = () =>
+    new ApiError(422, 'NOTE_REQUIRED', 'x', 'req-9', [
+      { field: 'studentCountNote', code: 'NOTE_REQUIRED', message: 'A note is required' },
+    ]);
+
+  it('reads the count again when the server asks for a note, and an untyped count follows it', async () => {
+    api.quote.mockResolvedValueOnce(quote({ studentCountAuto: 120 }));
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 121 }));
+    api.raise.mockRejectedValueOnce(countRefused()).mockResolvedValue(due());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('121'));
+    expect(within(dialog).getByText(/The number of active students changed/)).toBeInTheDocument();
+    expect(within(dialog).getByText('The Institution has 121 active students now.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Where the count comes from/)).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    // Nor is the refusal repeated at the foot of the form: it would ask for a note that is not wanted.
+    expect(within(dialog).queryByText(/A note is required/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+    await waitFor(() => expect(api.raise).toHaveBeenCalledTimes(2));
+    expect(api.raise.mock.calls[1]![0]).toMatchObject({ studentCount: 121 });
+  });
+
+  it('keeps a typed count, and the line under its note, when the count has moved', async () => {
+    api.quote.mockResolvedValueOnce(quote({ studentCountAuto: 120 }));
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 121 }));
+    api.raise.mockRejectedValue(countRefused());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.clear(within(dialog).getByLabelText(/Students/));
+    await userEvent.type(within(dialog).getByLabelText(/Students/), '120');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    expect(await within(dialog).findByText(/The number of active students changed/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120');
+    expect(within(dialog).getByLabelText(/Where the count comes from/)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(
+      within(dialog).getByText('A note is required for the count or the adjustment you entered.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the refusal as it is when a note is asked for and the count has not moved', async () => {
+    api.quote.mockResolvedValue(quote({ studentCountAuto: 120 }));
+    api.raise.mockRejectedValue(countRefused());
+    const dialog = await openForm();
+    await fillPeriod(dialog);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Students/)).toHaveValue('120'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));
+
+    expect(
+      await within(dialog).findByText('A note is required for the count or the adjustment you entered.'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(api.quote).toHaveBeenCalledTimes(2));
+    expect(within(dialog).queryByText(/The number of active students changed/)).not.toBeInTheDocument();
+  });
+
   it('does not prefill a count of zero, and then asks where the typed count comes from', async () => {
     api.quote.mockResolvedValue(quote());
     const dialog = await openForm();
+    expect(within(dialog).getByText(/Filled in from the active students once/)).toBeInTheDocument();
     await fillPeriod(dialog);
-    await within(dialog).findByLabelText(/Where the count comes from/);
-    await waitFor(() => expect(api.quote).toHaveBeenCalled());
+    expect(await within(dialog).findByText(/has no active students, so type the count/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/Students/)).toHaveValue('');
     await userEvent.type(within(dialog).getByLabelText(/Students/), '1650');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Raise due' }));

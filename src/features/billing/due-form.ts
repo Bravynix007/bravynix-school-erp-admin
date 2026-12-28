@@ -66,8 +66,8 @@ export function studentCountOf(value: string): number | undefined {
 }
 
 export interface FormContext {
-  /** What the system counts by itself: the quote's, or the due's own; 0 until People holds students. */
-  autoCount: number;
+  /** The active students the system counted: the quote's, or the due's own; `undefined` while there is no quote. */
+  autoCount: number | undefined;
   /** The rate per student the total is worked out with, when known. */
   rate: string | null;
 }
@@ -90,7 +90,8 @@ export function dueFormErrors(form: DueForm, context: FormContext): Record<strin
   }
 
   const countNote = form.studentCountNote.trim();
-  if (count !== undefined && count !== context.autoCount && countNote === '') {
+  const differs = context.autoCount !== undefined && count !== undefined && count !== context.autoCount;
+  if (differs && countNote === '') {
     errors.studentCountNote = 'Say where this count comes from. It differs from the automatic count.';
   } else if (countNote.length > NOTE_LIMIT) {
     errors.studentCountNote = `Use at most ${NOTE_LIMIT} characters.`;

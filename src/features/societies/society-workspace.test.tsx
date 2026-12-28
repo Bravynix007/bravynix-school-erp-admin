@@ -54,6 +54,16 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/societies/workspace/?id=s1');
 });
 
+const highSchool = (blockedSections: ('staff' | 'students')[], status = 1) => ({
+  id: 'i1',
+  code: 'SVHS',
+  name: 'Sri Vidya High School',
+  status,
+  blockedSections,
+  activeStudents: 200,
+  activeStaff: 14,
+});
+
 describe('SocietyWorkspace', () => {
   it('shows the profile, the stamps and the actions of an active Society', async () => {
     api.get.mockResolvedValue(society());
@@ -85,6 +95,46 @@ describe('SocietyWorkspace', () => {
     expect(
       again.container.querySelector('h1')!.parentElement!.parentElement!.querySelector('img'),
     ).toBeNull();
+  });
+
+  it('shows the students and staff of the Society, and of each Institution', async () => {
+    api.get.mockResolvedValue(
+      society({
+        activeStudents: 1240,
+        activeStaff: 62,
+        institutions: [
+          { ...highSchool([]), activeStudents: 1100, activeStaff: 50 },
+          {
+            ...highSchool([]),
+            id: 'i2',
+            code: 'SVPS',
+            name: 'Sri Vidya Primary',
+            activeStudents: 140,
+            activeStaff: 12,
+          },
+        ],
+      }),
+    );
+    renderScreen(<SocietyWorkspace />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getByText('Active students').nextElementSibling).toHaveTextContent(/^1,240$/);
+    expect(screen.getByText('Active staff').nextElementSibling).toHaveTextContent(/^62$/);
+
+    await userEvent.click(screen.getByRole('tab', { name: /Institutions/ }));
+    for (const figure of ['1,100', '50', '140', '12']) {
+      expect(screen.getAllByText(figure).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('says the totals leave out a deactivated Institution', async () => {
+    api.get.mockResolvedValue(
+      society({ institutions: [highSchool([], 0)], activeStudents: 0, activeStaff: 0 }),
+    );
+    renderScreen(<SocietyWorkspace />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getByText('Active students').nextElementSibling).toHaveTextContent(
+      '0, not counting deactivated Institutions',
+    );
   });
 
   it('lists the Owners with a seat count and the Institutions on their own tabs', async () => {
@@ -208,9 +258,7 @@ describe('SocietyWorkspace', () => {
     api.get.mockResolvedValue(
       society({
         blockedSections: ['owners'],
-        institutions: [
-          { id: 'i1', code: 'SVHS', name: 'Sri Vidya High School', status: 1, blockedSections: ['staff'] },
-        ],
+        institutions: [highSchool(['staff'])],
       }),
     );
     renderScreen(<SocietyWorkspace />);
@@ -246,7 +294,7 @@ describe('SocietyWorkspace', () => {
   it('keeps focus on the Access tab when lifting a block removes an Institution’s button', async () => {
     const deactivated = (blockedSections: ('staff' | 'students')[]) =>
       society({
-        institutions: [{ id: 'i1', code: 'SVHS', name: 'Sri Vidya High School', status: 0, blockedSections }],
+        institutions: [highSchool(blockedSections, 0)],
       });
     api.get.mockResolvedValueOnce(deactivated(['staff'])).mockResolvedValue(deactivated([]));
     blocks.list.mockResolvedValue({

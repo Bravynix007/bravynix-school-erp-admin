@@ -28,6 +28,8 @@ const societyPage = {
       name: 'Sri Vidya Educational Society',
       status: 1,
       institutionCount: 1,
+      activeStudents: 200,
+      activeStaff: 14,
       blocked: false,
       createdBy: { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' },
       createdAt: '2026-10-01T04:30:00.000Z',

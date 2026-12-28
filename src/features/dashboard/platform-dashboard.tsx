@@ -69,11 +69,11 @@ function Tiles({ figures }: { figures: PlatformDashboard }) {
         caption="Active, in active Societies"
         href="/institutions"
       />
-      {figures.activeStudents === null ? (
-        <KpiTile label="Active students" unavailable caption="Counted once students are added" />
-      ) : (
-        <KpiTile label="Active students" value={formatCount(figures.activeStudents)} />
-      )}
+      <KpiTile
+        label="Active students"
+        value={formatCount(figures.activeStudents)}
+        caption="In active Institutions"
+      />
       <KpiTile
         label="Dues outstanding"
         value={formatMoneyCompact(figures.duesOutstandingAmount)}

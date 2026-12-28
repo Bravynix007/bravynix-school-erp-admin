@@ -22,6 +22,8 @@ const institution = {
   status: 1,
   version: 2,
   blockedSections: [],
+  activeStudents: 200,
+  activeStaff: 14,
   createdBy: actor,
   createdAt: '2026-10-01T04:30:00.000Z',
   updatedBy: actor,

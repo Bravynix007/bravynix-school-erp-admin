@@ -101,10 +101,10 @@ describe('PlatformDashboardView', () => {
     expect(within(figures).getByRole('link', { name: /Dues outstanding/ })).toHaveAttribute('href', '/dues');
   });
 
-  it('says "Not available yet" for the figures that do not exist, and never a zero', async () => {
+  it('says "Not available yet" for a figure that does not exist, and never a zero', async () => {
     renderScreen(<PlatformDashboardView />);
     const figures = await screen.findByRole('region', { name: 'Platform figures' });
-    expect(within(figures).getAllByText('Not available yet')).toHaveLength(2);
+    expect(within(figures).getByText('Not available yet')).toBeInTheDocument();
     expect(within(figures).queryByText('0')).not.toBeInTheDocument();
   });
 
