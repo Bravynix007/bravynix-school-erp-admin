@@ -31,7 +31,7 @@ export function PageHeader({
         </div>
         {meta ? <div className="mt-1 text-caption text-ink-secondary">{meta}</div> : null}
       </div>
-      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

@@ -9,6 +9,8 @@ export function Switch({
   label,
   hideLabel,
   shortLabel,
+  describedBy,
+  disabled,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -17,6 +19,10 @@ export function Switch({
   hideLabel?: boolean;
   /** A shorter visible label for narrow screens. It must be part of `label`'s words, so the name contains the visible text. */
   shortLabel?: string;
+  /** The ID of a sentence that says what the setting does. */
+  describedBy?: string;
+  /** While a change is saved. It keeps the keyboard's place and ignores presses. */
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -24,9 +30,13 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       aria-label={hideLabel ? label : undefined}
+      aria-describedby={describedBy}
+      aria-disabled={disabled || undefined}
       title={hideLabel ? label : undefined}
-      onClick={() => onChange(!checked)}
-      className="inline-flex min-h-9 items-center gap-2 rounded-md text-label text-ink"
+      onClick={() => {
+        if (!disabled) onChange(!checked);
+      }}
+      className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md text-label text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
     >
       <span
         aria-hidden="true"

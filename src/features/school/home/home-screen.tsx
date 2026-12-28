@@ -9,8 +9,9 @@ import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { ReadFailed } from '../read-failed';
 import { useRememberedChoice } from '../remembered-choice';
+import { CardsSkeleton } from '../cards-skeleton';
 import { BlockedNotice, SocietyBlocks } from './blocks-notice';
-import { CardsSkeleton, HomeFrame, ScopedHome } from './home-cards';
+import { HomeFrame, ScopedHome } from './home-cards';
 import { useInstitutions } from './use-home';
 
 /**
