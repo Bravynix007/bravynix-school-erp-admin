@@ -34,7 +34,7 @@ export function useMe() {
 
 /** AUTH-06: acts as another of the person's roles, then runs `onSwitched`. */
 export function useSwitchRole(onSwitched: () => void) {
-  const { roleChanged } = useSession();
+  const { roleChanged, roleMayHaveChanged } = useSession();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (context: RoleContext) => authApi.switchRole(context),
@@ -46,7 +46,7 @@ export function useSwitchRole(onSwitched: () => void) {
       onSwitched();
     },
     // The server may have switched though no answer arrived, and a refused role means the list has changed.
-    onError: () => void queryClient.invalidateQueries(),
+    onError: roleMayHaveChanged,
   });
 }
 
