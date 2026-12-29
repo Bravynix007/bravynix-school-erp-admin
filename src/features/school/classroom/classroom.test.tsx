@@ -372,6 +372,8 @@ describe('a student’s stars', () => {
     await userEvent.type(why(), 'Helped');
     await userEvent.click(giveButton());
     await waitFor(() => expect(why()).toHaveAccessibleDescription('Too long.'));
+    // Said under the field, and not again above the button.
+    expect(screen.queryByText('VALIDATION_FAILED')).not.toBeInTheDocument();
     await userEvent.type(why(), '!');
     expect(why()).not.toHaveAccessibleDescription();
   });
