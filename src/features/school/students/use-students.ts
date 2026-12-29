@@ -39,6 +39,14 @@ export function useStudent(id: string, { readAgain = false } = {}) {
   });
 }
 
+/** A student of a teacher's own sections. */
+export function useClassroomStudent(id: string) {
+  return useQuery({
+    queryKey: [...STUDENTS_KEY, 'classroom', id],
+    queryFn: () => studentsApi.getInClassroom(id),
+  });
+}
+
 /**
  * STU-02. Everything is read again however it ends, the classes' counts of students among it: the server may have
  * made a change whose answer was lost.

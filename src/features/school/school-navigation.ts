@@ -17,15 +17,15 @@ import type { Translate } from '@/words/words';
 
 /** The school sidebar of one role. A page is listed once its area is complete (PRD 6.5). */
 export function schoolNavigation(t: Translate, roleCode: number | undefined): NavGroup[] {
-  const groups: NavGroup[] = [
-    {
-      items: [
-        { label: t('homeTitle'), href: '/school/home', icon: IconHome },
-        { label: t('inboxTitle'), href: '/school/notifications', icon: IconBell },
-        { label: t('profileTitle'), href: '/school/profile', icon: IconUserCircle },
-      ],
-    },
+  const everyone: NavGroup['items'] = [
+    { label: t('homeTitle'), href: '/school/home', icon: IconHome },
+    { label: t('inboxTitle'), href: '/school/notifications', icon: IconBell },
+    { label: t('profileTitle'), href: '/school/profile', icon: IconUserCircle },
   ];
+  if (roleCode === ROLE.teacherStaff) {
+    everyone.splice(1, 0, { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers });
+  }
+  const groups: NavGroup[] = [{ items: everyone }];
   if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
     groups.push({
       title: t('schoolSetupTitle'),

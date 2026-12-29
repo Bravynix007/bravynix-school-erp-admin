@@ -3,6 +3,7 @@ import { getPage } from '@/lib/api/lists';
 import type { NewStudent, StudentChange } from './student-values';
 import type {
   ClassCorrection,
+  ClassroomStudent,
   ClassPromotion,
   IdentityChange,
   LeavingReason,
@@ -50,6 +51,8 @@ export function createStudentsApi(client: ApiClient = api) {
         client,
       ),
     get: (id: string) => client.data<Student>(one(id)),
+    /** STU-03 answers a teacher with less. */
+    getInClassroom: (id: string) => client.data<ClassroomStudent>(one(id)),
     /** The student added, and the second looks the server asked for, such as a section over its capacity. */
     create: (body: NewStudent) => written<Student>('students', 'POST', body),
     update: (id: string, body: StudentChange | { version: number; photoFileId: string | null }) =>

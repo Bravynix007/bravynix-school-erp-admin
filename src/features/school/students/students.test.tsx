@@ -100,6 +100,8 @@ const page = (items: StudentSummary[], totalItems = items.length) => ({
 function student(overrides: Partial<Student> = {}): Student {
   return {
     ...summary(),
+    admissionNo: 'A-101',
+    isBlocked: false,
     gender: 2,
     dateOfBirth: '2015-04-09',
     bloodGroup: 'B+',

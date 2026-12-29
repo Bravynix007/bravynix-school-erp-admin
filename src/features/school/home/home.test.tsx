@@ -56,6 +56,7 @@ function me(active: RoleContext): Me {
     userType: active.roleCode,
     session: { activeContext: active },
     person: {
+      id: 'p1',
       email: 'priya@school.test',
       firstName: 'Priya',
       lastName: 'Sharma',

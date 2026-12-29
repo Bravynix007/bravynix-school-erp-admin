@@ -10,6 +10,7 @@ const admin = {
   isBlocked: false,
 };
 const owner = { ...admin, roleCode: 2 };
+const teacher = { ...admin, roleCode: 4, homeInstitutionId: 'i1' };
 const parent = {
   roleCode: 5,
   societyId: null,
@@ -310,6 +311,27 @@ const PROFILE = {
   version: 1,
 };
 
+/** STU-03's student with a star the teacher gave and one with a long reason that another gave. */
+const STARS = {
+  stars: { total: 2, silver: 0, gold: 1, platinum: 1 },
+  achievements: [
+    {
+      id: 'a1',
+      tier: 2,
+      description: 'Led the morning assembly',
+      createdBy: { id: 'p1' },
+      createdAt: '2026-12-01T06:00:00.000Z',
+    },
+    {
+      id: 'a2',
+      tier: 3,
+      description: 'Interschool' + 'ScienceExhibition'.repeat(8),
+      createdBy: { id: 'p9' },
+      createdAt: '2026-11-10T06:00:00.000Z',
+    },
+  ],
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -317,6 +339,7 @@ async function schoolApi(page: Page) {
       userType: account.userType,
       session: { activeContext: account.activeContext },
       person: {
+        id: 'p1',
         email: 'priya@school.test',
         firstName: 'Priya',
         lastName: 'Sharma',
@@ -368,6 +391,7 @@ async function schoolApi(page: Page) {
     meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
   }));
   await mockApi(page, 'students/st1', () => envelope(PROFILE));
+  await mockApi(page, 'students/st1/achievements', () => envelope(STARS));
   await mockApi(page, 'files/f9/download', () => envelope({ url: 'https://cdn.test/photo.png' }));
   await page.route('https://cdn.test/photo.png', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
@@ -602,6 +626,7 @@ const SCHOOL_PAGES = {
     'students/import?institution=i1',
     'students/edit/?id=st1',
   ],
+  classroom: ['my-students', 'my-students/view/?id=st1'],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -646,10 +671,10 @@ for (const [width, height] of [
   for (const [area, paths] of Object.entries(SCHOOL_PAGES)) {
     test(`the ${area} pages fit a ${width} by ${height} screen in all four languages`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      // An Owner, who sees every school page. The menu below is read as theirs too.
+      // An Owner sees every school page but a teacher's own. The menu below is read as theirs too.
       const account = await schoolApi(page);
-      account.userType = 2;
-      account.activeContext = owner;
+      account.userType = area === 'classroom' ? 4 : 2;
+      account.activeContext = area === 'classroom' ? teacher : owner;
       await page.unroute('http://localhost:3000/v1/auth/refresh');
       await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
       for (const path of paths) {
@@ -715,7 +740,7 @@ for (const width of [320, 390]) {
     await page.clock.setFixedTime(new Date('2026-12-28T03:45:00Z'));
     const account = await schoolApi(page);
     account.userType = 4;
-    account.activeContext = { ...admin, roleCode: 4, homeInstitutionId: 'i1' };
+    account.activeContext = teacher;
     await mockApi(page, 'home?*', () => envelope(TEACHER_HOME));
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
@@ -1267,6 +1292,84 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('venkat');
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
+});
+
+test('a teacher opens one of their students, gives a star and takes it back', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const { id, institutionId, firstName, lastName, photoFileId, placement } = PROFILE;
+  const { gender, dateOfBirth, bloodGroup } = PROFILE;
+  await mockApi(page, 'students/st1', () =>
+    envelope({
+      id,
+      institutionId,
+      firstName,
+      lastName,
+      photoFileId,
+      gender,
+      dateOfBirth,
+      bloodGroup,
+      placement,
+    }),
+  );
+  const sent: [string, string, unknown][] = [];
+  let current = STARS;
+  await mockApi(page, 'students/st1/achievements', (route) => {
+    if (route.request().method() === 'POST') {
+      sent.push(['POST', new URL(route.request().url()).pathname, route.request().postDataJSON()]);
+      current = {
+        stars: { total: 3, silver: 1, gold: 1, platinum: 1 },
+        achievements: [
+          { ...STARS.achievements[0]!, id: 'a3', tier: 1, description: 'Helped a classmate' },
+          ...STARS.achievements,
+        ],
+      };
+    }
+    return envelope(current);
+  });
+  await mockApi(page, 'achievements/a3', (route) => {
+    sent.push([route.request().method(), new URL(route.request().url()).pathname, null]);
+    current = STARS;
+    return envelope({ id: 'a3', status: 0 });
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My students' }).click();
+  await expect(page).toHaveTitle('My students · Bravynix ERP');
+  const list = page.getByRole('table', { name: 'My students' });
+  await expect(list.getByRole('cell', { name: 'Class 6 · SaraswathiSaraswathiSaraswathi' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await list.getByRole('button').first().click();
+  await expect(page).toHaveTitle('Student · Bravynix ERP');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Venkatanarasimha');
+  await expect(page.getByText('2 stars')).toBeVisible();
+  // Nothing of the family: a teacher's view ends at who the student is.
+  await expect(page.getByText('12 Temple Road')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Give star' })).not.toBeFocused();
+  // The card of who they are keeps the cards' usual distance from their stars.
+  const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
+  const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
+  const above = (await facts.boundingBox())!;
+  expect((await stars.boundingBox())!.y - (above.y + above.height)).toBe(16);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('textbox', { name: /^Why the student earned it/ }).fill('Helped a classmate');
+  await page.getByRole('button', { name: 'Give star' }).click();
+  await expect(page.getByText('3 stars')).toBeVisible();
+  await page.getByRole('button', { name: 'Take back: Helped a classmate' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Take back this star?' });
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Take back' }).click();
+  await expect(page.getByText('2 stars')).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  expect(sent).toEqual([
+    ['POST', '/v1/students/st1/achievements', { tier: 1, description: 'Helped a classmate' }],
+    ['DELETE', '/v1/achievements/a3', null],
+  ]);
 });
 
 /** How far the boxes of an open dialog scroll sideways; 0 when everything fits. */

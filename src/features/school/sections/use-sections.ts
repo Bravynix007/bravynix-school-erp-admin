@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { ApiError } from '@/lib/api/api-error';
 import { classesKey } from '../classes/use-classes';
 import { useListChange } from '../use-list-change';
 import { sectionsApi } from './sections-api';
@@ -11,10 +12,20 @@ import type { Section, SectionFields } from './types';
  * sections it has.
  */
 
+/** A teacher is refused a class in which they have no section (API design 10.4j): they have none of them. */
+async function sectionsOf(classId: string): Promise<Section[]> {
+  try {
+    return await sectionsApi.list(classId);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'NOT_ASSIGNED') return [];
+    throw error;
+  }
+}
+
 /** What reads the sections of one class, for one query or many. */
 export const sectionsQuery = (institutionId: string, classId: string) => ({
   queryKey: [...classesKey(institutionId), 'sections', classId],
-  queryFn: () => sectionsApi.list(classId),
+  queryFn: () => sectionsOf(classId),
 });
 
 export function useSections(institutionId: string, classId: string) {
