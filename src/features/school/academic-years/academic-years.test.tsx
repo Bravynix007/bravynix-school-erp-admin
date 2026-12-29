@@ -171,6 +171,68 @@ describe('the list', () => {
     expect(api.list).toHaveBeenLastCalledWith('i2');
   });
 
+  it('never shows one Institution’s years for another', async () => {
+    institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.list.mockImplementation((id: string) =>
+      id === 'i1' ? Promise.resolve([year()]) : new Promise(() => {}),
+    );
+    api.makeCurrent.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    show();
+    await screen.findByText('2026-2027');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    expect(screen.queryByText('2026-2027')).not.toBeInTheDocument();
+  });
+
+  it('starts afresh for another Institution', async () => {
+    institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.makeCurrent.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    show();
+    await listed();
+    await press('2027-2028', 'Make current');
+    await banner();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    await listed();
+    expect(screen.queryByText('Someone else changed this.', { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('offers no switcher with one Institution', async () => {
+    show();
+    await listed();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('keeps each date on one line', async () => {
+    show();
+    await listed();
+    expect(screen.getByText('30-04-2027')).toHaveClass('whitespace-nowrap');
+  });
+
+  it('says an Institution the person no longer reaches was not found, and drops it', async () => {
+    institutions
+      .mockResolvedValueOnce([school('i1', 'High School'), school('i2', 'College')])
+      .mockResolvedValue([school('i2', 'College')]);
+    api.list.mockImplementation(async (id: string) => {
+      if (id === 'i1') throw refused(404, 'NOT_FOUND');
+      return [next];
+    });
+    show();
+    expect(await screen.findByText('2027-2028')).toBeInTheDocument();
+    expect(screen.getByText('College')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('says it was not found where it is still listed, over what was read before', async () => {
+    api.list.mockResolvedValueOnce([year()]).mockRejectedValue(refused(404, 'NOT_FOUND'));
+    api.update.mockResolvedValue(year());
+    show();
+    await listed();
+    await press('2026-2027', 'Edit');
+    await save();
+    expect(await banner()).toHaveTextContent('This Institution could not be found.');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(institutions).toHaveBeenCalledTimes(2);
+  });
+
   it('says so when there is no year yet, and offers the first', async () => {
     api.list.mockResolvedValue([]);
     show();
@@ -239,6 +301,28 @@ describe('making a year current', () => {
     expect(within(row('2026-2027')).getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-disabled');
   });
 
+  it('shows only the pressed button as busy', async () => {
+    api.list.mockResolvedValue([next, { ...next, id: 'y28', name: '2028-2029' }, year()]);
+    api.makeCurrent.mockReturnValue(new Promise(() => {}));
+    show();
+    await listed();
+    await press('2027-2028', 'Make current');
+    const button = (name: string) => within(row(name)).getByRole('button', { name: 'Make current' });
+    expect(button('2027-2028')).toHaveAttribute('aria-busy', 'true');
+    expect(button('2028-2029')).not.toHaveAttribute('aria-busy');
+  });
+
+  it.each(['Edit', 'Deactivate'])('no longer says it was refused once %s is started', async (other) => {
+    api.makeCurrent.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    show();
+    await listed();
+    await press('2027-2028', 'Make current');
+    await banner();
+    await press('2027-2028', other);
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Someone else changed this.', { exact: false })).not.toBeInTheDocument();
+  });
+
   it('says why it was refused and reads the years again', async () => {
     api.makeCurrent.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
     show();
@@ -278,6 +362,7 @@ describe('deactivating a year', () => {
     await press('2027-2028', 'Deactivate');
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Deactivate' }));
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent('CURRENT_YEAR_LOCKED');
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('Make another year current first.');
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     await press('2027-2028', 'Deactivate');
     expect(within(dialog()).queryByRole('alert')).not.toBeInTheDocument();
@@ -291,6 +376,10 @@ describe('adding and editing a year', () => {
     await listed();
     await userEvent.click(screen.getByRole('button', { name: 'Add academic year' }));
     for (const label of [/^Name/, /^Starts on/, /^Ends on/]) expect(field(label)).toBeRequired();
+    for (const label of [/^Starts on/, /^Ends on/]) {
+      expect(field(label)).toHaveAttribute('min', '2000-01-01');
+      expect(field(label)).toHaveAttribute('max', '2100-12-31');
+    }
     await fill('  2028-2029 ', '2028-06-01', '2029-04-30');
     await save();
 
@@ -356,6 +445,21 @@ describe('adding and editing a year', () => {
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent(sentence);
     await save();
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+  });
+
+  it('says a refusal above the buttons when it names a field the form does not have', async () => {
+    api.create.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'refused', 'req-4', [
+        { field: 'name', code: 'INVALID', message: 'name is too long' },
+        { field: 'institutionId', code: 'INVALID', message: 'bad id' },
+      ]),
+    );
+    show();
+    await listed();
+    await userEvent.click(screen.getByRole('button', { name: 'Add academic year' }));
+    await save();
+    expect(await within(dialog()).findByText('VALIDATION_FAILED')).toBeInTheDocument();
+    expect(within(dialog()).getByText('name is too long')).toBeInTheDocument();
   });
 
   it('sends a stale edit back to the list, which has been read again', async () => {

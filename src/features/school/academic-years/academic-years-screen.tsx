@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusChip } from '@/components/ui/status-chip';
+import { WholeDates } from '@/components/ui/whole-dates';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { formatSchoolDate } from '@/lib/format/date';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { DeactivateDialog } from '../deactivate-dialog';
-import { InstitutionScope } from '../institutions/institution-switcher';
+import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
@@ -54,11 +55,24 @@ function Years({ institutionId }: { institutionId: string }) {
   const [editing, setEditing] = useState<AcademicYear | null | undefined>(undefined);
   const [leaving, setLeaving] = useState<AcademicYear | undefined>(undefined);
   const busy = makeCurrent.isPending || deactivate.isPending;
+  const gone = useInstitutionGone(list.error);
 
   if (list.isPending) return <CardsSkeleton />;
-  if (!list.data) {
-    return <ReadFailed error={list.error} onRetry={() => void list.refetch()} />;
+  if (!list.data || gone) {
+    return (
+      <ReadFailed
+        error={list.error}
+        notFound={t('errorInstitutionNotFound')}
+        onRetry={() => void list.refetch()}
+      />
+    );
   }
+
+  // Another change starts: what was said of a refused "Make current" no longer holds.
+  const open = (year: AcademicYear | null) => {
+    makeCurrent.reset();
+    setEditing(year);
+  };
 
   const makeItCurrent = (year: AcademicYear) =>
     attempt(
@@ -70,7 +84,7 @@ function Years({ institutionId }: { institutionId: string }) {
     );
 
   const add = (
-    <Button ref={addButton} onClick={() => setEditing(null)}>
+    <Button ref={addButton} onClick={() => open(null)}>
       {t('academicYearAdd')}
     </Button>
   );
@@ -96,11 +110,17 @@ function Years({ institutionId }: { institutionId: string }) {
     {
       key: 'dates',
       header: t('webDates'),
-      cell: (year) =>
-        t('academicYearDates', {
-          start: formatSchoolDate(year.startDate),
-          end: formatSchoolDate(year.endDate),
-        }),
+      cell: (year) => (
+        // One element, so that a narrow screen's two columns keep the dates together.
+        <span>
+          <WholeDates
+            text={t('academicYearDates', {
+              start: formatSchoolDate(year.startDate),
+              end: formatSchoolDate(year.endDate),
+            })}
+          />
+        </span>
+      ),
     },
     {
       key: 'actions',
@@ -110,7 +130,7 @@ function Years({ institutionId }: { institutionId: string }) {
         const named = { 'aria-describedby': `${nameId}-${year.id}`, 'aria-disabled': busy || undefined };
         return (
           <span className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="secondary" size="sm" {...named} onClick={() => setEditing(year)}>
+            <Button variant="secondary" size="sm" {...named} onClick={() => open(year)}>
               {t('academicYearEdit')}
             </Button>
             {/* The current year cannot be deactivated: another is made current first. */}
@@ -130,6 +150,7 @@ function Years({ institutionId }: { institutionId: string }) {
                   size="sm"
                   {...named}
                   onClick={() => {
+                    makeCurrent.reset();
                     deactivate.reset();
                     setLeaving(year);
                   }}

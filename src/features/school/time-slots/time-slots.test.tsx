@@ -199,6 +199,13 @@ describe('the list', () => {
     expect(screen.getByText('Period 1')).toBeInTheDocument();
   });
 
+  it('says an Institution the person no longer reaches was not found, and reads them again', async () => {
+    api.list.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    expect(await banner()).toHaveTextContent('This Institution could not be found.');
+    await waitFor(() => expect(institutions).toHaveBeenCalledTimes(2));
+  });
+
   it('says to make a year current where there is none, and reads again when asked', async () => {
     api.list.mockRejectedValueOnce(refused(422, 'CURRENT_YEAR_REQUIRED'));
     show();

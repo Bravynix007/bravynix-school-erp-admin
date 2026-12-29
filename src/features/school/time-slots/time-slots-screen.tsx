@@ -11,7 +11,7 @@ import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { DeactivateDialog } from '../deactivate-dialog';
-import { InstitutionScope } from '../institutions/institution-switcher';
+import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
@@ -51,9 +51,19 @@ function Periods({ institutionId }: { institutionId: string }) {
   const [editing, setEditing] = useState<TimeSlot | null | undefined>(undefined);
   const [leaving, setLeaving] = useState<TimeSlot | undefined>(undefined);
 
+  const gone = useInstitutionGone(list.error);
+
   if (list.isPending) return <CardsSkeleton />;
-  if (!list.data) {
-    return <ReadFailed error={list.error} words={SLOT_ERRORS} onRetry={() => void list.refetch()} />;
+  if (!list.data || gone) {
+    return (
+      <ReadFailed
+        error={list.error}
+        // Of the list, a 404 is about the Institution, not about a period.
+        words={gone ? undefined : SLOT_ERRORS}
+        notFound={t('errorInstitutionNotFound')}
+        onRetry={() => void list.refetch()}
+      />
+    );
   }
 
   // What a period is called: its name when the school gave it one, else its number.
@@ -80,7 +90,11 @@ function Periods({ institutionId }: { institutionId: string }) {
     {
       key: 'time',
       header: t('webTime'),
-      cell: (slot) => t('timeSlotTimes', { start: slot.startTime, end: slot.endTime }),
+      cell: (slot) => (
+        <span className="whitespace-nowrap">
+          {t('timeSlotTimes', { start: slot.startTime, end: slot.endTime })}
+        </span>
+      ),
     },
     {
       key: 'actions',
