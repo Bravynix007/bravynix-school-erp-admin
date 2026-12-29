@@ -108,7 +108,8 @@ export function FilterBar({
           <label
             key={f.key}
             className={cn(
-              'relative inline-flex h-10 items-center rounded-md border bg-surface text-label font-medium text-ink',
+              // A select is as wide as its longest choice: never wider than the row, with the chosen one cut to fit.
+              'relative inline-flex h-10 max-w-full min-w-0 items-center rounded-md border bg-surface text-label font-medium text-ink',
               'focus-within:border-focus focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
               f.value ? 'border-primary' : 'border-field hover:border-ink-secondary',
             )}
@@ -117,7 +118,7 @@ export function FilterBar({
               aria-label={f.label}
               value={f.value}
               onChange={(event) => f.onChange(event.target.value)}
-              className="h-full cursor-pointer appearance-none rounded-md bg-transparent pr-3 pl-3 outline-none"
+              className="h-full w-full min-w-0 cursor-pointer appearance-none truncate rounded-md bg-transparent pr-3 pl-3 outline-none"
             >
               <option value="">{f.label}</option>
               {f.options.map((o) => (
@@ -140,7 +141,7 @@ export function FilterBar({
       {applied.length > 0 ? (
         <ul aria-label={labels.applied} className="flex flex-wrap gap-2">
           {applied.map(({ filter, text }) => (
-            <li key={filter.key}>
+            <li key={filter.key} className="max-w-full min-w-0">
               <button
                 type="button"
                 onClick={() => {
@@ -149,10 +150,12 @@ export function FilterBar({
                   focusBar();
                 }}
                 aria-label={labels.remove(filter.label, text)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary-tint px-3 text-caption font-medium text-primary hover:brightness-95"
+                className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-2xl bg-primary-tint px-3 py-1 text-left text-caption font-medium text-primary hover:brightness-95"
               >
-                {filter.label}: {text}
-                <IconX size={12} aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">
+                  {filter.label}: {text}
+                </span>
+                <IconX size={12} aria-hidden="true" className="shrink-0" />
               </button>
             </li>
           ))}

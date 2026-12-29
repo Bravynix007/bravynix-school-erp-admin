@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -77,6 +77,13 @@ function Students({ institutionId }: { institutionId: string }) {
     ...filter,
   });
   const gone = useInstitutionGone(list.error);
+  // A page that cannot be read takes the table and its pager away, and with them the keyboard: it goes to what
+  // says why.
+  const failure = useRef<HTMLDivElement>(null);
+  const failed = list.isError && !list.data;
+  useEffect(() => {
+    if (failed && document.activeElement === document.body) failure.current?.focus();
+  }, [failed]);
 
   const total = list.data?.meta.totalItems;
   // A page that no longer exists, such as after students left, gives the last one there is.
@@ -208,8 +215,10 @@ function Students({ institutionId }: { institutionId: string }) {
         />
       ) : null}
       {list.isPending ? <CardsSkeleton /> : null}
-      {list.isError && !list.data ? (
-        <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
+      {failed ? (
+        <div ref={failure} tabIndex={-1} className="rounded-md">
+          <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
+        </div>
       ) : null}
       {list.data ? (
         <>
