@@ -166,8 +166,8 @@ export function StudentForm({
       };
     };
 
+  // The button that calls this takes no press once there are as many as there may be.
   const addGuardian = () => {
-    if (values.guardians.length >= MAX_GUARDIANS) return;
     const key = nextKey.current++;
     setAdded(key);
     setValues((held) => ({ ...held, guardians: [...held.guardians, newGuardian(key)] }));

@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
+import { addDays, todayIst } from '@/lib/format/date';
 import { WordsProvider } from '@/words/words';
 import { StudentAddScreen } from './student-add-screen';
 import { StudentEditScreen } from './student-edit-screen';
@@ -81,8 +82,10 @@ const refused = (status: number, code: string, fields: [string, string][] = []) 
     fields.map(([field, message]) => ({ field, code: 'INVALID_VALUE', message })),
   );
 
+let queryClient: QueryClient;
+
 function show(screenOf: 'add' | 'edit') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
@@ -251,8 +254,7 @@ describe('adding a student', () => {
     expect(primary(1)).not.toBeChecked();
     expect(primary(2)).toBeChecked();
     // The primary one is not switched off; another is chosen instead.
-    await userEvent.click(primary(2));
-    expect(primary(2)).toBeChecked();
+    expect(primary(2)).toHaveAttribute('aria-disabled', 'true');
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove guardian 2' }));
     expect(primary(1)).toBeChecked();
@@ -334,6 +336,173 @@ describe('adding a student', () => {
     upload.mockRejectedValueOnce(new ApiError(413, 'FILE_TOO_LARGE', 'large', 'req-1'));
     await userEvent.upload(field('Student photo'), new File(['jpg'], 'me.jpg', { type: 'image/jpeg' }));
     expect(await screen.findByText(/This file is larger than 5 MB/)).toBeInTheDocument();
+  });
+
+  it('sends no section of the class that was left', async () => {
+    await addForm();
+    await fillRequired();
+    await userEvent.selectOptions(field(/^Class/), 'c6');
+    await save();
+
+    expect(field(/^Section/)).toHaveAccessibleDescription('This field is required.');
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('says when the mobile number or the academic year is missing', async () => {
+    await addForm();
+    await fillRequired();
+    await userEvent.clear(screen.getAllByLabelText(/^Mobile/)[0]!);
+    await userEvent.selectOptions(field(/^Academic year/), '');
+    await save();
+
+    expect(screen.getAllByLabelText(/^Mobile/)[0]).toHaveAccessibleDescription('This field is required.');
+    expect(field(/^Academic year/)).toHaveAccessibleDescription('This field is required.');
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['023456789012', '123456789012'])('refuses %s as an Aadhaar number', async (number) => {
+    await addForm();
+    await fillRequired();
+    await type(/^Aadhaar number/, number);
+    await save();
+
+    expect(field(/^Aadhaar number/)).toHaveAccessibleDescription(/not a valid Aadhaar number/);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('marks an emergency contact, and sends numbers without their spaces and dashes', async () => {
+    await addForm();
+    await fillRequired();
+    await userEvent.type(screen.getAllByLabelText(/^Alternate/)[0]!, '90000-00 002');
+    await userEvent.type(field(/^Alternate/, guardian(1)), '90000-00 004');
+    await userEvent.click(within(guardian(1)).getByRole('switch', { name: 'Emergency contact' }));
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.lastCall![0]).toMatchObject({
+      alternateNumber: '9000000002',
+      guardians: [{ alternatePhone: '9000000004', isEmergencyContact: true }],
+    });
+  });
+
+  it('sends no address and no identity when nothing of them is given', async () => {
+    masters.mockImplementation(async (list: { type: string }) =>
+      list.type === 'countries'
+        ? [
+            { id: 'in', name: 'India' },
+            { id: 'np', name: 'Nepal' },
+          ]
+        : [],
+    );
+    show('add');
+    await screen.findByRole('button', { name: 'Save' });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled'),
+    );
+    await fillRequired();
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    const sent = api.create.mock.lastCall![0] as object;
+    expect(sent).not.toHaveProperty('address');
+    expect(sent).not.toHaveProperty('identity');
+  });
+
+  it('does not send a photo that was taken off again', async () => {
+    await addForm();
+    await fillRequired();
+    await userEvent.upload(field('Student photo'), new File(['jpg'], 'me.jpg', { type: 'image/jpeg' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.lastCall![0]).not.toHaveProperty('photoFileId');
+  });
+
+  it.each([
+    ['the photo is on its way', true, () => upload.mockReturnValue(new Promise(() => {}))],
+    ['the countries are not read', false, () => masters.mockReturnValue(new Promise(() => {}))],
+  ])('does not save while %s', async (_, photo, hold) => {
+    hold();
+    show('add');
+    await screen.findByRole('button', { name: 'Save' });
+    await fillRequired();
+    if (photo) {
+      await userEvent.upload(field('Student photo'), new File(['jpg'], 'me.jpg', { type: 'image/jpeg' }));
+    }
+
+    const button = screen.getByRole('button', { name: 'Save' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    // A submit that does not come from the button is held back too.
+    fireEvent.submit(button.closest('form')!);
+    // Time enough for a save that was let through to be sent.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('says a refused phone under its number, when the whole of it is refused', async () => {
+    api.create.mockRejectedValue(
+      refused(400, 'VALIDATION_FAILED', [
+        ['mobile', 'Not a phone of that country.'],
+        ['guardians[0].phone', 'This phone is used.'],
+      ]),
+    );
+    await addForm();
+    await fillRequired();
+    await save();
+
+    await waitFor(() =>
+      expect(screen.getAllByLabelText(/^Mobile/)[0]).toHaveAccessibleDescription(
+        'Not a phone of that country.',
+      ),
+    );
+    expect(field(/^Mobile/, guardian(1))).toHaveAccessibleDescription('This phone is used.');
+    expect(screen.queryByText('VALIDATION_FAILED')).toBeNull();
+  });
+
+  it('words an Aadhaar number the server finds wrong as the app does', async () => {
+    api.create.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'refused', 'req-1', [
+        { field: 'identity.aadhaarNumber', code: 'INVALID_AADHAAR', message: 'as the server says' },
+      ]),
+    );
+    await addForm();
+    await fillRequired();
+    await type(/^Aadhaar number/, '234567890123');
+    await save();
+
+    await waitFor(() =>
+      expect(field(/^Aadhaar number/)).toHaveAccessibleDescription(/not a valid Aadhaar number/),
+    );
+  });
+
+  it('takes no date of birth of today or later', async () => {
+    await addForm();
+    expect(field(/^Date of birth/)).toHaveAttribute('max', addDays(todayIst(), -1));
+    expect(field(/^Date of birth/)).toHaveAttribute('min', '1900-01-01');
+  });
+
+  it('asks for a class first when there is no academic year', async () => {
+    years.list.mockResolvedValue([]);
+    show('add');
+
+    expect(await screen.findByText('Set up a class first')).toBeInTheDocument();
+  });
+
+  it('says when the Institution is not there any more', async () => {
+    years.list.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('add');
+
+    expect(await screen.findByText(/This Institution could not be found/)).toBeInTheDocument();
+  });
+
+  it('reads the classes again on Try again', async () => {
+    classes.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show('add');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
   it('asks for a class to be set up first', async () => {
@@ -420,6 +589,78 @@ describe('editing a student', () => {
 
     await waitFor(() => expect(field(/^Nationality/)).toHaveValue('Nepali'));
     expect(document.activeElement).toBe(field(/^First name/));
+  });
+
+  it('clears the email, the date of birth and the country that are emptied', async () => {
+    await form();
+    await userEvent.clear(field(/^Student.s email/));
+    await userEvent.clear(field(/^Date of birth/));
+    await waitFor(() => expect(field(/^Country$/)).toHaveValue('in'));
+    await userEvent.selectOptions(field(/^Country$/), '');
+    await save();
+
+    await waitFor(() => expect(api.update).toHaveBeenCalled());
+    expect(api.update.mock.lastCall![1]).toMatchObject({
+      contactEmail: null,
+      dateOfBirth: null,
+      address: { countryId: null, stateId: null, cityId: null },
+    });
+  });
+
+  it('saves against what the form started from, so that another’s change is not written over', async () => {
+    await form();
+    await type(/^Nationality/, 'x');
+    api.get.mockResolvedValue({ ...student, firstName: 'Other', version: 5 });
+    await act(() => queryClient.invalidateQueries());
+    await save();
+
+    await waitFor(() => expect(api.update).toHaveBeenCalled());
+    expect(api.update.mock.lastCall![1]).toMatchObject({ version: 4, firstName: 'Asha' });
+  });
+
+  it('keeps the form, and says so, when the record cannot be read again', async () => {
+    api.update.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    await form();
+    await type(/^Nationality/, 'x');
+    await save();
+    await screen.findByRole('button', { name: 'Reload' });
+    api.get.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(await screen.findByText(/^Could not refresh/)).toBeInTheDocument();
+    expect(field(/^Nationality/)).toHaveValue('Indianx');
+  });
+
+  it('can be saved again after a refusal', async () => {
+    api.update.mockRejectedValueOnce(refused(409, 'ADMISSION_NO_TAKEN'));
+    await form();
+    await save();
+    await screen.findByText('Another student of this Institution has this Admission ID.');
+    await save();
+
+    await waitFor(() => expect(api.update).toHaveBeenCalledTimes(2));
+  });
+
+  it('says of a student deactivated meanwhile that they are not found', async () => {
+    api.update.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await form();
+    await save();
+
+    expect(await screen.findByText(/This student could not be found/)).toBeInTheDocument();
+    expect(screen.queryByText(/The Institution, year/)).toBeNull();
+  });
+
+  it('shows the profile what was saved, and reads the list again', async () => {
+    const saved = { ...student, nationality: 'Nepali', version: 5 };
+    api.update.mockResolvedValue(saved);
+    await form();
+    const read = vi.spyOn(queryClient, 'invalidateQueries');
+    const set = vi.spyOn(queryClient, 'setQueryData');
+    await save();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(set).toHaveBeenCalledWith(['school', 'students', 'one', 'st1'], saved);
+    expect(read).toHaveBeenCalledWith({ queryKey: ['school', 'students'] });
   });
 
   it('does not edit a deactivated student', async () => {
