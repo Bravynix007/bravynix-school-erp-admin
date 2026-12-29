@@ -5,6 +5,8 @@ export const DIARY_ERRORS: ErrorWords = {
   NOT_ASSIGNED: 'errorDiaryNotAssigned',
   CURRENT_YEAR_REQUIRED: 'errorDiaryNoYear',
   NOT_FOUND: 'errorDiaryNotFound',
+  // A section that was closed: DIA-05 says so this way.
+  REFERENCE_INACTIVE: 'errorDiaryNotFound',
 };
 
 /** What DIA-02 is refused for. */

@@ -24,13 +24,19 @@ export function useDiary(institutionId: string, sectionId: string, date: string)
   return diary;
 }
 
-/** DIA-05, read each time the form is opened. */
-export function useDiarySubjects(sectionId: string) {
-  return useQuery({
+/** DIA-05, read each time the form is opened. A section refused as closed is looked for in the list again. */
+export function useDiarySubjects(institutionId: string, sectionId: string) {
+  const queryClient = useQueryClient();
+  const subjects = useQuery({
     queryKey: [...SUBJECTS_KEY, sectionId],
     queryFn: () => diaryApi.subjects(sectionId),
     gcTime: 0,
   });
+  const closed = subjects.error instanceof ApiError && subjects.error.code === 'REFERENCE_INACTIVE';
+  useEffect(() => {
+    if (closed) void queryClient.invalidateQueries({ queryKey: classesKey(institutionId) });
+  }, [closed, subjects.errorUpdatedAt, institutionId, queryClient]);
+  return subjects;
 }
 
 /**

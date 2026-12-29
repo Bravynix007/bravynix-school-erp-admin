@@ -81,7 +81,10 @@ function Sections({ institutionId, ...rights }: Rights & { institutionId: string
   const classes: DayClass[] = options.classes
     .map((schoolClass) => ({
       ...schoolClass,
-      sections: options.sections.filter((section) => section.classId === schoolClass.id),
+      // Named as the register names them: the class is chosen beside them.
+      sections: options.sections
+        .filter((section) => section.classId === schoolClass.id)
+        .map(({ id, ownName }) => ({ id, name: ownName })),
     }))
     // A teacher is given no section of a class where they have none.
     .filter((schoolClass) => schoolClass.sections.length > 0);
@@ -182,6 +185,7 @@ function Diary({
       )}
       {open && 'form' in open ? (
         <EntryDialog
+          institutionId={institutionId}
           sectionId={sectionId}
           day={day}
           entry={open.form ?? undefined}
