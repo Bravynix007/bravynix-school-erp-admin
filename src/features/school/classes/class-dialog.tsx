@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { formProblems } from '@/lib/api/field-errors';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
@@ -183,14 +184,9 @@ function ClassPicker({
   onChoose: (id: string, offersStream: boolean) => void;
 }) {
   const t = useWords();
-  const select = useRef<HTMLSelectElement>(null);
-  // The list can arrive after the dialog has opened, with the keyboard already on Cancel.
-  useEffect(() => {
-    select.current?.focus();
-  }, []);
   return (
     <Select
-      ref={select}
+      ref={focusOnArrival}
       label={t('classPredefined')}
       requiredMark
       placeholder={t('classChooseOne')}
