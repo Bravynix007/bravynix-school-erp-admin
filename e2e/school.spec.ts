@@ -1825,6 +1825,10 @@ test('an Admin writes a diary entry, changes it and deletes it', async ({ page }
 
   await main.getByRole('button', { name: 'Add entry' }).click();
   const form = page.getByRole('dialog', { name: 'Add diary entry' });
+  await expect(form.getByLabel('Subject')).toBeFocused();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  await expect(form.getByLabel('Subject')).toBeFocused();
   await form.getByLabel('Subject').selectOption('sub1');
   await form.getByLabel('Description').fill('Fractions, page 12');
   expect(await axeViolations(page)).toEqual([]);
@@ -1888,6 +1892,11 @@ test('an Admin adds a lesson to a section’s week, moves it and deletes it', as
 
   await main.getByRole('button', { name: 'Add entry' }).click();
   const form = page.getByRole('dialog', { name: 'Add entry' });
+  // The keyboard starts on the first field, whether its choices are read after the form opens or were read before.
+  await expect(form.getByLabel('Day')).toBeFocused();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  await expect(form.getByLabel('Day')).toBeFocused();
   await form.getByLabel('Day').selectOption('1');
   await form.getByLabel('Period').selectOption('p1');
   await form.getByLabel('Subject').selectOption('m');

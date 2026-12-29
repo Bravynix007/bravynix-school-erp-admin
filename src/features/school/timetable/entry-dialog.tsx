@@ -130,7 +130,8 @@ export function EntryDialog({
       onClose={onClose}
       onSubmit={submit}
     >
-      <div ref={choices} tabIndex={-1} className="rounded-md">
+      {/* Takes the keyboard only while there are no fields: a form that opens with them starts on the first. */}
+      <div ref={choices} tabIndex={ready ? undefined : -1} className="rounded-md">
         <div ref={body} className="flex flex-col gap-4">
           {failed.length > 0 ? (
             <ReadFailed
