@@ -110,7 +110,7 @@ function ClassTeacherForm({
       />
       {save.error ? <WriteFailed error={save.error} words={CLASS_TEACHER_ERRORS} /> : null}
       {/* Stays in the tab order with nothing to save, so the keyboard is not thrown to the page after a save. */}
-      <Button type="submit" variant="secondary" aria-disabled={!changed} loading={save.isPending}>
+      <Button type="submit" variant="secondary" wrap aria-disabled={!changed} loading={save.isPending}>
         {t('staffClassTeacherSave')}
       </Button>
     </form>
