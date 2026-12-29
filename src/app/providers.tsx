@@ -6,7 +6,8 @@ import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import { SessionProvider } from '@/lib/auth/session';
 
-function createQueryClient(): QueryClient {
+/** How the app reads and writes; exported for the tests of what depends on it. */
+export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {

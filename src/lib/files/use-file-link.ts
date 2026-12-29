@@ -19,6 +19,5 @@ export function useFileLink(fileId: string | null): string | undefined {
         : () => api.data<{ url: string }>(`files/${encodeURIComponent(fileId)}/download`),
     staleTime: LINK_LIFE_MS,
     gcTime: LINK_LIFE_MS,
-    retry: false,
   }).data?.url;
 }
