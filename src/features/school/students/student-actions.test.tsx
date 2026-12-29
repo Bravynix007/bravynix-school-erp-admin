@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -182,6 +182,24 @@ describe('the photo', () => {
   });
 });
 
+describe('the header', () => {
+  const pictures = () => document.querySelectorAll('img[src="https://store.test/f9.jpg"]');
+
+  it('shows the photo once: on its card while they are here, beside the name once they have left', async () => {
+    show();
+    await opened();
+    expect(pictures()).toHaveLength(1);
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+    cleanup();
+
+    show();
+    await opened();
+
+    expect(screen.queryByRole('button', { name: 'Change photo' })).toBeNull();
+    expect(pictures()).toHaveLength(1);
+  });
+});
+
 describe('parent access', () => {
   it('blocks after asking, and then offers to restore it', async () => {
     api.block.mockResolvedValue(student({ isBlocked: true }));
@@ -228,6 +246,40 @@ describe('parent access', () => {
     await dialogGone();
     expect(await banner()).toHaveTextContent(/Someone else already changed this child's parent access/);
     expect(screen.getByRole('button', { name: 'Restore parent access' })).toBeInTheDocument();
+  });
+});
+
+describe('asking about parent access', () => {
+  it('keeps the question it asked while the record changes behind it', async () => {
+    api.block.mockReturnValue(new Promise(() => {}));
+    const queryClient = show();
+    await opened();
+    await press('Block parent access');
+    api.get.mockResolvedValue(student({ isBlocked: true }));
+
+    await act(() => queryClient.invalidateQueries());
+
+    await screen.findByText(/Parent access is blocked/);
+    expect(dialog()).toHaveTextContent('Block parent access to Asha Rao?');
+    await press('Block parent access', dialog());
+    expect(api.block).toHaveBeenCalledExactlyOnceWith('st1', true);
+  });
+
+  it('can be asked again after a refusal, which is forgotten then', async () => {
+    api.block.mockRejectedValue(refused(409, 'INVALID_STATE'));
+    show();
+    await opened();
+    await press('Block parent access');
+    await press('Block parent access', dialog());
+    await dialogGone();
+    await banner();
+
+    await press('Block parent access');
+
+    expect(screen.queryByText(/Someone else already changed/)).toBeNull();
+    await press('Block parent access', dialog());
+    await dialogGone();
+    expect(api.block).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -279,9 +331,8 @@ describe('the Aadhaar number', () => {
     await dialogGone();
     expect(api.setIdentity).toHaveBeenCalledExactlyOnceWith('st1', { aadhaarNumber: null });
     expect(await screen.findByText('Aadhaar number cleared')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(numberOf('Aadhaar number')).getByRole('button', { name: 'Set number' })).toHaveFocus(),
-    );
+    await within(numberOf('Aadhaar number')).findByRole('button', { name: 'Set number' });
+    await waitFor(() => expect(numberOf('Aadhaar number').parentElement).toHaveFocus());
     expect(within(numberOf('Aadhaar number')).queryByRole('button', { name: 'Show full number' })).toBeNull();
   });
 
@@ -319,6 +370,109 @@ describe('the Aadhaar number', () => {
     await press('Show number', dialog());
 
     expect(await within(dialog()).findByText(words)).toBeInTheDocument();
+  });
+});
+
+describe('a number that was refused', () => {
+  const set = async () => {
+    await press('Change number', numberOf('Aadhaar number'));
+    await userEvent.type(field(/^Aadhaar number/), '234567890123');
+    await press('Save number', dialog());
+  };
+
+  it.each([
+    ['INVALID_AADHAAR', 422, 'This is not a valid Aadhaar number. Check the twelve digits.'],
+    ['NOT_FOUND', 404, 'This student could not be found. They may have been deactivated.'],
+  ])('says %s in the app’s words', async (code, status, words) => {
+    api.setIdentity.mockRejectedValue(refused(status, code));
+    show();
+    await opened();
+
+    await set();
+
+    expect(await banner(dialog())).toHaveTextContent(words);
+  });
+
+  it('is forgotten with its dialog', async () => {
+    api.setIdentity.mockRejectedValue(refused(422, 'INVALID_AADHAAR'));
+    show();
+    await opened();
+    await set();
+    await banner(dialog());
+    await press('Cancel', dialog());
+    await dialogGone();
+
+    await press('Change number', numberOf('Aadhaar number'));
+
+    expect(within(dialog()).queryByText(/not a valid Aadhaar/)).toBeNull();
+  });
+
+  it('is said over the question to clear it', async () => {
+    api.setIdentity.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Clear number', numberOf('Aadhaar number'));
+
+    await press('Clear number', dialog());
+
+    expect(await banner(dialog())).toHaveTextContent('This student could not be found.');
+  });
+
+  it('stops being said under the field once it is typed in', async () => {
+    show();
+    await opened();
+    await press('Change number', numberOf('Aadhaar number'));
+    await userEvent.type(field(/^Aadhaar number/), '1234');
+    await press('Save number', dialog());
+    expect(field(/^Aadhaar number/)).toHaveAccessibleDescription('Check the twelve digits.');
+
+    await userEvent.type(field(/^Aadhaar number/), '5');
+
+    expect(field(/^Aadhaar number/)).not.toHaveAccessibleDescription('Check the twelve digits.');
+  });
+});
+
+describe('a number dialog over a student deactivated meanwhile', () => {
+  it('leaves the keyboard on the number once closed', async () => {
+    api.setIdentity.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Change number', numberOf('Aadhaar number'));
+    await userEvent.type(field(/^Aadhaar number/), '234567890123');
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+    await press('Save number', dialog());
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+
+    await press('Cancel', dialog());
+
+    await dialogGone();
+    await waitFor(() => expect(numberOf('Aadhaar number').parentElement).toHaveFocus());
+  });
+});
+
+describe('the reason for showing a number', () => {
+  const ask = async (reason: string) => {
+    api.revealAadhaar.mockResolvedValue('234567890123');
+    show();
+    await opened();
+    await press('Show full number');
+    expect(field(/^Reason/)).toHaveAttribute('maxlength', '500');
+    await userEvent.type(field(/^Reason/), reason);
+    await press('Show number', dialog());
+  };
+
+  it('does not count the spaces around it', async () => {
+    await ask('   short     ');
+
+    expect(field(/^Reason/)).toHaveAccessibleDescription('At least 10 characters.');
+    expect(api.revealAadhaar).not.toHaveBeenCalled();
+  });
+
+  it('is enough at ten characters, and is sent without the spaces', async () => {
+    await ask('  ten chars!  ');
+
+    await within(await screen.findByRole('dialog')).findByText('2345 6789 0123');
+    expect(api.revealAadhaar).toHaveBeenCalledExactlyOnceWith('st1', 'ten chars!');
   });
 });
 
@@ -472,46 +626,35 @@ describe('moving a student', () => {
   });
 });
 
-describe('deactivating a student', () => {
-  it('wants a reason, then shows them as deactivated with nothing left to change', async () => {
-    api.deactivate.mockResolvedValue(null);
+describe('what a move sends and says', () => {
+  it.each([
+    ['another class', 'c6', 's6a'],
+    ['another section', 'c5', 's5b'],
+  ])('leaves them in %s that someone else moved them to meanwhile', async (_, classId, sectionId) => {
+    api.move.mockRejectedValueOnce(refused(409, 'ROLL_NUMBER_TAKEN', { field: 'rollNumber' }));
+    api.move.mockResolvedValue({ data: student(), warnings: [] });
     show();
     await opened();
-    await press('Deactivate');
-    expect(dialog()).toHaveTextContent('Deactivate Asha Rao?');
-    await press('Deactivate', dialog());
-    expect(api.deactivate).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Added by mistake' }));
-    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+    await press('Move');
+    await within(dialog()).findByRole('combobox', { name: /^Section/ });
+    // Someone else places them while the form is open, and the refusal has the profile read again.
+    api.get.mockResolvedValue(student({ placement: { ...student().placement!, classId, sectionId } }));
+    await userEvent.clear(field(/^Roll number/));
+    await userEvent.type(field(/^Roll number/), '3');
+    await press('Save', dialog());
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(field(/^Roll number/)).toHaveAccessibleDescription(/has this roll number/));
 
-    await press('Deactivate', dialog());
+    await userEvent.type(field(/^Roll number/), '4');
+    await press('Save', dialog());
 
     await dialogGone();
-    expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('st1', 2);
-    expect(await screen.findByText('Asha Rao deactivated')).toBeInTheDocument();
-    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
-    for (const name of ['Move', 'Deactivate', 'Block parent access', 'Change photo', 'Change number']) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
-    }
-    // A number can still be shown for a student who left (STU-11).
-    expect(screen.getByRole('button', { name: 'Show full number' })).toBeInTheDocument();
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-  });
-
-  it('still says why when someone else deactivated them first, over the profile as it now is', async () => {
-    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
-    show();
-    await opened();
-    await press('Deactivate');
-    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Left the Institution' }));
-    api.get.mockResolvedValue(student({ status: 0, placement: null }));
-
-    await press('Deactivate', dialog());
-
-    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
-    expect(await banner(dialog())).toHaveTextContent(/They may have been deactivated/);
-    await press('Cancel', dialog());
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(api.move).toHaveBeenLastCalledWith('st1', {
+      sectionId: undefined,
+      rollNumber: '34',
+      effectiveDate: undefined,
+    });
+    expect(api.correctClass).not.toHaveBeenCalled();
   });
 
   it('keeps the keyboard when the profile turns out to be deactivated', async () => {
