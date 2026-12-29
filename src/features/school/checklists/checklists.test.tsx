@@ -470,9 +470,11 @@ describe('adding a checklist', () => {
     openAdd();
     expect(title()).toHaveAttribute('maxLength', '150');
     expect(point(1)).toHaveAttribute('maxLength', '500');
-    for (let index = 0; index < 99; index += 1) fireEvent.click(button('checklistAddAnotherPoint'));
-    expect(button('checklistAddAnotherPoint')).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(button('checklistAddAnotherPoint'));
+    // Found once: looking for it by its role again over a hundred rows is what a slow machine times out on.
+    const add = button('checklistAddAnotherPoint');
+    for (let index = 0; index < 99; index += 1) fireEvent.click(add);
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(add);
     expect(removers()).toHaveLength(100);
   });
 
