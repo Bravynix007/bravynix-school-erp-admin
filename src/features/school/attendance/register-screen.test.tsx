@@ -1,5 +1,5 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -297,6 +297,56 @@ describe('taking a register', () => {
     expect(api.roster).toHaveBeenCalledTimes(1);
     expect(summary(2, 3)).toBeInTheDocument();
   });
+});
+
+describe('a second press before the screen has drawn the first', () => {
+  /** Both presses land in one task, so no button is disabled between them. */
+  const pressBoth = (first: HTMLElement, second: HTMLElement) =>
+    act(() => {
+      first.click();
+      second.click();
+    });
+  const markButton = async (name: string, mark: Parameters<typeof inEnglish>[0]) =>
+    (await marksOf(name)).getByRole('button', { name: inEnglish(mark) });
+
+  it.each(['the button again', 'a mark'])(
+    'still says how a send ended, when the second is on %s',
+    async (on) => {
+      api.submit.mockRejectedValue(ApiError.network(null));
+      show();
+      const absent = await markButton('Asha Rao', 'attendanceMarkAbsent');
+      const send = button('attendanceSubmit');
+
+      await pressBoth(send, on === 'a mark' ? absent : send);
+
+      expect(await banner('errorNetwork')).toBeInTheDocument();
+      expect(api.submit).toHaveBeenCalledTimes(1);
+      // A mark waits for the send under way, as it does once the screen has drawn it.
+      expect(summary(3, 3)).toBeInTheDocument();
+
+      // And the next send goes: the first one is not held for ever.
+      await userEvent.click(send);
+      await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(2));
+    },
+  );
+
+  it.each(['attendanceSaveCorrections', 'attendanceVoid'] as const)(
+    'still says a correction was saved, when the second is on %s',
+    async (on) => {
+      held = taken();
+      api.correct.mockImplementation(async () => {
+        held = taken({ existingSession: { ...session, version: 5 } });
+      });
+      show();
+      await press('Asha Rao', 'attendanceMarkLate');
+
+      await pressBoth(button('attendanceSaveCorrections'), button(on));
+
+      expect(await screen.findByText(inEnglish('attendanceCorrected'))).toBeInTheDocument();
+      expect(api.correct).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe('a register already taken', () => {
