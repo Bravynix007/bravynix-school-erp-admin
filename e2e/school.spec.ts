@@ -1656,7 +1656,9 @@ test('an Admin keeps documents with a staff member', async ({ page }) => {
   ]);
 });
 
-test('an Owner chooses the subjects, other Institutions and Admin access of a staff member', async ({ page }) => {
+test('an Owner chooses the subjects, other Institutions and Admin access of a staff member', async ({
+  page,
+}) => {
   const account = await schoolApi(page);
   account.userType = 2;
   account.activeContext = owner;
