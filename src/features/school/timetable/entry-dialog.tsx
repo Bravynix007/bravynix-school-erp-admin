@@ -13,7 +13,7 @@ import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { fullName } from '../display-name';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { SaveRefused } from '../save-refused';
 import { useSubjects } from '../subjects/use-subjects';
 import { useTimeSlots } from '../time-slots/use-time-slots';
@@ -137,7 +137,7 @@ export function EntryDialog({
             <ReadFailed
               error={failed[0]!.error}
               words={ENTRY_ERRORS}
-              onRetry={() => void Promise.all(failed.map((read) => read.refetch())).then(rescue)}
+              onRetry={() => void retryFailed(failed).then(rescue)}
             />
           ) : slots.data?.length === 0 ? (
             <EmptyState

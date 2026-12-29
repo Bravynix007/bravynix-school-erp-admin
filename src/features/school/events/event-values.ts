@@ -69,6 +69,17 @@ export function eventDayRange(existing: SchoolEvent | undefined, today: string) 
   };
 }
 
+/**
+ * Whether every class ticked has stopped being offered, one of them ticked in this form: sent like that, a holiday for
+ * a few classes would be every class's. Classes that are only stored do not count, as they are left where they are.
+ */
+export function classTicksGone(values: EventValues, classes: ClassChoice[], existing?: SchoolEvent): boolean {
+  const offered = new Set(classes.map((choice) => choice.id));
+  const stored = new Set(existing?.holidayPredefinedClassIds);
+  const ticked = [...values.classIds];
+  return !ticked.some((id) => offered.has(id)) && ticked.some((id) => !stored.has(id));
+}
+
 /** What is wrong before anything is sent, `halves` being the dates only partly typed. */
 export function eventProblems(
   t: Translate,
@@ -77,11 +88,14 @@ export function eventProblems(
     institutionId,
     days,
     halves,
+    ticksGone,
   }: {
     /** The Institution of a new event of one, '' while none is chosen; null where none is to be chosen. */
     institutionId: string | null;
     days: { min: string; max: string };
     halves: Record<string, string>;
+    /** As `classTicksGone` has it. */
+    ticksGone: boolean;
   },
 ) {
   const required = t('errorFieldRequired');
@@ -102,6 +116,8 @@ export function eventProblems(
     holidayType: values.isHoliday && values.holidayType === null && required,
     holidayForStudents:
       values.isHoliday && !values.forStudents && !values.forStaff && t('errorEventHolidayWho'),
+    holidayPredefinedClassIds:
+      values.isHoliday && values.forStudents && ticksGone && t('errorReferenceInactive'),
   });
 }
 
