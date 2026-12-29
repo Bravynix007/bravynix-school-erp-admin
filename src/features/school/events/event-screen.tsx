@@ -1,41 +1,48 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
-import { createElement, Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createElement, Suspense, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { KeyValueList } from '@/components/ui/key-value-list';
+import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { ROLE } from '@/lib/auth/me';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
+import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
+import { DeactivateDialog } from '../deactivate-dialog';
 import { DetailCard, given } from '../details';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { StaffOnly } from '../setup-only';
-import { EVENT_ERRORS } from './errors';
+import { useSchoolToast } from '../toast';
+import { EVENT_ERRORS, EVENT_WRITE_ERRORS } from './errors';
+import { EventScopeDialog } from './event-scope-dialog';
 import { AUDIENCE_WORDS, eventDays, eventIcon, HOLIDAY_TYPE_WORDS, SCOPE_WORDS } from './event-text';
-import { eventsMonthHref } from './events-href';
+import { eventEditHref, eventsMonthHref } from './events-href';
 import type { SchoolEvent } from './types';
-import { useEvent } from './use-events';
+import { useDeleteEvent, useEvent } from './use-events';
 
-/** One event or holiday (EVT-03). */
+/** One event or holiday (EVT-03), with what may be done with it (EVT-04 to EVT-06). */
 export function EventScreen() {
   return (
     <StaffOnly>
-      {() => (
+      {(role) => (
         // `useSearchParams` needs a Suspense boundary in a static export.
         <Suspense fallback={<CardsSkeleton />}>
-          <FromAddress />
+          <FromAddress owner={role.roleCode === ROLE.societyOwner} />
         </Suspense>
       )}
     </StaffOnly>
   );
 }
 
-function FromAddress() {
+function FromAddress({ owner }: { owner: boolean }) {
   const t = useWords();
   const id = useSearchParams().get('id');
   if (!id) {
@@ -46,16 +53,17 @@ function FromAddress() {
       </>
     );
   }
-  return <Event key={id} id={id} />;
+  return <Event key={id} id={id} owner={owner} />;
 }
 
 /** The title and the way back to the list, on the event's own month once it is known. */
-function Heading({ event }: { event?: SchoolEvent }) {
+function Heading({ event, actions }: { event?: SchoolEvent; actions?: ReactNode }) {
   const t = useWords();
   const title = event?.title ?? t('eventsTitle');
   return (
     <PageHeader
       title={title}
+      actions={actions}
       status={event?.isHoliday ? <StatusChip tone="info" label={t('eventHolidayTag')} /> : undefined}
       breadcrumb={
         <Breadcrumbs
@@ -70,16 +78,25 @@ function Heading({ event }: { event?: SchoolEvent }) {
   );
 }
 
-function Event({ id }: { id: string }) {
+function Event({ id, owner }: { id: string; owner: boolean }) {
   const query = useEvent(id);
-  // Try again goes once the event is read.
-  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
+  const [asked, setAsked] = useState<Asked>(null);
   // An event that was removed is not shown from what was read before.
   const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
   const read = gone ? undefined : query.data;
+  // A dialog stays until it is closed, also when a refusal has shown that the person may no longer change the event:
+  // it says why.
+  const acting = read !== undefined && (read.canEdit || asked !== null);
+  // The keyboard stays on the page when the buttons go, and when Try again does.
+  const [page, rescue] = useFocusWhenGone<HTMLDivElement>(acting);
   return (
     <div ref={page} tabIndex={-1} className="rounded-md">
-      <Heading event={read} />
+      <Heading
+        event={read}
+        actions={
+          acting ? <Actions event={read} owner={owner} asked={asked} setAsked={setAsked} /> : undefined
+        }
+      />
       {read ? (
         <div className="flex max-w-3xl flex-col gap-4">
           {query.isError ? <RefreshFailed /> : null}
@@ -96,6 +113,77 @@ function Event({ id }: { id: string }) {
         <CardsSkeleton />
       )}
     </div>
+  );
+}
+
+/** The dialog that is open. */
+type Asked = 'delete' | 'move' | null;
+
+/** Edit and Delete, and for an Owner where the event belongs. */
+function Actions({
+  event,
+  owner,
+  asked,
+  setAsked,
+}: {
+  event: SchoolEvent;
+  owner: boolean;
+  asked: Asked;
+  setAsked: (asked: Asked) => void;
+}) {
+  const t = useWords();
+  const router = useRouter();
+  const toast = useSchoolToast();
+  const remove = useDeleteEvent(event.id);
+  const oneAtATime = useOneAtATime();
+  const close = () => setAsked(null);
+  return (
+    <>
+      {event.canEdit ? (
+        <>
+          <LinkButton href={eventEditHref(event.id)} variant="secondary">
+            {t('eventEdit')}
+          </LinkButton>
+          {owner ? (
+            <Button variant="secondary" onClick={() => setAsked('move')}>
+              {t('eventScopeChange')}
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              remove.reset();
+              setAsked('delete');
+            }}
+          >
+            {t('eventDelete')}
+          </Button>
+        </>
+      ) : null}
+      {asked === 'move' ? <EventScopeDialog event={event} onClose={close} /> : null}
+      <DeactivateDialog
+        open={asked === 'delete'}
+        title={t('eventDeleteTitle')}
+        consequence={t('eventDeleteMessage')}
+        confirmLabel={t('eventDeleteConfirm')}
+        pending={remove.isPending}
+        error={remove.error}
+        words={EVENT_WRITE_ERRORS}
+        // Held once it has gone through: the page is on its way out.
+        onConfirm={() =>
+          oneAtATime((release) =>
+            remove.mutate(undefined, {
+              onSuccess: () => {
+                toast(t('eventDeleted'));
+                router.replace(eventsMonthHref(event.startDate));
+              },
+              onError: release,
+            }),
+          )
+        }
+        onCancel={close}
+      />
+    </>
   );
 }
 

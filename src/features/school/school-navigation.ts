@@ -3,6 +3,7 @@ import {
   IconBook,
   IconCalendarCheck,
   IconCalendarEvent,
+  IconCalendarStar,
   IconCalendarWeek,
   IconChalkboard,
   IconChartBar,
@@ -30,6 +31,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
   const daily = [
     { label: t('attendanceTitle'), href: '/school/attendance', icon: IconCalendarCheck },
     { label: t('diaryTitle'), href: '/school/diary', icon: IconNotebook },
+    { label: t('eventsTitle'), href: '/school/events', icon: IconCalendarStar },
   ] as const;
   if (roleCode === ROLE.teacherStaff) {
     everyone.splice(

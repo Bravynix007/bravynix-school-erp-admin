@@ -11,7 +11,7 @@ import type { Mark, MarkChange, NewRegister } from './types';
 const WRITE_KEY = ['school', 'attendance', 'write'] as const;
 
 /** Every student's months and days, which a change to any register may have changed. */
-const STUDENT_KEY = ['school', 'attendance', 'student'] as const;
+export const STUDENT_KEY = ['school', 'attendance', 'student'] as const;
 
 const SECTIONS_KEY = ['school', 'attendance', 'sections'] as const;
 

@@ -1,5 +1,6 @@
 'use client';
 
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { ApiError } from '@/lib/api/api-error';
@@ -32,3 +33,10 @@ export function ReadFailed({
     />
   );
 }
+
+/**
+ * Try again for a page that reads more than one list: every one that failed is read again. With only one read, the
+ * next one's message would be left where the first was.
+ */
+export const retryFailed = (reads: Pick<UseQueryResult, 'isError' | 'refetch'>[]) =>
+  Promise.all(reads.filter((read) => read.isError).map((read) => read.refetch()));

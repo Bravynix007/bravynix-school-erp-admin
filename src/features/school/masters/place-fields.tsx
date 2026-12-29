@@ -2,7 +2,7 @@
 
 import { Select } from '@/components/ui/select';
 import { useWords } from '@/words/words';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { masterOptions } from './master-options';
 import { useMasterEntries } from './use-masters';
 
@@ -74,7 +74,7 @@ export function PlaceFields({
       />
       {failed ? (
         <div className="sm:col-span-2">
-          <ReadFailed error={failed.error} onRetry={() => void failed.refetch()} />
+          <ReadFailed error={failed.error} onRetry={() => void retryFailed([countries, states, cities])} />
         </div>
       ) : null}
     </>

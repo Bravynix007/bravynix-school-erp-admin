@@ -3,10 +3,12 @@
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
+import { LinkButton } from '@/components/ui/link-button';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
+import { ROLE } from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
-import { useUrlState } from '@/lib/hooks/use-url-state';
+import { useUrlState, useWrittenQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { isMonth, MonthStepper } from '../month-calendar';
@@ -14,7 +16,7 @@ import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { StaffOnly } from '../setup-only';
 import { EventRow } from './event-row';
-import { eventHref } from './events-href';
+import { eventAddHref, eventHref } from './events-href';
 import { useEvents } from './use-events';
 
 /** Which of a month's events are listed. */
@@ -28,9 +30,13 @@ export function EventsScreen() {
   const t = useWords();
   return (
     <StaffOnly>
-      {() => (
+      {(role) => (
         <>
-          <PageHeader title={t('eventsTitle')} />
+          <PageHeader
+            title={t('eventsTitle')}
+            // An Owner and an Admin add events; each event says whether the person may change it.
+            actions={role.roleCode === ROLE.teacherStaff ? undefined : <AddEvent />}
+          />
           {/* The month and filter are read from the address, which a static export only has in the browser. */}
           <Suspense fallback={<CardsSkeleton />}>
             <Month />
@@ -39,6 +45,11 @@ export function EventsScreen() {
       )}
     </StaffOnly>
   );
+}
+
+function AddEvent() {
+  const t = useWords();
+  return <LinkButton href={eventAddHref(useWrittenQuery())}>{t('eventAdd')}</LinkButton>;
 }
 
 function Month() {

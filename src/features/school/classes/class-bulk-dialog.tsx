@@ -102,7 +102,7 @@ export function ClassBulkDialog({
                 <Checkbox
                   key={choice.id}
                   ref={choice.id === first ? focusOnArrival : undefined}
-                  label={<span className="wrap-anywhere">{choice.name}</span>}
+                  label={choice.name}
                   hint={added.has(choice.id) ? t('classBulkAlready') : undefined}
                   disabled={added.has(choice.id)}
                   checked={ticked.has(choice.id) && !added.has(choice.id)}

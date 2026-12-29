@@ -3,13 +3,16 @@
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { schoolMastersApi, type MasterList } from './masters-api';
 
+/** Everything read of the shared lists starts with this. */
+export const MASTERS_KEY = ['school', 'masters'] as const;
+
 /** The API lets an answer be used for five minutes. */
-const FRESH_FOR_MS = 5 * 60_000;
+export const FRESH_FOR_MS = 5 * 60_000;
 
 /** One shared list, or nothing while the parent it hangs on is not chosen (`null`). */
 export function useMasterEntries(list: MasterList | null) {
   return useQuery({
-    queryKey: ['school', 'masters', list],
+    queryKey: [...MASTERS_KEY, list],
     queryFn: list === null ? skipToken : () => schoolMastersApi.list(list),
     staleTime: FRESH_FOR_MS,
   });

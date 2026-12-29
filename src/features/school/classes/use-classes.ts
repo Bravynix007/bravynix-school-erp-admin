@@ -1,8 +1,9 @@
 'use client';
 
 import { skipToken, useQuery } from '@tanstack/react-query';
+import { FRESH_FOR_MS, MASTERS_KEY } from '../masters/use-masters';
 import { useListChange } from '../use-list-change';
-import { classChoices } from './class-choices';
+import { allClassChoices, classChoices } from './class-choices';
 import { classesApi } from './classes-api';
 import type { ClassFields, SchoolClass } from './types';
 
@@ -24,6 +25,15 @@ export function useClassChoices(institutionId: string, wanted = true) {
     queryKey: [...classesKey(institutionId), 'choices'],
     queryFn: wanted ? () => classChoices(institutionId) : skipToken,
     refetchOnMount: 'always',
+  });
+}
+
+/** Every predefined class, for a choice that is not of one Institution's. */
+export function useAllClassChoices() {
+  return useQuery({
+    queryKey: [...MASTERS_KEY, 'all-classes'],
+    queryFn: allClassChoices,
+    staleTime: FRESH_FOR_MS,
   });
 }
 

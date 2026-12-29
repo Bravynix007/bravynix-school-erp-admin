@@ -210,6 +210,9 @@ const EVENTS = [
     holidayForStudents: false,
     holidayForStaff: false,
     holidayPredefinedClassIds: [],
+    institutionId: 'i1',
+    canEdit: true,
+    version: 1,
   },
   {
     id: 'e2',
@@ -228,6 +231,9 @@ const EVENTS = [
     holidayForStudents: true,
     holidayForStaff: true,
     holidayPredefinedClassIds: ['pc1', 'pc2'],
+    institutionId: null,
+    canEdit: true,
+    version: 1,
   },
 ];
 const ADMIN_HOME = {
@@ -671,6 +677,8 @@ async function schoolApi(page: Page) {
         : [
             { id: 'p6', name: 'Class 6' },
             { id: 'p7', name: 'Class 7' },
+            // As long as a name may be, with nowhere to break it.
+            { id: 'p8', name: 'Vidyaratna'.repeat(6) },
           ],
     ),
   );
@@ -837,6 +845,110 @@ test('the events of a month are reached from Home, narrowed to the holidays and 
   await expect(page).toHaveURL(/\/school\/events\/\?month=2027-01$/);
 });
 
+test('an Admin adds a holiday, changes it and deletes it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T09:00:00+05:30'));
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { method: string; body: unknown }[] = [];
+  let held = { ...EVENTS[0]!, id: 'e9', title: 'Republic Day', version: 1 };
+  await mockApi(
+    page,
+    'events',
+    (route) => {
+      sent.push({ method: 'POST', body: route.request().postDataJSON() });
+      return envelope(held);
+    },
+    201,
+  );
+  await mockApi(page, 'events/e9', (route) => {
+    const method = route.request().method();
+    if (method !== 'GET') sent.push({ method, body: route.request().postDataJSON() });
+    if (method === 'PATCH') held = { ...held, version: 2 };
+    return envelope(held);
+  });
+
+  await page.goto('/school/events/?month=2027-01');
+  await page.getByRole('link', { name: 'Add event' }).click();
+  await expect(page).toHaveTitle('Add event · Bravynix ERP');
+  await page.getByLabel('Title').fill('Republic Day');
+  await page.getByRole('combobox', { name: /^Institution/ }).selectOption('i1');
+  // The end follows a later start.
+  await page.getByLabel('Starts').fill('2027-01-26');
+  await expect(page.getByLabel('Ends')).toHaveValue('2027-01-26');
+  await page.getByLabel('Duration').fill('1 Day Holiday');
+  await page.getByRole('checkbox', { name: 'This is a holiday' }).check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  // The first thing missing takes the keyboard.
+  await expect(page.getByLabel('Kind of holiday')).toBeFocused();
+  await expect(page.getByText('Choose who the holiday is for.')).toBeVisible();
+  await page.getByLabel('Kind of holiday').selectOption('1');
+  await page.getByRole('checkbox', { name: 'Students' }).check();
+  await page.getByRole('checkbox', { name: 'Class 6' }).check();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page).toHaveURL(/\/school\/events\/\?month=2027-01$/);
+  await expect(page.getByText('Event saved')).toBeVisible();
+  expect(sent[0]).toMatchObject({
+    method: 'POST',
+    body: {
+      title: 'Republic Day',
+      startDate: '2027-01-26',
+      endDate: '2027-01-26',
+      isHoliday: true,
+      holidayType: 1,
+      holidayPredefinedClassIds: ['p6'],
+      scope: 2,
+      institutionId: 'i1',
+    },
+  });
+
+  await page.goto('/school/events/view/?id=e9');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('link', { name: 'Edit event' }).click();
+  await page.getByLabel('Venue').fill('Main ground');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/school\/events\/view\/\?id=e9$/);
+  expect(sent[1]).toMatchObject({ method: 'PATCH', body: { version: 1, venue: 'Main ground' } });
+
+  await page.getByRole('button', { name: 'Delete event' }).click();
+  const dialog = page.getByRole('dialog');
+  // Enter must not delete by accident.
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(/\/school\/events\/\?month=2027-01$/);
+  expect(sent[2]).toMatchObject({ method: 'DELETE' });
+});
+
+test('an Owner moves an event, the keyboard starting on the first choice each time', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  let moved: unknown;
+  await mockApi(page, 'events/e1/scope', (route) => {
+    moved = route.request().postDataJSON();
+    return envelope({ ...EVENTS[0]!, scope: 1, institutionId: null, version: 2 });
+  });
+
+  await page.goto('/school/events/view/?id=e1');
+  const dialog = page.getByRole('dialog');
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Change where it belongs' }).click();
+    await expect(dialog.getByLabel('Belongs to')).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByLabel('Belongs to').selectOption('1');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  expect(moved).toEqual({ version: 1, scope: 1 });
+});
+
 test('each kind of person is sent from the other’s pages to their own', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -850,6 +962,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Home',
     'Attendance',
     'Diary',
+    'Events',
     'Notifications',
     'Profile',
     'Institutions',
@@ -954,6 +1067,9 @@ const SCHOOL_PAGES = {
     'events?month=2027-01',
     'events/view/?id=e1',
     'events/view/?id=e2',
+    'events/add',
+    'events/edit/?id=e1',
+    'events/edit/?id=e2',
   ],
 };
 
@@ -1030,6 +1146,13 @@ for (const [width, height] of [
           if (path.startsWith('events/view')) {
             await expect(page.getByRole('main').locator('dd').first()).toBeVisible();
           }
+          // The form of an event is measured with its fields, the holiday's classes included.
+          if (path.startsWith('events/add') || path.startsWith('events/edit')) {
+            await expect(page.getByRole('main').locator('input[type="date"]')).toHaveCount(2);
+          }
+          if (path === 'events/edit/?id=e2') {
+            await expect(page.getByRole('main').locator('fieldset')).toHaveCount(2);
+          }
           // A diary is measured with its entry.
           if (path.startsWith('diary')) {
             await expect(page.getByRole('main').getByRole('article')).toBeVisible();
@@ -1049,7 +1172,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(14);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(15);
         expect(await axeViolations(page)).toEqual([]);
       }
     });

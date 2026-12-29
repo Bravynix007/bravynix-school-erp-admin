@@ -229,6 +229,7 @@ describe('the school frame and Profile', () => {
       'Home',
       'Attendance',
       'Diary',
+      'Events',
       'Notifications',
       'Profile',
       'Institutions',

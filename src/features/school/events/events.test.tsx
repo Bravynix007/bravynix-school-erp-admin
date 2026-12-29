@@ -64,6 +64,9 @@ const event = (overrides: Partial<SchoolEvent> = {}): SchoolEvent => ({
   holidayForStudents: false,
   holidayForStaff: false,
   holidayPredefinedClassIds: [],
+  institutionId: 'i1',
+  canEdit: false,
+  version: 3,
   ...overrides,
 });
 
@@ -77,6 +80,7 @@ const vacation = (overrides: Partial<SchoolEvent> = {}): SchoolEvent =>
     endDate: '2026-11-22',
     durationLabel: '3 Days Holiday',
     scope: 1,
+    institutionId: null,
     presetImageCode: null,
     isHoliday: true,
     holidayType: 2,

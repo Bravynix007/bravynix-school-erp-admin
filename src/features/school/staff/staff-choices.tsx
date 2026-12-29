@@ -141,7 +141,7 @@ function ChoiceCard({
               return (
                 <li key={choice.id}>
                   <Checkbox
-                    label={<span className="wrap-anywhere">{choice.name}</span>}
+                    label={choice.name}
                     checked={checked}
                     // What is on its way is left as it is: the answer would undo a tick made meanwhile.
                     disabled={save.isPending || (full && !checked)}

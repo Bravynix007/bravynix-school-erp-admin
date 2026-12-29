@@ -25,7 +25,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         {...rest}
       />
       <div className="min-w-0">
-        <label htmlFor={inputId} className="cursor-pointer text-body text-ink">
+        <label htmlFor={inputId} className="cursor-pointer text-body wrap-anywhere text-ink">
           {label}
         </label>
         {hint ? (
