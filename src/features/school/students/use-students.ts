@@ -152,6 +152,23 @@ export function usePromote() {
   );
 }
 
+/** GDN-02. */
+export function useAddGuardian(studentId: string) {
+  return useStudentWrite((body: NewGuardian) => studentsApi.addGuardian(studentId, body));
+}
+
+/** GDN-03. */
+export function useChangeGuardian() {
+  return useStudentWrite(({ id, body }: { id: string; body: GuardianChange }) =>
+    studentsApi.updateGuardian(id, body),
+  );
+}
+
+/** GDN-04. */
+export function useRemoveGuardian() {
+  return useStudentWrite((guardianId: string) => studentsApi.removeGuardian(guardianId));
+}
+
 /** STU-05. */
 export function useDeactivateStudent(id: string) {
   return useStudentWrite((reason: LeavingReason) => studentsApi.deactivate(id, reason), { placed: true });
