@@ -14,5 +14,7 @@
   "webUnreachableBody": "We couldn't check your sign-in. Check your connection and try again.",
   "webAds": "Advertisements",
   "webChildFeesOnly": "{child} has left the school. Fees are shown in the phone app.",
-  "webBreadcrumb": "Breadcrumb"
+  "webBreadcrumb": "Breadcrumb",
+  "webDates": "Dates",
+  "webActions": "Actions"
 }

@@ -1,16 +1,17 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import type { LinkedChild, Me, RoleContext } from '@/lib/auth/auth-api';
 import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
-import { useInstitutions } from '../institutions/use-institutions';
-import { ReadFailed } from '../read-failed';
+import {
+  InstitutionSwitcher,
+  NoInstitution,
+  useChosenInstitution,
+} from '../institutions/institution-switcher';
 import { useRememberedChoice } from '../remembered-choice';
-import { CardsSkeleton } from '../cards-skeleton';
 import { BlockedNotice, SocietyBlocks } from './blocks-notice';
 import { HomeFrame, ScopedHome } from './home-cards';
 
@@ -54,29 +55,11 @@ export function HomeScreen({ me }: { me: Me }) {
 }
 
 function InstitutionHome({ me, active, notices }: { me: Me; active: RoleContext; notices: ReactNode }) {
-  const t = useWords();
-  const institutions = useInstitutions();
-  const list = institutions.data ?? [];
-  const [selected, choose] = useRememberedChoice(
-    `institution.${active.societyId ?? ''}`,
-    list,
-    (item) => item.id,
-    list[0],
-  );
+  const { query, selected, choose } = useChosenInstitution(active.societyId);
   if (!selected) {
     return (
       <HomeFrame me={me} lead={notices}>
-        {institutions.isPending ? <CardsSkeleton /> : null}
-        {institutions.isError ? (
-          <ReadFailed
-            error={institutions.error}
-            notFound={t('errorInstitutionNotFound')}
-            onRetry={() => void institutions.refetch()}
-          />
-        ) : null}
-        {institutions.isSuccess ? (
-          <EmptyState title={t('institutionsEmptyTitle')} description={t('institutionsEmptyMessage')} />
-        ) : null}
+        <NoInstitution query={query} />
       </HomeFrame>
     );
   }
@@ -86,17 +69,7 @@ function InstitutionHome({ me, active, notices }: { me: Me; active: RoleContext;
       scope={{ institutionId: selected.id }}
       lead={
         <>
-          {list.length > 1 ? (
-            <Select
-              label={t('institutionTitle')}
-              value={selected.id}
-              onChange={(event) => choose(event.target.value)}
-              options={list.map((item) => ({ value: item.id, label: item.name }))}
-              className="max-w-md"
-            />
-          ) : (
-            <p className="text-body font-semibold break-words">{selected.name}</p>
-          )}
+          <InstitutionSwitcher list={query.data ?? []} selected={selected} onChoose={choose} />
           {notices}
         </>
       }

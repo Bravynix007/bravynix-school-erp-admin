@@ -1,22 +1,23 @@
 'use client';
 
 import type { Route } from 'next';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useServerErrors } from '@/components/shell/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ErrorBanner } from '@/components/ui/error-banner';
 import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { ApiError } from '@/lib/api/api-error';
-import { reveal } from '@/lib/dom/reveal';
+import { onlyFields } from '@/lib/api/field-errors';
+import { useFocusRefused } from '@/lib/hooks/use-focus-refused';
 import { useWords } from '@/words/words';
 import type { MasterEntry } from '../masters/masters-api';
 import { PlaceFields } from '../masters/place-fields';
 import { useMasterEntries } from '../masters/use-masters';
 import { BOARD_CODES, boardName } from './board';
-import { institutionErrorMessage } from './errors';
+import { WriteFailed } from '../write-failed';
+import { INSTITUTION_ERRORS } from './errors';
 import { valuesOf, type InstitutionValues } from './institution-values';
 import type { Institution } from './types';
 
@@ -42,15 +43,6 @@ const FIELDS = new Set([
   'address.cityId',
 ]);
 
-/** A failed save that the fields below say for themselves needs no banner above them. */
-function saidUnderFields(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    error.fieldErrors.length > 0 &&
-    error.fieldErrors.every((one) => FIELDS.has(one.field))
-  );
-}
-
 /** Adds an Institution, or changes `existing` (INS-02, INS-04). The saving is the screen's. */
 export function InstitutionForm({
   existing,
@@ -75,12 +67,7 @@ export function InstitutionForm({
   const [values, setValues] = useState(() => valuesOf(existing));
   const countries = useMasterEntries({ type: 'countries' });
   const server = useServerErrors(error);
-  const form = useRef<HTMLFormElement>(null);
-
-  // A long form: what was refused may be out of sight of the Save button.
-  useEffect(() => {
-    if (error) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [error]);
+  const form = useFocusRefused<HTMLFormElement>(error);
 
   const sole = countries.data?.length === 1 ? countries.data[0]!.id : null;
   const countryId = values.countryId === undefined ? sole : values.countryId;
@@ -115,20 +102,18 @@ export function InstitutionForm({
         if (!saving && countries.data) onSave({ ...values, countryId });
       }}
     >
-      {error && !saidUnderFields(error) ? (
-        <div ref={reveal}>
-          <ErrorBanner
-            message={institutionErrorMessage(t, error)}
-            code={error instanceof ApiError ? error.code : undefined}
-            action={
-              onReload && error instanceof ApiError && error.code === 'VERSION_CONFLICT' ? (
-                <Button variant="secondary" size="sm" onClick={onReload}>
-                  {t('institutionReload')}
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
+      {error && !onlyFields(error, FIELDS) ? (
+        <WriteFailed
+          error={error}
+          words={INSTITUTION_ERRORS}
+          action={
+            onReload && error instanceof ApiError && error.code === 'VERSION_CONFLICT' ? (
+              <Button variant="secondary" size="sm" onClick={onReload}>
+                {t('institutionReload')}
+              </Button>
+            ) : undefined
+          }
+        />
       ) : null}
 
       <Section title={t('institutionFormBasics')}>
