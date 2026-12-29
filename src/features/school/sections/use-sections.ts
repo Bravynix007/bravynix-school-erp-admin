@@ -1,0 +1,32 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { classesKey } from '../classes/use-classes';
+import { useListChange } from '../use-list-change';
+import { sectionsApi } from './sections-api';
+import type { Section, SectionFields } from './types';
+
+/*
+ * The sections are kept under their Institution's classes, so a change reads both again: a class shows how many
+ * sections it has.
+ */
+
+export function useSections(institutionId: string, classId: string) {
+  return useQuery({
+    queryKey: [...classesKey(institutionId), 'sections', classId],
+    queryFn: () => sectionsApi.list(classId),
+  });
+}
+
+/** SEC-02, or SEC-03 when `section` is given. */
+export function useSaveSection(institutionId: string, classId: string) {
+  return useListChange(
+    classesKey(institutionId),
+    ({ section, fields }: { section?: Section; fields: SectionFields }) =>
+      section ? sectionsApi.update(section, fields) : sectionsApi.create(classId, fields),
+  );
+}
+
+export function useDeactivateSection(institutionId: string) {
+  return useListChange(classesKey(institutionId), (section: Section) => sectionsApi.deactivate(section.id));
+}

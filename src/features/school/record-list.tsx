@@ -27,6 +27,7 @@ export function RecordList<T extends { id: string }>({
   list,
   ofInstitution = false,
   errors,
+  readErrors = errors,
   caption,
   name,
   columns,
@@ -46,6 +47,8 @@ export function RecordList<T extends { id: string }>({
   ofInstitution?: boolean;
   /** The screen's own words for the codes it knows better. */
   errors: ErrorWords;
+  /** For the codes of the list's own read, where one means something else there than of a record. */
+  readErrors?: ErrorWords;
   /** Names the table. */
   caption: string;
   /** The first column. `text` also names each row's actions. */
@@ -98,7 +101,7 @@ export function RecordList<T extends { id: string }>({
       <ReadFailed
         error={list.error}
         // Of a list, a 404 is about its Institution, not about a record.
-        words={gone ? undefined : errors}
+        words={gone ? undefined : readErrors}
         notFound={t('errorInstitutionNotFound')}
         onRetry={() => void list.refetch()}
       />

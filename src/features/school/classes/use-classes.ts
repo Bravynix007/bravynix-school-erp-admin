@@ -7,7 +7,7 @@ import { classesApi } from './classes-api';
 import type { ClassFields, SchoolClass } from './types';
 
 /** Everything read for an Institution's classes starts with this, so one change reads it all again. */
-const classesKey = (institutionId: string) => ['school', 'classes', institutionId] as const;
+export const classesKey = (institutionId: string) => ['school', 'classes', institutionId] as const;
 
 export function useClasses(institutionId: string) {
   return useQuery({

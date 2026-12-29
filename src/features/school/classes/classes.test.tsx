@@ -192,6 +192,10 @@ describe('the list', () => {
     expect(row('Class 6')).toHaveTextContent('VI');
     expect(row('PU 1 PCMC')).toHaveTextContent('No sections');
     expect(row('PU 1 PCMC')).toHaveTextContent('—');
+    expect(within(row('Class 6')).getByRole('link', { name: 'Sections' })).toHaveAttribute(
+      'href',
+      '/school/classes/sections?institution=i1&class=c6',
+    );
   });
 
   it('offers only one way to add while there is no class yet, as the app does', async () => {

@@ -11,6 +11,7 @@ export function LinkButton({
   size = 'md',
   icon,
   className,
+  'aria-describedby': describedBy,
   children,
 }: {
   href: Route;
@@ -18,10 +19,12 @@ export function LinkButton({
   size?: 'md' | 'sm';
   icon?: ReactNode;
   className?: string;
+  /** Tells one link apart from the same one of another row. */
+  'aria-describedby'?: string;
   children: ReactNode;
 }) {
   return (
-    <Link href={href} className={cn(buttonClasses(variant, size), className)}>
+    <Link href={href} aria-describedby={describedBy} className={cn(buttonClasses(variant, size), className)}>
       {icon}
       {children}
     </Link>
