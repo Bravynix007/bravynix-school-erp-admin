@@ -1,4 +1,5 @@
 import type { QueryKey } from '@tanstack/react-query';
+import type { Route } from 'next';
 import type { Translate, WordKey } from '@/words/words';
 
 /** `runStatus` of an import (API design 16.2): 1 Queued and 2 Running are still to be settled. */
@@ -43,7 +44,8 @@ export interface StartImport {
   institutionId: string;
   importType: number;
   fileId: string;
-  academicYearId: string;
+  /** The year the students join; staff name none. */
+  academicYearId?: string;
   checkOnly: boolean;
 }
 
@@ -53,6 +55,13 @@ export interface ImportKind {
   type: number;
   /** The sample file: `imports/templates/{template}`. */
   template: string;
+  /** The title of its page. */
+  title: WordKey;
+  /** The list the records are added to, and its title. */
+  list: Route;
+  listTitle: WordKey;
+  /** The records join an academic year, which is chosen with the file. */
+  forYear: boolean;
   /** The columns of the file, in the order of the sample. */
   columns: readonly { name: string; required: boolean; help: WordKey }[];
   /** While the rows are being added. */

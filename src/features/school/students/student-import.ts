@@ -6,6 +6,10 @@ import { STUDENTS_KEY } from './use-students';
 export const STUDENT_IMPORT: ImportKind = {
   type: 1,
   template: 'students',
+  title: 'importStudentsTitle',
+  list: '/school/students',
+  listTitle: 'studentsTitle',
+  forYear: true,
   columns: [
     { name: 'Name', required: true, help: 'importColStudentName' },
     { name: 'RollNumber', required: true, help: 'importColRollNumber' },

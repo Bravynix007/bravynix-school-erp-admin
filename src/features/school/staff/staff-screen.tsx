@@ -17,7 +17,7 @@ import { PAGE_SIZE, PagedTable } from '../paged-table';
 import { PersonNameCell } from '../person-name-cell';
 import { ReadFailed } from '../read-failed';
 import { SetupOnly } from '../setup-only';
-import { newStaffHref, staffMemberHref } from './staff-href';
+import { importStaffHref, newStaffHref, staffMemberHref } from './staff-href';
 import type { StaffSummary } from './types';
 import { useStaffList } from './use-staff';
 import { useStaffNames } from './use-staff-names';
@@ -99,8 +99,11 @@ function Staff({ institutionId }: { institutionId: string }) {
   return (
     <>
       {list.data ? (
-        <div>
+        <div className="flex flex-wrap gap-2">
           <LinkButton href={newStaffHref(institutionId, address.toString())}>{t('staffAddTitle')}</LinkButton>
+          <LinkButton variant="secondary" href={importStaffHref(institutionId, address.toString())}>
+            {t('importFromFile')}
+          </LinkButton>
         </div>
       ) : null}
       <FilterBar

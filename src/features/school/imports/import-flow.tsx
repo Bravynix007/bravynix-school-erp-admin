@@ -16,7 +16,7 @@ import { useInstitutionGone } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
 import { WriteFailed } from '../write-failed';
 import { RUN_ERRORS } from './errors';
-import { ImportForm } from './import-form';
+import { ImportForm, type YearChoice } from './import-form';
 import { ImportAdded, ImportChecked, outcomeWords } from './import-result';
 import type { ImportKind, ImportRun } from './types';
 import { isSettled, useImportFile, useImportRun, useStartImport } from './use-import';
@@ -43,7 +43,7 @@ export function ImportFlow({
   backHref: Route;
 }) {
   const t = useWords();
-  const years = useAcademicYears(institutionId);
+  const years = useAcademicYears(institutionId, { enabled: kind.forYear });
   const gone = useInstitutionGone(years.error);
   const upload = useImportFile(institutionId);
   const [yearChosen, setYear] = useState<string | null>(null);
@@ -69,7 +69,13 @@ export function ImportFlow({
     // Both are there: the buttons wait for them.
     const fileId = upload.data!.id;
     const fileName = upload.variables!.name;
-    const body = { institutionId, importType: kind.type, fileId, academicYearId: yearId, checkOnly };
+    const body = {
+      institutionId,
+      importType: kind.type,
+      fileId,
+      ...(kind.forYear && { academicYearId: yearId }),
+      checkOnly,
+    };
     const key = keyForSend(`${fileId} ${yearId} ${checkOnly}`);
     once(
       (settledStart) => start.mutate({ body, key }, settledStart),
@@ -88,6 +94,18 @@ export function ImportFlow({
     setAttempt(null);
     choose(null);
   };
+
+  const form = (year?: YearChoice) => (
+    <ImportForm
+      kind={kind}
+      upload={upload}
+      year={year}
+      onFile={choose}
+      checking={start.isPending}
+      refused={start.error}
+      onCheck={() => send(true)}
+    />
+  );
 
   let content;
   // What is said aloud as the screen changes by itself.
@@ -124,6 +142,8 @@ export function ImportFlow({
         onLookAgain={() => void run.refetch()}
       />
     );
+  } else if (!kind.forYear) {
+    content = form();
   } else if (gone || (years.isError && !years.data)) {
     content = (
       <ReadFailed
@@ -139,22 +159,14 @@ export function ImportFlow({
       <EmptyState title={t('studentFormNoPlacesTitle')} description={t('studentFormNoPlacesMessage')} />
     );
   } else {
-    content = (
-      <ImportForm
-        kind={kind}
-        upload={upload}
-        years={years.data}
-        yearId={yearId}
-        onYear={(id) => {
-          start.reset();
-          setYear(id);
-        }}
-        onFile={choose}
-        checking={start.isPending}
-        refused={start.error}
-        onCheck={() => send(true)}
-      />
-    );
+    content = form({
+      years: years.data,
+      yearId,
+      onYear: (id) => {
+        start.reset();
+        setYear(id);
+      },
+    });
   }
 
   return (

@@ -12,13 +12,19 @@ import { IMPORT_ERRORS } from './errors';
 import type { ImportKind } from './types';
 import { useSample, type useImportFile } from './use-import';
 
-/** The sample to fill, what goes in each column, and the filled file with the year it is for. */
+/** The academic years to choose from, and the one chosen. */
+export interface YearChoice {
+  years: { id: string; name: string }[];
+  /** `''` while none is chosen. */
+  yearId: string;
+  onYear: (id: string) => void;
+}
+
+/** The sample to fill, what goes in each column, and the filled file, with the year it is for if it has one. */
 export function ImportForm({
   kind,
   upload,
-  years,
-  yearId,
-  onYear,
+  year,
   onFile,
   checking,
   refused,
@@ -26,10 +32,8 @@ export function ImportForm({
 }: {
   kind: ImportKind;
   upload: ReturnType<typeof useImportFile>;
-  years: { id: string; name: string }[];
-  /** `''` while none is chosen. */
-  yearId: string;
-  onYear: (id: string) => void;
+  /** Left out for records that join no academic year. */
+  year?: YearChoice;
   /** A file to send, or `null` to take the one there is away. */
   onFile: (file: File | null) => void;
   /** The check is on its way. */
@@ -53,20 +57,22 @@ export function ImportForm({
             disabled={checking}
             onFile={onFile}
           />
-          <Select
-            label={t('importYear')}
-            requiredMark
-            placeholder={t('choiceNone')}
-            value={yearId}
-            disabled={checking}
-            onChange={(event) => onYear(event.target.value)}
-            options={years.map((year) => ({ value: year.id, label: year.name }))}
-          />
+          {year ? (
+            <Select
+              label={t('importYear')}
+              requiredMark
+              placeholder={t('choiceNone')}
+              value={year.yearId}
+              disabled={checking}
+              onChange={(event) => year.onYear(event.target.value)}
+              options={year.years.map((one) => ({ value: one.id, label: one.name }))}
+            />
+          ) : null}
         </div>
       </DetailCard>
       <div className="flex flex-col items-start gap-3">
         {refused ? <WriteFailed error={refused} words={IMPORT_ERRORS} /> : null}
-        <Button loading={checking} disabled={!upload.data || yearId === ''} onClick={onCheck}>
+        <Button loading={checking} disabled={!upload.data || year?.yearId === ''} onClick={onCheck}>
           {t('importCheck')}
         </Button>
         <p className="text-caption text-ink-secondary">{t('importNothingSaved')}</p>

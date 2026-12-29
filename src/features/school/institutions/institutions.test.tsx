@@ -1074,7 +1074,9 @@ describe('the menu', () => {
     schoolNavigation(t, role).flatMap((group) => group.items.map((i) => i.href));
 
   it.each([2, ADMIN])('has School setup for role %i', (role) => {
-    expect(links(role)).toContain('/school/institutions');
+    expect(links(role)).toEqual(
+      expect.arrayContaining(['/school/institutions', '/school/staff', '/school/students']),
+    );
   });
 
   it.each([TEACHER, 5])('has none for role %i', (role) => {

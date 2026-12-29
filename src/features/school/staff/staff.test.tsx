@@ -182,6 +182,21 @@ describe('the staff list', () => {
     expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i1', page: 1, limit: 20, q: '' });
   });
 
+  it('opens the form that adds one and the upload from a file, keeping the list as it was', async () => {
+    window.history.replaceState(null, '', '/school/staff?q=me');
+    show();
+    await table();
+
+    expect(screen.getByRole('link', { name: inEnglish('staffAddTitle') })).toHaveAttribute(
+      'href',
+      '/school/staff/new?q=me&institution=i1',
+    );
+    expect(screen.getByRole('link', { name: inEnglish('importFromFile') })).toHaveAttribute(
+      'href',
+      '/school/staff/import?q=me&institution=i1',
+    );
+  });
+
   it('opens a staff member', async () => {
     show();
     await table();
