@@ -8,17 +8,20 @@ export interface Placement {
   startDate: string;
 }
 
-/** One row of the students list (STU-01, API design 9.6). */
+/**
+ * One row of the students list (STU-01, API design 9.6). A teacher's view of it leaves out the Admission ID and
+ * whether access is blocked (API design 6.4 D7).
+ */
 export interface StudentSummary {
   id: string;
   institutionId: string;
-  admissionNo: string | null;
+  admissionNo?: string | null;
   firstName: string;
   lastName: string | null;
   photoFileId: string | null;
   placement: Placement;
   /** The guardians' access to this child is blocked (STU-06). */
-  isBlocked: boolean;
+  isBlocked?: boolean;
 }
 
 export interface Phone {
@@ -72,6 +75,19 @@ export interface Student {
   /** 1 active, 0 deactivated. */
   status: number;
   version: number;
+}
+
+/** A student as STU-03 shows them to a teacher: who they are and where they sit (API design 6.4 D7). */
+export interface ClassroomStudent {
+  id: string;
+  institutionId: string;
+  firstName: string;
+  lastName: string | null;
+  photoFileId: string | null;
+  gender: number | null;
+  dateOfBirth: string | null;
+  bloodGroup: string | null;
+  placement: Pick<Placement, 'academicYearId' | 'classId' | 'sectionId' | 'rollNumber'>;
 }
 
 /** STU-05: why a student is deactivated: 1 left, 2 added by mistake, 3 another reason. */

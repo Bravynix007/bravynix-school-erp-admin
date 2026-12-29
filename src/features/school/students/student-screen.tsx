@@ -13,22 +13,20 @@ import { useWords } from '@/words/words';
 import { AccessCard } from '../access-card';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
-import { useClasses } from '../classes/use-classes';
-import { DetailCard, given, phoneText } from '../details';
+import { DetailCard, given, personalFacts, phoneText } from '../details';
 import { fullName } from '../display-name';
 import { usePlaceNames } from '../masters/use-masters';
 import { PersonAvatar } from '../person-avatar';
-import { genderName, relationName } from '../person-names';
+import { relationName } from '../person-names';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
-import { sectionName } from '../section-options';
-import { useSections } from '../sections/use-sections';
 import { SetupOnly } from '../setup-only';
 import { editStudentHref } from './student-href';
 import { StudentIdentity } from './student-identity';
 import { StudentManage } from './student-manage';
 import { StudentPhoto } from './student-photo';
-import type { Guardian, Placement, Student } from './types';
+import { StudentPlace } from './student-place';
+import type { Guardian, Student } from './types';
 import { useStudent, useStudentAccess } from './use-students';
 
 /** School setup → Students → one student (STU-03), for Owners and Institution Admins. */
@@ -82,21 +80,6 @@ function OneStudent({ id }: { id: string }) {
   return <Profile student={query.data} stale={query.isError} />;
 }
 
-/** The class, section and roll number; the class and section are named once their lists are read. */
-function Place({ institutionId, placement }: { institutionId: string; placement: Placement }) {
-  const t = useWords();
-  const schoolClass = useClasses(institutionId).data?.find((one) => one.id === placement.classId);
-  const section = useSections(institutionId, placement.classId).data?.find(
-    (one) => one.id === placement.sectionId,
-  );
-  const place = schoolClass && section ? sectionName(schoolClass.displayName, section.displayName) : null;
-  return (
-    <span className="block wrap-anywhere">
-      {[place, t('studentsRoll', { roll: placement.rollNumber })].filter(Boolean).join(' · ')}
-    </span>
-  );
-}
-
 function Profile({
   student,
   stale,
@@ -118,10 +101,7 @@ function Profile({
   ]);
   const personal = given([
     [t('studentAdmissionDate'), student.admissionDate && formatSchoolDate(student.admissionDate)],
-    [t('personGender'), genderName(t, student.gender)],
-    [t('personDateOfBirth'), student.dateOfBirth && formatSchoolDate(student.dateOfBirth)],
-    [t('personBloodGroup'), student.bloodGroup],
-    [t('personNationality'), student.nationality],
+    ...personalFacts(t, student),
   ]);
   const active = student.status === 1;
   // What is done on the page can take away the button that did it.
@@ -163,7 +143,7 @@ function Profile({
               </span>
             ) : null}
             {student.placement ? (
-              <Place institutionId={student.institutionId} placement={student.placement} />
+              <StudentPlace institutionId={student.institutionId} placement={student.placement} />
             ) : null}
           </>
         }

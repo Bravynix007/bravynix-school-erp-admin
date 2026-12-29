@@ -81,6 +81,7 @@ function me(overrides: Partial<Me> & { language?: string } = {}): Me {
     userType: 3,
     session: { activeContext: admin },
     person: {
+      id: 'p1',
       email: 'priya@school.test',
       firstName: 'Priya',
       lastName: 'Sharma',

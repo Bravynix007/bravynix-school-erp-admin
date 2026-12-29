@@ -1,34 +1,28 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
-import { DataTable, type Column } from '@/components/ui/data-table';
+import type { Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { Button } from '@/components/ui/button';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
-import { Pagination } from '@/components/ui/pagination';
-import { StatusChip } from '@/components/ui/status-chip';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
 import { CardsSkeleton } from '../cards-skeleton';
-import { fullName } from '../display-name';
 import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
-import { PersonAvatar } from '../person-avatar';
 import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { PromoteDialog } from './promote-dialog';
 import { importStudentsHref, newStudentHref, studentHref } from './student-href';
+import { STUDENT_PAGE_SIZE, studentColumns, StudentTable } from './student-table';
 import type { StudentSummary } from './types';
 import { useStudentList } from './use-students';
-
-const PAGE_SIZE = 20;
 
 /** School setup → Students (STU-01), for Owners and Institution Admins. */
 export function StudentsScreen() {
@@ -75,27 +69,13 @@ function Students({ institutionId }: { institutionId: string }) {
   const list = useStudentList({
     institutionId,
     page: controls.page,
-    limit: PAGE_SIZE,
+    limit: STUDENT_PAGE_SIZE,
     q: controls.q,
     ...filter,
   });
   const gone = useInstitutionGone(list.error);
   const [promoting, setPromoting] = useState(false);
-  // A page that cannot be read takes the table and its pager away, and with them the keyboard: it goes to what
-  // says why.
-  const failure = useRef<HTMLDivElement>(null);
-  const failed = list.isError && !list.data;
-  useEffect(() => {
-    if (failed && document.activeElement === document.body) failure.current?.focus();
-  }, [failed]);
-
   const total = list.data?.meta.totalItems;
-  // A page that no longer exists, such as after students left, gives the last one there is.
-  const beyond = list.data !== undefined && list.data.items.length === 0 && controls.page > 1;
-  const { setPage } = controls;
-  useEffect(() => {
-    if (beyond) setPage(Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE)));
-  }, [beyond, total, setPage]);
 
   const changeFilter = (change: (value: string) => void) => (value: string) => {
     change(value);
@@ -106,36 +86,8 @@ function Students({ institutionId }: { institutionId: string }) {
   );
   const named = (list: { id: string; name: string }[]) =>
     list.map((item) => ({ value: item.id, label: item.name }));
-  const placeName = (sectionId: string) => options.sections.find((section) => section.id === sectionId)?.name;
-
   const columns: Column<StudentSummary>[] = [
-    {
-      key: 'name',
-      header: t('studentProfileTitle'),
-      primary: true,
-      cell: (student) => (
-        <span className="flex min-w-0 items-center gap-3 max-md:justify-end">
-          <PersonAvatar name={fullName(student)} photoFileId={student.photoFileId} />
-          <span className="flex min-w-0 flex-wrap items-center gap-2 max-md:justify-end">
-            <span className="font-medium wrap-anywhere">{fullName(student)}</span>
-            {student.isBlocked ? <StatusChip tone="error" label={t('studentsBlocked')} /> : null}
-          </span>
-        </span>
-      ),
-    },
-    {
-      key: 'place',
-      header: t('studentFormPlacement'),
-      // Nothing for a section that is no longer offered.
-      cell: (student) => (
-        <span className="wrap-anywhere">{placeName(student.placement.sectionId) ?? '—'}</span>
-      ),
-    },
-    {
-      key: 'roll',
-      header: t('studentRollNumber'),
-      cell: (student) => <Mono className="wrap-anywhere">{student.placement.rollNumber}</Mono>,
-    },
+    ...studentColumns(t, options.sections),
     {
       key: 'admission',
       header: t('studentAdmissionNo'),
@@ -226,56 +178,28 @@ function Students({ institutionId }: { institutionId: string }) {
           }}
         />
       ) : null}
-      {list.isPending ? <CardsSkeleton /> : null}
-      {failed ? (
-        <div ref={failure} tabIndex={-1} className="rounded-md">
-          <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
-        </div>
-      ) : null}
-      {list.data ? (
-        <>
-          {list.isError ? <RefreshFailed /> : null}
-          <DataTable
-            caption={t('studentsTitle')}
-            columns={columns}
-            rows={list.data.items}
-            getRowId={(student) => student.id}
-            onRowOpen={(student) => router.push(studentHref(student.id))}
-            refreshing={list.isPlaceholderData}
-            refreshingLabel={t('loading')}
-            empty={
-              searched ? (
-                <EmptyState
-                  title={t('studentsNoMatchTitle', { query: searched })}
-                  description={t('studentsNoMatchMessage')}
-                />
-              ) : filtered ? (
-                <EmptyState
-                  title={t('studentsNoFilterMatchTitle')}
-                  description={t('studentsNoFilterMatchMessage')}
-                />
-              ) : (
-                <EmptyState title={t('studentsEmptyTitle')} description={t('studentsEmptyMessage')} />
-              )
-            }
-            footer={
-              <Pagination
-                page={controls.page}
-                pageSize={PAGE_SIZE}
-                total={list.data.meta.totalItems}
-                onPageChange={controls.setPage}
-                labels={{
-                  nav: t('webPages'),
-                  range: (from, to, count) => t('webShownRange', { from, to, total: count }),
-                  previous: t('webPreviousPage'),
-                  next: t('webNextPage'),
-                  page: (page, pages) => t('webPageOf', { page, total: pages }),
-                }}
-              />
-            }
-          />
-        </>
-      ) : null}
+      <StudentTable
+        list={list}
+        controls={controls}
+        caption={t('studentsTitle')}
+        columns={columns}
+        onOpen={(id) => router.push(studentHref(id))}
+        empty={
+          searched ? (
+            <EmptyState
+              title={t('studentsNoMatchTitle', { query: searched })}
+              description={t('studentsNoMatchMessage')}
+            />
+          ) : filtered ? (
+            <EmptyState
+              title={t('studentsNoFilterMatchTitle')}
+              description={t('studentsNoFilterMatchMessage')}
+            />
+          ) : (
+            <EmptyState title={t('studentsEmptyTitle')} description={t('studentsEmptyMessage')} />
+          )
+        }
+      />
       {promoting ? <PromoteDialog scope={{ institutionId }} onClose={() => setPromoting(false)} /> : null}
     </>
   );

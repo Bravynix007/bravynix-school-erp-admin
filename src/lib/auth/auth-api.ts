@@ -66,6 +66,7 @@ export interface Me {
   userType: number | null;
   session: { activeContext: RoleContext | null };
   person: {
+    id: string;
     email: string;
     firstName: string | null;
     lastName: string | null;
