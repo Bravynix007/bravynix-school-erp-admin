@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -11,6 +11,7 @@ import { inEnglish, WordsProvider } from '@/words/words';
 import { StaffAddScreen } from './staff-add-screen';
 import { createStaffApi } from './staff-api';
 import { StaffEditScreen } from './staff-edit-screen';
+import { newStaff, staffValues } from './staff-values';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), create: vi.fn(), update: vi.fn(), list: vi.fn() }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
@@ -130,9 +131,10 @@ describe('adding staff', () => {
     await press('Add education');
     await type(/^Degree/, ' B.Ed ', row('Education 1'));
     await type(/^Specialization/, 'Mathematics', row('Education 1'));
-    await type(/^Year of passing/, '2a0-1 2', row('Education 1'));
+    // Digits alone, and four of them.
+    await type(/^Year of passing/, '2a0-1 23', row('Education 1'));
     await press('Add emergency contact');
-    await type(/^Name/, 'Arun', row('Contact 1'));
+    await type(/^Name/, ' Arun ', row('Contact 1'));
     await type(/^Relation/, 'Brother', row('Contact 1'));
     await type(/^Phone number/, '90000 00013', row('Contact 1'));
     await type(/^Alternate number/, '90000-00014', row('Contact 1'));
@@ -174,6 +176,106 @@ describe('adding staff', () => {
     expect(document.activeElement).toBe(field(/^First name/));
   });
 
+  it('sends no address when nothing of one is given', async () => {
+    const lists = masters.getMockImplementation()!;
+    masters.mockImplementation(async (list: { type: string }) =>
+      list.type === 'countries'
+        ? [
+            { id: 'in', name: 'India' },
+            { id: 'np', name: 'Nepal' },
+          ]
+        : lists(list),
+    );
+    show('add');
+    await screen.findByRole('button', { name: 'Save' });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled'),
+    );
+    await fillRequired();
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    expect(api.create.mock.lastCall![0]).not.toHaveProperty('address');
+  });
+
+  it('does not save a date typed in part as no date', async () => {
+    await opened('add');
+    await fillRequired();
+    Object.defineProperty(field(/^Joining date/), 'validity', {
+      configurable: true,
+      value: { badInput: true },
+    });
+    await save();
+
+    expect(field(/^Joining date/)).toHaveAccessibleDescription('Complete the date, or clear the field.');
+    expect(api.create).not.toHaveBeenCalled();
+    for (const label of [/^Joining date/, /^Resignation date/]) {
+      expect(field(label)).toHaveAttribute('min', '1950-01-01');
+    }
+  });
+
+  it('waits for a photo on its way, however the form is submitted', async () => {
+    upload.mockReturnValue(new Promise(() => {}));
+    await opened('add');
+    await fillRequired();
+    await userEvent.upload(field('Staff photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }));
+
+    const button = screen.getByRole('button', { name: 'Save' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.submit(button.closest('form')!);
+    // A write starts a moment after it is asked for.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('says each refused field under it, and not above the buttons too', async () => {
+    api.create.mockRejectedValue(
+      refused(400, 'VALIDATION_FAILED', [
+        ['classCategoryId', 'Choose another category.'],
+        ['resignationDate', 'Before the joining date.'],
+        ['mobile', 'This phone is used.'],
+        ['educations[0].degree', 'Too long for a degree.'],
+        ['emergencyContacts[0].contactName', 'Too long for a name.'],
+      ]),
+    );
+    await opened('add');
+    await fillRequired();
+    await press('Add education');
+    await type(/^Degree/, 'B.Sc', row('Education 1'));
+    await press('Add emergency contact');
+    await type(/^Name/, 'Arun', row('Contact 1'));
+    await type(/^Phone number/, '9000000013', row('Contact 1'));
+    await save();
+
+    await waitFor(() => expect(field(/^Mobile/)).toHaveAccessibleDescription('This phone is used.'));
+    expect(field(/^Category/)).toHaveAccessibleDescription('Choose another category.');
+    expect(field(/^Resignation date/)).toHaveAccessibleDescription('Before the joining date.');
+    expect(field(/^Degree/, row('Education 1'))).toHaveAccessibleDescription('Too long for a degree.');
+    expect(field(/^Name/, row('Contact 1'))).toHaveAccessibleDescription('Too long for a name.');
+    expect(screen.queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+    // What was said of the phone as a whole goes when the number is typed in.
+    await type(/^Mobile/, '2');
+    expect(field(/^Mobile/)).not.toHaveAccessibleDescription();
+  });
+
+  it.each(['class-categories', 'designations'])(
+    'reads the %s again when they could not be read',
+    async (type) => {
+      const lists = masters.getMockImplementation()!;
+      let failures = 1;
+      masters.mockImplementation(async (list: { type: string }) => {
+        if (list.type === type && failures-- > 0) throw refused(500, 'INTERNAL');
+        return lists(list);
+      });
+      show('add');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    },
+  );
+
   it('keeps a refusal with the row it was about when another is taken away', async () => {
     api.create.mockRejectedValue(
       refused(400, 'VALIDATION_FAILED', [['educations[1].degree', 'Too long for a degree']]),
@@ -210,6 +312,8 @@ describe('adding staff', () => {
     ['EMPLOYEE_ID_TAKEN', 'Another staff member of this Institution has this Employee ID.'],
     ['DUPLICATE', 'This person already has a staff record in this Society.'],
     ['ROLE_CONFLICT', "This email belongs to a platform account, which can't also be staff."],
+    ['REFERENCE_INACTIVE', 'Something you chose is no longer available. Choose again.'],
+    ['NOT_FOUND', 'This Institution could not be found. It may have been deactivated.'],
   ])('says %s in the app’s words, and can be saved again', async (code, words) => {
     api.create.mockRejectedValueOnce(refused(409, code));
     await opened('add');
@@ -231,13 +335,6 @@ describe('adding staff', () => {
     await waitFor(() => expect(api.create).toHaveBeenCalled());
     expect(upload).toHaveBeenCalledExactlyOnceWith({ purpose: 4, institutionId: 'i1' }, expect.any(File));
     expect(api.create.mock.lastCall![0]).toMatchObject({ photoFileId: 'f7' });
-  });
-
-  it('says when the lists cannot be read, and reads them again', async () => {
-    masters.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', 'Something went wrong', null));
-    show('add');
-    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
   it('asks for an Institution when the address names none', async () => {
@@ -302,6 +399,52 @@ describe('editing staff', () => {
       version: 3,
     });
     expect(router.replace).toHaveBeenCalledWith('/school/staff/view?id=m1');
+    expect(screen.getByText('Staff saved')).toBeInTheDocument();
+  });
+
+  it('can save again after a save that failed', async () => {
+    api.update.mockRejectedValueOnce(refused(500, 'INTERNAL'));
+    await opened('edit');
+    await save();
+    await waitFor(() => expect(api.update).toHaveBeenCalledTimes(1));
+    await screen.findByText(/went wrong/);
+
+    await save();
+
+    await waitFor(() => expect(api.update).toHaveBeenCalledTimes(2));
+    // The dates it was read with.
+    expect(sent()).toMatchObject({ joiningDate: '2020-06-01', resignationDate: '2027-03-31' });
+  });
+
+  it('keeps the version it started from though the record is read again', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    show('edit', queryClient);
+    await screen.findByRole('button', { name: 'Save' });
+    await waitFor(() => expect(field(/^Country$/)).toHaveValue('in'));
+    api.get.mockResolvedValue(member({ version: 9 }));
+    await act(() => queryClient.invalidateQueries({ queryKey: ['school', 'staff'] }));
+
+    await save();
+
+    await saved();
+    expect(sent().version).toBe(3);
+  });
+
+  it('shows what was saved at once', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    api.update.mockResolvedValue(member({ firstName: 'Saved' }));
+    show('edit', queryClient);
+    await screen.findByRole('button', { name: 'Save' });
+    await waitFor(() => expect(field(/^Country$/)).toHaveValue('in'));
+    api.get.mockReturnValue(new Promise(() => {}));
+
+    await save();
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['school', 'staff', 'one', 'm1'])).toMatchObject({
+        firstName: 'Saved',
+      }),
+    );
   });
 
   it('marks at most one contact primary', async () => {
@@ -365,6 +508,16 @@ describe('editing staff', () => {
     await save();
     await saved();
     expect(sent()).not.toHaveProperty('photoFileId');
+  });
+
+  it('sends the new photo of a member', async () => {
+    await opened('edit');
+    await userEvent.upload(field('Staff photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }));
+    await screen.findByRole('button', { name: 'Remove photo' });
+    await save();
+
+    await saved();
+    expect(sent().photoFileId).toBe('f7');
   });
 
   it('starts again from what is stored after someone else saved first', async () => {
@@ -479,6 +632,8 @@ describe('the edit page and its reads', () => {
     );
     // Said there alone, not above the buttons too.
     expect(screen.queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(field(/^State/), '');
+    expect(field(/^State/)).not.toHaveAccessibleDescription();
   });
 
   it('shows the state chosen as loading until the states arrive', async () => {
@@ -497,6 +652,13 @@ describe('the edit page and its reads', () => {
     await save();
 
     await saved();
+  });
+});
+
+describe('a new staff member as sent', () => {
+  // A browser trims what an email field holds; the body does not rely on it.
+  it('has no spaces around the login', () => {
+    expect(newStaff({ ...staffValues(), email: ' meera@staff.test ' }, 'i1').email).toBe('meera@staff.test');
   });
 });
 
