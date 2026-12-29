@@ -181,7 +181,7 @@ describe('taking a register', () => {
   });
 
   it('sends the same key again after a lost answer, and a new one for another attempt', async () => {
-    api.submit.mockRejectedValue(ApiError.network());
+    api.submit.mockRejectedValue(ApiError.network(null));
     show();
 
     await press('Bina Rao', 'attendanceMarkLate');
@@ -528,7 +528,7 @@ describe('choosing what to mark', () => {
   });
 
   it('says why the classes could not be read', async () => {
-    api.sections.mockRejectedValueOnce(ApiError.network());
+    api.sections.mockRejectedValueOnce(ApiError.network(null));
     show();
 
     await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
