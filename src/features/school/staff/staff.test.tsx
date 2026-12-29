@@ -524,9 +524,27 @@ describe('the staff member’s Aadhaar number', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [422, 'INVALID_AADHAAR', 'errorAadhaarInvalid'],
+    [404, 'NOT_FOUND', 'errorStaffNotFound'],
+  ] as const)('says %d %s in the words for it', async (status, code, key) => {
+    api.setAadhaar.mockRejectedValue(refused(status, code));
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    expect(await within(dialog()).findByText(inEnglish(key))).toBeInTheDocument();
+  });
+
   it('comes before the access card, with Deactivate last of all', async () => {
     show('one');
     await opened();
+    expect(screen.getByRole('link', { name: 'Edit staff' })).toHaveAttribute(
+      'href',
+      '/school/staff/edit?id=m1',
+    );
     const [change, block, deactivate] = ['Change number', 'Block access', 'Deactivate'].map((name) =>
       screen.getByRole('button', { name }),
     );
@@ -588,6 +606,7 @@ describe('the staff member’s Aadhaar number', () => {
     api.revealAadhaar.mockResolvedValue('234567890123');
     show('one');
     await opened();
+    expect(screen.queryByRole('link', { name: 'Edit staff' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change number' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear number' })).not.toBeInTheDocument();
     await press('Show full number');
