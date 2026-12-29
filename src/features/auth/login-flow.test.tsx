@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import type * as AuthApiModule from '@/lib/auth/auth-api';
+import { takeSignIn } from '@/words/language';
 import { LoginFlow } from './login-flow';
 
 const replace = vi.fn();
@@ -48,9 +49,9 @@ function renderFlow() {
 async function reachCodeStep() {
   authApi.requestOtp.mockResolvedValue({ resendAfterSeconds: 60, expiresInSeconds: 600 });
   renderFlow();
-  await userEvent.type(screen.getByLabelText('Email'), 'Ananya.Rao@bravynix.in');
+  await userEvent.type(screen.getByLabelText('Email address'), 'Ananya.Rao@bravynix.in');
   await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
-  await screen.findByText('Check your email');
+  await screen.findByText('Enter the code');
 }
 
 async function typeCode(code: string) {
@@ -63,7 +64,7 @@ describe('LoginFlow', () => {
 
   it('rejects an invalid email before calling the API', async () => {
     renderFlow();
-    await userEvent.type(screen.getByLabelText('Email'), 'ananya@');
+    await userEvent.type(screen.getByLabelText('Email address'), 'ananya@');
     await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
     expect(await screen.findByText(/Enter a valid email address/)).toBeInTheDocument();
     expect(authApi.requestOtp).not.toHaveBeenCalled();
@@ -93,15 +94,15 @@ describe('LoginFlow', () => {
     expect(screen.getByRole('button', { name: 'Start again' })).toHaveFocus();
 
     await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
   });
 
   it('shows the lock when it comes from Resend after a wrong code', async () => {
     authApi.requestOtp.mockResolvedValueOnce({ resendAfterSeconds: 0, expiresInSeconds: 600 });
     renderFlow();
-    await userEvent.type(screen.getByLabelText('Email'), 'ananya.rao@bravynix.in');
+    await userEvent.type(screen.getByLabelText('Email address'), 'ananya.rao@bravynix.in');
     await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
-    await screen.findByText('Check your email');
+    await screen.findByText('Enter the code');
 
     authApi.verifyOtp.mockRejectedValue(new ApiError(401, 'OTP_INVALID', 'x', 'r', [], { attemptsLeft: 1 }));
     await typeCode('111111');
@@ -131,7 +132,7 @@ describe('LoginFlow', () => {
     await typeCode('135790');
     await waitFor(() => expect(signedIn).toHaveBeenCalledWith('access-1'));
     expect(authApi.verifyMfa).toHaveBeenCalledWith('mfa-1', '135790');
-    expect(replace).toHaveBeenCalledWith('/dashboard');
+    expect(replace).toHaveBeenCalledWith('/');
   });
 
   it('offers Try again and Start again when enrolment fails (review C8)', async () => {
@@ -156,7 +157,9 @@ describe('LoginFlow', () => {
     authApi.enrolMfa.mockRejectedValueOnce(new ApiError(403, 'CONSOLE_NOT_ALLOWED', 'x', 'r'));
 
     await typeCode('482017');
-    expect(await screen.findByText(/The console is for Super Admins only/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Your Super Admin access has been removed. Sign in again.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
   });
@@ -180,7 +183,7 @@ describe('LoginFlow', () => {
     expect(await screen.findByText('This sign-in took too long. Start again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start again' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email address')).toBeInTheDocument();
   });
 
   it('ends the sign-in on the fifth wrong authenticator code and moves focus to Start again', async () => {
@@ -204,16 +207,18 @@ describe('LoginFlow', () => {
     expect(authApi.enrolMfa).not.toHaveBeenCalled();
   });
 
-  it('tells a non-Super Admin to use the app', async () => {
+  it('signs a school user in with the email code alone, and notes the language it was read in', async () => {
     await reachCodeStep();
-    authApi.verifyOtp.mockRejectedValue(new ApiError(403, 'CONSOLE_NOT_ALLOWED', 'x', 'r'));
+    authApi.verifyOtp.mockResolvedValue(tokens);
     await typeCode('482017');
-    expect(await screen.findByText(/for Super Admins only/)).toBeInTheDocument();
+    await waitFor(() => expect(signedIn).toHaveBeenCalledWith('access-1'));
+    expect(replace).toHaveBeenCalledWith('/');
+    expect(takeSignIn()).toEqual({ shown: 'en', picked: false, remembered: false });
   });
 
   it('goes back to the email with "Use a different email"', async () => {
     await reachCodeStep();
     await userEvent.click(screen.getByRole('button', { name: 'Use a different email' }));
-    expect(screen.getByLabelText('Email')).toHaveValue('ananya.rao@bravynix.in');
+    expect(screen.getByLabelText('Email address')).toHaveValue('ananya.rao@bravynix.in');
   });
 });

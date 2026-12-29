@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { IconWifiOff } from '@tabler/icons-react';
 import { cn } from '@/lib/cn';
+import { useWords } from '@/words/words';
 import { useOnline } from './offline-band';
 
 /**
@@ -18,12 +19,13 @@ import { useOnline } from './offline-band';
  */
 function OfflineNote() {
   const online = useOnline();
+  const t = useWords();
   return (
     <div role="status">
       {online ? null : (
         <div className="flex items-center gap-2 bg-warning-bg px-6 py-2 text-label text-ink max-md:px-4">
           <IconWifiOff size={16} aria-hidden="true" className="shrink-0 text-warning" />
-          You&apos;re offline. Changes can&apos;t be saved.
+          {t('webOffline')}
         </div>
       )}
     </div>

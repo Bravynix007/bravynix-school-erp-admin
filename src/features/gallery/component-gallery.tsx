@@ -28,7 +28,7 @@ import { AuditDiff } from '@/components/ui/audit-diff';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog } from '@/components/ui/dialog';
 import { ErrorBanner } from '@/components/ui/error-banner';
-import { LanguageSelect, type LanguageCode } from '@/components/ui/language-select';
+import { LanguageSelect } from '@/components/ui/language-select';
 import { PipelineCard } from '@/components/ui/progress';
 import { SideSheet } from '@/components/ui/side-sheet';
 import { Stepper } from '@/components/ui/stepper';
@@ -37,6 +37,7 @@ import { useToast } from '@/components/ui/toast';
 import { AccessDenied, RecordNotFound } from '@/components/shell/status-panels';
 import { PageHeader } from '@/components/shell/page-header';
 import { env } from '@/lib/env';
+import type { WordLanguage } from '@/words/language';
 import { formatMoney, formatMoneyCompact } from '@/lib/format/money';
 
 interface Demo {
@@ -107,7 +108,7 @@ function Gallery() {
   const [plan, setPlan] = useState('');
   const [dialog, setDialog] = useState<'confirm' | 'danger' | 'form' | 'sheet' | null>(null);
   const [step, setStep] = useState(1);
-  const [language, setLanguage] = useState<LanguageCode>('en');
+  const [language, setLanguage] = useState<WordLanguage>('en');
   const [expiresAt] = useState(() => new Date(Date.now() + 42 * 60 * 1000).toISOString());
   const toast = useToast();
 
@@ -523,7 +524,7 @@ function Gallery() {
           />
         </div>
         <div className="mt-6 flex items-center gap-3">
-          <LanguageSelect value={language} onChange={setLanguage} />
+          <LanguageSelect label="Language" value={language} onChange={setLanguage} />
         </div>
         <div className="mt-6 overflow-clip rounded-lg border border-line">
           <SupportModeBar

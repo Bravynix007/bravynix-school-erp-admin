@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuditDiff } from './audit-diff';
 import { ErrorBanner } from './error-banner';
-import { LANGUAGES, LanguageSelect } from './language-select';
+import { LanguageSelect } from './language-select';
 import { OfflineBand } from './offline-band';
 import { PipelineCard, ProgressBar } from './progress';
 import { Stepper } from './stepper';
@@ -122,13 +122,16 @@ describe('AuditDiff', () => {
 });
 
 describe('LanguageSelect', () => {
-  it('offers the seven languages in their own scripts, each with its lang', async () => {
+  it('offers the four languages in their own scripts, each with its lang', async () => {
     const onChange = vi.fn();
-    render(<LanguageSelect value="en" onChange={onChange} />);
+    render(<LanguageSelect label="Language" value="en" onChange={onChange} />);
     const select = screen.getByRole('combobox', { name: 'Language' });
-    expect(within(select).getAllByRole('option')).toHaveLength(7);
-    expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'kn', 'ml', 'mr', 'ta', 'te']);
-    expect(screen.getByRole('option', { name: 'தமிழ்' })).toHaveAttribute('lang', 'ta');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('lang')),
+    ).toEqual(['en', 'hi', 'kn', 'te']);
+    expect(screen.getByRole('option', { name: 'ಕನ್ನಡ' })).toHaveAttribute('lang', 'kn');
     await userEvent.selectOptions(select, 'te');
     expect(onChange).toHaveBeenCalledWith('te');
   });

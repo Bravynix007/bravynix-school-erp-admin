@@ -1,0 +1,15 @@
+{
+  "webHeadline": "Your school, on your laptop.",
+  "webIntro": "Owners, school admins, teachers and parents sign in here. After sign-in you see only the screens of your role, the same as in the phone app.",
+  "webAuthenticatorNote": "Super Admins also enter their authenticator code. Schools only need the email code.",
+  "webSkipToContent": "Skip to content",
+  "webMainNavigation": "Main",
+  "webMenu": "Menu",
+  "webDigit": "Digit {number} of {total}",
+  "webSessionEnded": "Session ended",
+  "webSignInAgain": "Sign in again",
+  "webUnreachableTitle": "Can't reach the server",
+  "webRetryIn": "Try again in {time}",
+  "webOffline": "You're offline. Changes can't be saved.",
+  "webUnreachableBody": "We couldn't check your sign-in. Check your connection and try again."
+}

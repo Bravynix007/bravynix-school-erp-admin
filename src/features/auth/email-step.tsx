@@ -9,20 +9,23 @@ import { InlineAlert } from '@/components/ui/inline-alert';
 import { TextField } from '@/components/ui/text-field';
 import { ApiError } from '@/lib/api/api-error';
 import { authApi } from '@/lib/auth/auth-api';
+import { useWords, type Translate } from '@/words/words';
 import { loginErrorMessage } from './login-errors';
 
-export const emailSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Enter your email address.')
-    .max(254, 'Email addresses are at most 254 characters.')
-    .pipe(z.email('Enter a valid email address, like name@bravynix.in.')),
-});
+/** The messages are read when a check fails, so they are in the language then on screen. */
+export function emailSchema(t: Translate) {
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .min(1, { error: () => t('emailRequired') })
+      .pipe(z.email({ error: () => t('emailInvalid') })),
+  });
+}
 
-type EmailForm = z.infer<typeof emailSchema>;
+type EmailForm = z.infer<ReturnType<typeof emailSchema>>;
 
-/** Screen 1: email, "Send code", "Super Admins only" (STITCH_PROMPT 1). */
+/** Screen 1: email and "Send code", for everyone (PRD 6.5). */
 export function EmailStep({
   defaultEmail = '',
   onSent,
@@ -30,8 +33,9 @@ export function EmailStep({
   defaultEmail?: string;
   onSent(email: string, resendAfterSeconds: number): void;
 }) {
+  const t = useWords();
   const form = useForm<EmailForm>({
-    resolver: zodResolver(emailSchema),
+    resolver: zodResolver(emailSchema(t)),
     defaultValues: { email: defaultEmail },
   });
 
@@ -51,7 +55,7 @@ export function EmailStep({
 
   const serverError =
     send.error && !(send.error instanceof ApiError && send.error.fieldError('email'))
-      ? loginErrorMessage(send.error)
+      ? loginErrorMessage(t, send.error)
       : null;
 
   return (
@@ -61,21 +65,23 @@ export function EmailStep({
       onSubmit={form.handleSubmit(({ email }) => send.mutate(email.toLowerCase()))}
     >
       <div>
-        <h1 className="text-h2 font-semibold">Sign in to BravyNix Console</h1>
-        <p className="mt-1 text-caption text-ink-secondary">Super Admins only</p>
+        <h1 className="text-h2 font-semibold">{t('loginTitle')}</h1>
+        <p className="mt-1 text-body text-ink-secondary">{t('loginSubtitle')}</p>
       </div>
       {serverError ? <InlineAlert tone="error">{serverError}</InlineAlert> : null}
       <TextField
-        label="Email"
+        label={t('emailLabel')}
         type="email"
         autoComplete="username"
         autoFocus
+        maxLength={254}
         error={form.formState.errors.email?.message}
         {...form.register('email')}
       />
       <Button type="submit" loading={send.isPending} className="w-full">
-        Send code
+        {t('sendCode')}
       </Button>
+      <p className="text-caption text-ink-secondary">{t('webAuthenticatorNote')}</p>
     </form>
   );
 }

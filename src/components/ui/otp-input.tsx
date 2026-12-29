@@ -2,6 +2,7 @@
 
 import { useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
+import { useWords } from '@/words/words';
 
 const LENGTH = 6;
 
@@ -22,6 +23,7 @@ export interface OtpInputProps {
  * carries `autocomplete="one-time-code"` so browsers can offer the code.
  */
 export function OtpInput({ value, onChange, onComplete, label, error, disabled, autoFocus }: OtpInputProps) {
+  const t = useWords();
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? '');
 
@@ -62,7 +64,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
   };
 
   return (
-    <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
+    <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={disabled}>
       <legend className="mb-1.5 text-label font-medium text-ink">{label}</legend>
       <div className="flex gap-2">
         {digits.map((digit, index) => (
@@ -78,7 +80,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
             maxLength={LENGTH}
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             autoFocus={autoFocus && index === 0}
-            aria-label={`Digit ${index + 1} of ${LENGTH}`}
+            aria-label={t('webDigit', { number: index + 1, total: LENGTH })}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'otp-error' : undefined}
             onKeyDown={onKeyDown(index)}
@@ -96,7 +98,7 @@ export function OtpInput({ value, onChange, onComplete, label, error, disabled, 
             }}
             onFocus={(event) => event.target.select()}
             className={cn(
-              'h-12 w-11 rounded-md border bg-surface text-center text-h2 font-semibold text-ink tabular',
+              'h-12 max-w-11 min-w-0 flex-1 rounded-md border bg-surface text-center text-h2 font-semibold text-ink tabular',
               'focus:border-focus focus:outline-2 focus:outline-offset-2 focus:outline-focus',
               error ? 'border-error' : 'border-field hover:border-ink-secondary',
             )}

@@ -11,11 +11,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api/api-error';
 import { authApi, type LoginTokens } from '@/lib/auth/auth-api';
 import { formatCountdown, useCountdown } from '@/lib/hooks/use-countdown';
+import { inEnglish } from '@/words/words';
 import { isRestartError, loginErrorMessage } from './login-errors';
 import { RestartPanel } from './restart-panel';
 
 /**
- * Screen 3: the authenticator code. On first login it enrols first: QR code,
+ * Screen 3, which only a Super Admin reaches and is therefore in English: the authenticator code. On first login it enrols first: QR code,
  * the setup key with a copy button, "Shown only once" (STITCH_PROMPT 3).
  */
 export function MfaStep({
@@ -50,7 +51,13 @@ export function MfaStep({
 
   const failure = verify.error ?? enrol.error;
   if (failure && isRestartError(failure)) {
-    return <RestartPanel message={loginErrorMessage(failure)} onRestart={onRestart} />;
+    return (
+      <RestartPanel
+        message={loginErrorMessage(inEnglish, failure)}
+        action="Start again"
+        onRestart={onRestart}
+      />
+    );
   }
 
   return (
@@ -91,7 +98,7 @@ export function MfaStep({
         onComplete={(value) => {
           if (!verify.isPending) verify.mutate(value);
         }}
-        error={verify.error ? loginErrorMessage(verify.error) : undefined}
+        error={verify.error ? loginErrorMessage(inEnglish, verify.error) : undefined}
         disabled={verify.isPending || (!enrolled && !enrol.data)}
         autoFocus={enrolled}
       />
@@ -115,7 +122,7 @@ function EnrolFailure({ error, onRetry, onRestart }: { error: Error; onRetry(): 
   const wait = useCountdown(until);
   return (
     <div className="flex flex-col gap-3">
-      <InlineAlert tone="error">{loginErrorMessage(error)}</InlineAlert>
+      <InlineAlert tone="error">{loginErrorMessage(inEnglish, error)}</InlineAlert>
       <div className="flex gap-3">
         {retryable ? (
           <Button variant="secondary" className="flex-1" onClick={onRetry} disabled={wait > 0}>

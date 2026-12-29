@@ -22,7 +22,7 @@ vi.mock('./auth-api', async (importOriginal) => ({
 }));
 
 function Probe() {
-  const { state, signOut, retry } = useSession();
+  const { state, signOut, retry, roleChanged } = useSession();
   const [error, setError] = useState<string | null>(null);
   return (
     <>
@@ -30,6 +30,7 @@ function Probe() {
       {error ? <p>failed: {error}</p> : null}
       <button onClick={() => signOut().catch((e: ApiError) => setError(e.code))}>Sign out</button>
       <button onClick={retry}>Retry</button>
+      <button onClick={() => roleChanged('access-2')}>Switch role</button>
     </>
   );
 }
@@ -192,6 +193,37 @@ describe('SessionProvider across tabs (re-review R-C2)', () => {
     renderSession();
     expect(await screen.findByText('signed-out')).toBeInTheDocument();
     await waitFor(() => expect(heard).toContainEqual({ type: 'ended', reason: 'signed_out_elsewhere' }));
+  });
+
+  it('keeps only who is signed in when the role changes, and tells the other tabs', async () => {
+    api.refresh.mockResolvedValue({ ok: true });
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    const heard = vi.fn();
+    other.onmessage = (event) => heard(event.data);
+    const queryClient = renderSession();
+    queryClient.setQueryData(['me'], { userType: 3 });
+    await screen.findByText('signed-in');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch role' }));
+    expect(tokenStore.get()).toBe('access-2');
+    expect(queryClient.getQueryData(['platform', 'societies'])).toBeUndefined();
+    expect(queryClient.getQueryData(['me'])).toEqual({ userType: 3 });
+    await waitFor(() => expect(heard).toHaveBeenCalledWith({ type: 'role-changed' }));
+    other.close();
+  });
+
+  it('reads everything again when the role changes in another tab, and stays signed in', async () => {
+    api.refresh.mockResolvedValue({ ok: true });
+    const queryClient = renderSession();
+    await screen.findByText('signed-in');
+    tokenStore.set('access-1');
+
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    other.postMessage({ type: 'role-changed' });
+    await waitFor(() => expect(queryClient.getQueryData(['platform', 'societies'])).toBeUndefined());
+    expect(screen.getByText('signed-in')).toBeInTheDocument();
+    expect(tokenStore.get()).toBe('access-1');
+    other.close();
   });
 
   it('stays on the sign-in page when the session ends in another tab', async () => {

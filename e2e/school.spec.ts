@@ -1,0 +1,189 @@
+import type { Page } from '@playwright/test';
+import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode } from './fixtures';
+
+/** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
+
+const admin = {
+  roleCode: 3,
+  societyId: 's1',
+  societyName: 'Sri Vidya Educational Society',
+  isBlocked: false,
+};
+const parent = { roleCode: 5, societyId: null, societyName: null, isBlocked: false };
+
+/** A school user with two roles. ME-01 answers with the role chosen and the language saved so far. */
+async function schoolApi(page: Page) {
+  const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
+  const me = () =>
+    envelope({
+      userType: account.userType,
+      session: { activeContext: account.activeContext },
+      person: {
+        email: 'priya@school.test',
+        firstName: 'Priya',
+        lastName: 'Sharma',
+        preferredLanguage: account.language,
+      },
+      contexts: [admin, parent],
+    });
+  const tokens = () => envelope({ accessToken: 'school-1' });
+
+  await mockApi(page, 'me', (route) => {
+    if (route.request().method() === 'PATCH') {
+      account.language = (route.request().postDataJSON() as { preferredLanguage: string }).preferredLanguage;
+    }
+    return me();
+  });
+  await mockApi(page, 'auth/otp', () => envelope({ resendAfterSeconds: 60, expiresInSeconds: 600 }), 202);
+  await mockApi(page, 'auth/otp/verify', tokens);
+  await mockApi(page, 'auth/context', (route) => {
+    const { roleCode } = route.request().postDataJSON() as { roleCode: number };
+    account.userType = roleCode;
+    account.activeContext = roleCode === 3 ? admin : parent;
+    return envelope({ accessToken: 'school-2', userType: roleCode, activeContext: account.activeContext });
+  });
+  await mockApi(page, 'auth/logout', () => envelope(null));
+  return account;
+}
+
+async function signInByCode(page: Page) {
+  await pressSendCode(page, /Send code|कोड भेजें/);
+  await page.getByLabel(/Digit 1 of 6|6 में से अंक 1/).pressSequentially('482017');
+}
+
+test('a school user signs in with the email code alone, chooses a role and can switch it', async ({
+  page,
+}) => {
+  await schoolApi(page);
+  await page.goto('/login/');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByLabel('Email address').fill('priya@school.test');
+  await signInByCode(page);
+  await expect(page).toHaveURL(/\/school\/choose-role\/$/);
+  await expect(page.getByRole('heading', { name: 'Choose a role' })).toBeVisible();
+  await expect(page).toHaveTitle('Choose a role · Bravynix ERP');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: /Institution Admin/ }).click();
+  await expect(page).toHaveURL(/\/school\/profile\/$/);
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
+  await expect(page).toHaveTitle('Profile · Bravynix ERP');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Institution Admin, Switch role' }).click();
+  await expect(page.getByRole('dialog', { name: 'Switch role' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: /Parent \/ Student/ }).click();
+  await expect(page.getByRole('button', { name: 'Parent / Student, Switch role' })).toBeVisible();
+
+  await page.getByRole('banner').getByRole('button', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/login\/$/);
+});
+
+test('the language picked at sign-in is read on every page and saved to the account', async ({ page }) => {
+  const account = await schoolApi(page);
+  await page.goto('/login/');
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('hi');
+  await expect(page.getByRole('heading', { name: 'फिर से स्वागत है' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+
+  await page.getByLabel('ईमेल पता').fill('priya@school.test');
+  await signInByCode(page);
+  await expect(page.getByRole('heading', { name: 'भूमिका चुनें' })).toBeVisible();
+  await expect.poll(() => account.language).toBe('hi');
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('each kind of person is sent from the other’s pages to their own', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+
+  await page.goto('/societies/');
+  await expect(page).toHaveURL(/\/school\/profile\/$/);
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Profile']);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/school\/profile\/$/);
+});
+
+test('a Super Admin opening a school page goes to the dashboard', async ({ page }) => {
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'access-1' }));
+  await page.goto('/school/profile/');
+  await expect(page).toHaveURL(/\/dashboard\/$/);
+});
+
+/** How far the page scrolls sideways; 0 when everything fits. */
+const overflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** The room between the last code box and the inner edge of its card; negative when the boxes run out of it. */
+const spareBesideLastBox = (page: Page) =>
+  page
+    .locator('input[inputmode="numeric"]')
+    .last()
+    .evaluate((box) => {
+      const card = box.closest('form')!;
+      return card.getBoundingClientRect().right - box.getBoundingClientRect().right;
+    });
+
+// 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
+for (const [width, height] of [
+  [320, 800],
+  [390, 800],
+  [640, 360],
+  [768, 800],
+  [1024, 800],
+  [1280, 800],
+] as const) {
+  test(`sign-in and Profile fit a ${width} by ${height} screen in all four languages`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/login/');
+    for (const language of ['en', 'hi', 'kn', 'te']) {
+      await page.getByRole('combobox').selectOption(language);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      expect(await overflow(page), `sign-in ${language} at ${width}`).toBeLessThanOrEqual(0);
+    }
+
+    // The code step, with a refused code: six boxes and an error inside the card.
+    await mockApi(page, 'auth/otp', () => envelope({ resendAfterSeconds: 60, expiresInSeconds: 600 }), 202);
+    await mockApi(
+      page,
+      'auth/otp/verify',
+      () => failure(401, 'OTP_INVALID', { data: { attemptsLeft: 4 } }),
+      401,
+    );
+    await page.getByRole('combobox').selectOption('en');
+    await page.getByLabel('Email address').fill('priya@school.test');
+    await pressSendCode(page);
+    await page.getByLabel('Digit 1 of 6').pressSequentially('111111');
+    await expect(page.locator('#otp-error')).toBeVisible();
+    for (const language of ['en', 'hi', 'kn', 'te']) {
+      await page.getByRole('combobox').selectOption(language);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      expect(await overflow(page), `code step ${language} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await spareBesideLastBox(page), `code boxes ${language} at ${width}`).toBeGreaterThanOrEqual(0);
+    }
+
+    const account = await schoolApi(page);
+    account.userType = 3;
+    account.activeContext = admin;
+    await page.unroute('http://localhost:3000/v1/auth/refresh');
+    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+    await page.goto('/school/profile/');
+
+    for (const language of ['en', 'hi', 'kn', 'te']) {
+      await page.getByRole('banner').getByRole('combobox').selectOption(language);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      expect(await overflow(page), `Profile ${language} at ${width}`).toBeLessThanOrEqual(0);
+    }
+    if (width < 1024) {
+      await page.getByRole('banner').getByRole('button').first().click();
+      await expect(page.getByRole('dialog').getByRole('link')).toBeVisible();
+      expect(await axeViolations(page)).toEqual([]);
+    }
+  });
+}

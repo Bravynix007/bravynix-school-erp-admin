@@ -1,46 +1,41 @@
 import { ApiError } from '@/lib/api/api-error';
-import { formatCountdown } from '@/lib/hooks/use-countdown';
+import type { Translate } from '@/words/words';
 
 /**
- * Copy for each login error code (API design 6.2, 10.1, 10.2). The UI
- * branches on `code`; the server's `message` is the fallback for codes this
- * table does not know yet.
+ * Copy for each sign-in error code (API design 6.2, 10.1, 10.2), in the app's words. The UI branches on `code`; the
+ * server's `message` is the fallback for codes this table does not know yet. The authenticator codes are seen only by
+ * a Super Admin, so they are in English.
  */
-export function loginErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Something went wrong. Try again.';
-  const wait = error.retryAfterSeconds ? formatCountdown(error.retryAfterSeconds) : null;
+export function loginErrorMessage(t: Translate, error: unknown): string {
+  if (!(error instanceof ApiError)) return t('errorGeneric');
+  const lock = error.retryAfterSeconds;
   switch (error.code) {
     case 'OTP_INVALID': {
       const left = Number(error.details.attemptsLeft);
       return error.details.attemptsLeft !== undefined && Number.isFinite(left)
-        ? `Incorrect code. ${left} ${left === 1 ? 'attempt' : 'attempts'} left.`
-        : 'Incorrect code.';
+        ? t('errorOtpInvalid', { count: left })
+        : t('errorOtpInvalidNoCount');
     }
     case 'OTP_EXPIRED':
-      return 'This code has expired. Request a new one.';
+      return t('errorOtpExpired');
     case 'OTP_ATTEMPTS_EXCEEDED':
       // The fifth wrong code locks the email, and the answer says for how long (API design 6.2).
-      return error.retryAfterSeconds
-        ? `Too many incorrect codes. Try again in ${lockDuration(error.retryAfterSeconds)}.`
-        : 'Too many incorrect codes. Request a new one.';
+      return lock
+        ? t('errorOtpAttemptsLocked', { duration: lockDuration(t, lock) })
+        : t('errorOtpAttemptsExceeded');
     case 'OTP_RESEND_TOO_SOON':
-      return wait
-        ? `Wait ${wait} before asking for another code.`
-        : 'Wait a minute before asking for another code.';
+      return t('errorOtpResendTooSoon');
     case 'OTP_REQUEST_LIMIT':
-      return wait
-        ? `Too many codes requested. Try again in ${wait}.`
-        : 'Too many codes requested. Try again later.';
+      return t('errorOtpRequestLimit');
     case 'AUTH_LOCKED':
-      return error.retryAfterSeconds
-        ? `Too many failed sign-ins. Try again in ${lockDuration(error.retryAfterSeconds)}.`
-        : 'Too many failed sign-ins. This email is locked for 30 minutes.';
+      return lock ? t('errorAuthLockedFor', { duration: lockDuration(t, lock) }) : t('errorAuthLocked');
     case 'RATE_LIMITED':
-      return 'Too many attempts from this network. Try again shortly.';
+      return t('errorRateLimited');
     case 'ACCOUNT_BLOCKED':
-      return "This account is blocked and can't access the console.";
+      return t('errorAccountBlocked');
+    // The Super Admin access was taken away between the email code and the authenticator code.
     case 'CONSOLE_NOT_ALLOWED':
-      return 'The console is for Super Admins only. Use the BravyNix app instead.';
+      return 'Your Super Admin access has been removed. Sign in again.';
     // API design 6.2, 8.1.
     case 'MFA_INVALID':
       return mfaTriesSpent(error)
@@ -54,23 +49,22 @@ export function loginErrorMessage(error: unknown): string {
     case 'MFA_NOT_ENROLLED':
       return 'Set up your authenticator app first. Start again.';
     case 'NETWORK_ERROR':
-      return "Can't reach the server. Check your connection and try again.";
-    default:
-      return error.message || 'Something went wrong. Try again.';
+      return t('errorNetwork');
   }
+  if (error.status >= 500 && error.requestId) {
+    return t('errorWithRequestId', { requestId: error.requestId });
+  }
+  return error.message || t('errorGeneric');
 }
 
 /**
  * A lock of 30 minutes or 24 hours, in the words the lockout email uses. It
  * rounds up, so nobody tries again a minute early and is refused.
  */
-function lockDuration(seconds: number): string {
-  if (seconds >= 3600) {
-    const hours = Math.ceil(seconds / 3600);
-    return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-  }
-  const minutes = Math.max(1, Math.ceil(seconds / 60));
-  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+function lockDuration(t: Translate, seconds: number): string {
+  return seconds >= 3600
+    ? t('durationHours', { count: Math.ceil(seconds / 3600) })
+    : t('durationMinutes', { count: Math.max(1, Math.ceil(seconds / 60)) });
 }
 
 /** The email is locked: a new code cannot be requested, so the screen offers a fresh start rather than Resend. */

@@ -4,7 +4,7 @@
  * answer, and that it never leaks tokens.
  */
 import type { Page } from '@playwright/test';
-import { envelope, expect, failure, mockApi, test, API } from '../fixtures';
+import { envelope, expect, failure, mockApi, test, API, pressSendCode } from '../fixtures';
 
 const loginOk = envelope(
   {
@@ -17,8 +17,8 @@ const loginOk = envelope(
 
 async function toCodeStep(page: Page) {
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
+  await pressSendCode(page);
 }
 
 test('trims and lower-cases the email before sending it', async ({ page }) => {
@@ -33,8 +33,8 @@ test('trims and lower-cases the email before sending it', async ({ page }) => {
     202,
   );
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('  Ananya.Rao@BravyNix.in ');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Email address').fill('  Ananya.Rao@BravyNix.in ');
+  await pressSendCode(page);
   await expect.poll(() => sent).toMatchObject({ email: 'ananya.rao@bravynix.in' });
 });
 
@@ -51,7 +51,7 @@ test('a double click on Send code sends one request', async ({ page }) => {
     202,
   );
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
   await page.getByRole('button', { name: 'Send code' }).dblclick();
   await expect(page.getByText('a••••@bravynix.in')).toBeVisible();
   expect(calls).toBe(1);

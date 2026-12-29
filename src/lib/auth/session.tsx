@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { api } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/api-error';
+import { forgetSignIn } from '@/words/language';
 import { authApi } from './auth-api';
 import { openSessionChannel, type SessionChannel } from './session-channel';
 import { tokenStore } from './token-store';
@@ -41,6 +42,10 @@ interface SessionContextValue {
   state: SessionState;
   /** Called by the login flow once it holds an access token. */
   signedIn(accessToken: string): void;
+  /** The session acts as another role now: nothing read for the last one is kept, in this tab or another. */
+  roleChanged(accessToken: string): void;
+  /** What this tab just did may have changed the account: the other tabs read it again, keeping their pages. */
+  readAgainElsewhere(): void;
   /**
    * Ends the session on the server first. If the API cannot be reached the
    * operator stays signed in and this rejects, so a shared PC is never left
@@ -50,6 +55,9 @@ interface SessionContextValue {
   /** Tries the refresh again after `unreachable`. */
   retry(): void;
 }
+
+/** The one query that outlives a role change: who is signed in (lib/auth/me.ts). */
+export const ME_QUERY = ['me'] as const;
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -103,8 +111,8 @@ export function endedElsewhere(current: SessionState, reason: SessionEndReason):
 }
 
 /**
- * Holds the console session. On load it asks for a fresh access token with
- * the HttpOnly refresh cookie; a 12-hour console session cannot be extended
+ * Holds the browser session. On load it asks for a fresh access token with
+ * the HttpOnly refresh cookie; a 12-hour browser session cannot be extended
  * (API design 6.1), so expiry ends in the "Session ended" card. Whenever the
  * session ends, every cached query is dropped so the next operator sees
  * nothing of the last one, in this tab and, through the session channel, in
@@ -118,6 +126,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const opened = openSessionChannel((message) => {
+      if (message.type === 'role-changed') {
+        // The session is the same one; the API answers this tab's token as the new role already.
+        void queryClient.resetQueries();
+        return;
+      }
+      if (message.type === 'read-again') {
+        // Cancelled first: an answer already on its way may be from before the change.
+        void queryClient.cancelQueries().then(() => queryClient.invalidateQueries());
+        return;
+      }
       tokenStore.clear();
       queryClient.clear();
       if (message.type === 'signed-out') {
@@ -127,6 +145,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setState((current) => endedElsewhere(current, reason));
       } else {
         // Someone signed in elsewhere: check whose session the cookie holds now.
+        forgetSignIn();
         setState({ status: 'checking' });
         setAttempt((n) => n + 1);
       }
@@ -181,6 +200,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  const roleChanged = useCallback(
+    (accessToken: string) => {
+      tokenStore.set(accessToken);
+      // Reset, not removed: a page that stays open is told, and reads again as the new role.
+      void queryClient.resetQueries({ predicate: (query) => query.queryKey[0] !== ME_QUERY[0] });
+      channel.current?.post({ type: 'role-changed' });
+    },
+    [queryClient],
+  );
+
+  const readAgainElsewhere = useCallback(() => channel.current?.post({ type: 'read-again' }), []);
+
   const signOut = useCallback(
     async ({ everywhere = false } = {}) => {
       try {
@@ -202,7 +233,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setAttempt((n) => n + 1);
   }, []);
 
-  const value = useMemo(() => ({ state, signedIn, signOut, retry }), [state, signedIn, signOut, retry]);
+  const value = useMemo(
+    () => ({ state, signedIn, roleChanged, readAgainElsewhere, signOut, retry }),
+    [state, signedIn, roleChanged, readAgainElsewhere, signOut, retry],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

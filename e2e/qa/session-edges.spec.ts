@@ -3,7 +3,7 @@
  * 6.3, 8.2): refusals end the session, outages do not, and tabs never use the
  * single-use refresh cookie at the same time.
  */
-import { API, envelope, expect, failure, mockApi, test } from '../fixtures';
+import { API, envelope, expect, failure, mockApi, test, pressSendCode } from '../fixtures';
 
 for (const status of [400, 403, 404]) {
   test(`a refresh refused with ${status} ends the session`, async ({ page }) => {
@@ -113,8 +113,8 @@ test('signing in in one tab signs in the other tab without exposing the token', 
   });
 
   await page.goto('/login/');
-  await page.getByLabel('Email').fill('ananya.rao@bravynix.in');
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Email address').fill('ananya.rao@bravynix.in');
+  await pressSendCode(page);
   await page.getByLabel('Digit 1 of 6').pressSequentially('482017');
   // The second code goes into the authenticator screen's boxes, so wait until that screen is there.
   await expect(
