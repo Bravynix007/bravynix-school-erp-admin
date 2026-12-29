@@ -178,6 +178,28 @@ describe('the list', () => {
   });
 });
 
+describe('what is kept', () => {
+  it('shows no bands of another Institution while this one’s are read', async () => {
+    const school = (id: string, name: string) => ({
+      id,
+      name,
+      code: id,
+      place: null,
+      boardCode: null,
+      logoUrl: null,
+    });
+    institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.list.mockImplementation((id: string) =>
+      id === 'i1' ? Promise.resolve([a2]) : new Promise(() => {}),
+    );
+    show();
+    await listed();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(api.list).toHaveBeenLastCalledWith('i2');
+  });
+});
+
 describe('deactivating a band', () => {
   it('asks first, then does it', async () => {
     api.deactivate.mockResolvedValue(null);
