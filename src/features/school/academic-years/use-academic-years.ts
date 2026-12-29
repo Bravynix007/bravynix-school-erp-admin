@@ -5,7 +5,7 @@ import { useListChange } from '../use-list-change';
 import { academicYearsApi } from './academic-years-api';
 import type { AcademicYear, YearFields } from './types';
 
-const yearsKey = (institutionId: string) => ['school', 'academic-years', institutionId] as const;
+export const yearsKey = (institutionId: string) => ['school', 'academic-years', institutionId] as const;
 
 /**
  * Every list the server reads for the current year of an Institution is kept under this key: a change of the years

@@ -8,7 +8,8 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { uploadDocument, uploadPhoto } from '@/lib/files/upload-picture';
-import { CLASSES_KEY } from '../classes/use-classes';
+import { yearsKey } from '../academic-years/use-academic-years';
+import { classesKey, CLASSES_KEY } from '../classes/use-classes';
 import { INSTITUTIONS_KEY } from '../institutions/use-institutions';
 import { SUBJECTS_KEY } from '../subjects/use-subjects';
 import { staffApi, type StaffListQuery } from './staff-api';
@@ -143,18 +144,32 @@ export function useSetStaffInstitutions(id: string) {
   );
 }
 
+/**
+ * A section or a subject that is refused may have been taken out of use: the years, classes, sections and subjects
+ * are chosen from are read again.
+ */
+function useReadChoicesAgain(institutionId: string) {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) });
+    void queryClient.invalidateQueries({ queryKey: classesKey(institutionId) });
+    void queryClient.invalidateQueries({ queryKey: SUBJECTS_KEY, exact: true });
+  };
+}
+
 /** STF-09, for one year: the record shown takes the answer at once. */
-export function useSetClassTeacher(id: string) {
+export function useSetClassTeacher(member: StaffMember) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: { academicYearId: string; sectionId: string | null }) =>
-      staffApi.setClassTeacher(id, body),
+      staffApi.setClassTeacher(member.id, body),
     onSuccess: (led, { academicYearId }) =>
-      queryClient.setQueryData<StaffMember>(oneKey(id), (member) => {
-        if (!member) return member;
-        const others = member.classTeachers.filter((one) => one.academicYearId !== academicYearId);
-        return { ...member, classTeachers: led ? [...others, led] : others };
+      queryClient.setQueryData<StaffMember>(oneKey(member.id), (read) => {
+        if (!read) return read;
+        const others = read.classTeachers.filter((one) => one.academicYearId !== academicYearId);
+        return { ...read, classTeachers: led ? [...others, led] : others };
       }),
+    onError: useReadChoicesAgain(member.homeInstitutionId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
   });
 }
@@ -173,8 +188,13 @@ export function useTeaching(member: StaffMember, academicYearId: string) {
 }
 
 /** ASG-02. */
-export function useAssignTeaching() {
-  return useStaffWrite((body: NewTeaching) => staffApi.assignTeaching(body));
+export function useAssignTeaching(member: StaffMember) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewTeaching) => staffApi.assignTeaching(body),
+    onError: useReadChoicesAgain(member.homeInstitutionId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
 }
 
 /** ASG-03. */

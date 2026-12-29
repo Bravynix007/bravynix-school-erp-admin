@@ -11,7 +11,7 @@ import { useInstitutions } from '../institutions/use-institutions';
 import { useSubjects } from '../subjects/use-subjects';
 import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
-import { STAFF_ACCESS_ERRORS } from './errors';
+import { STAFF_ERRORS } from './errors';
 import { ReadCard } from './read-card';
 import type { StaffMember } from './types';
 import { useSetStaffInstitutions, useSetStaffSubjects } from './use-staff';
@@ -21,7 +21,7 @@ const MAX_CHOICES = 50;
 
 /** The codes STF-08 and STF-10 add (API design 6.8, 10.5). */
 const CHOICE_ERRORS: ErrorWords = {
-  ...STAFF_ACCESS_ERRORS,
+  ...STAFF_ERRORS,
   SUBJECT_ASSIGNED: 'errorSubjectAssigned',
   ADMIN_ACCESS_HELD: 'errorAdminAccessHeld',
 };

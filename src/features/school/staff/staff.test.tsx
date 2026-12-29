@@ -859,8 +859,9 @@ describe('the subjects they can teach', () => {
 
     await reread();
 
-    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Drawing' })).toBeChecked();
+    const card = screen.getByRole('heading', { name: 'Subjects they can teach' }).parentElement!;
+    expect(within(card).getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(within(card).getByRole('checkbox', { name: 'Drawing' })).toBeChecked();
   });
 
   it('leave the staff list to be read again after a save', async () => {

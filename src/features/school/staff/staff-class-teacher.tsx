@@ -48,7 +48,7 @@ function ClassTeacherForm({
   sections: SectionChoice[];
 }) {
   const t = useWords();
-  const save = useSetClassTeacher(member.id);
+  const save = useSetClassTeacher(member);
   const attempt = useGuardedWrite();
   const toast = useSchoolToast();
   const [chosenYear, setChosenYear] = useState('');

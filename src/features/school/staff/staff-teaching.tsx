@@ -84,7 +84,7 @@ function Teaching({
   const [chosenYear, setChosenYear] = useState('');
   const yearId = shownYear(years, chosenYear);
   const assignments = useTeaching(member, yearId);
-  const assign = useAssignTeaching();
+  const assign = useAssignTeaching(member);
   const end = useEndTeaching();
   const attempt = useGuardedWrite();
   const toast = useSchoolToast();

@@ -168,7 +168,7 @@ describe('the class teacher', () => {
   it.each([
     ['CLASS_TEACHER_TAKEN', 409, 'errorClassTeacherTaken'],
     ['NOT_FOUND', 404, 'errorClassTeacherNotFound'],
-    ['STAFF_BLOCKED', 422, 'errorStaffBlocked'],
+    ['STAFF_BLOCKED', 422, 'webStaffBlocked'],
     ['REFERENCE_INACTIVE', 422, 'errorReferenceInactive'],
   ] as const)('says why %s refused it, until another choice', async (code, status, word) => {
     api.setClassTeacher.mockRejectedValue(refused(status, code));
@@ -181,6 +181,31 @@ describe('the class teacher', () => {
     expect(await section()).toHaveValue('s2');
     await choose('staffClassTeacherSection', '');
     expect(screen.queryByText(inEnglish(word))).not.toBeInTheDocument();
+  });
+
+  it('reads the sections again when one is refused, so a gone one is shown as such', async () => {
+    api.setClassTeacher.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show(StaffClassTeacher);
+    await section();
+    await choose('staffClassTeacherSection', 's2');
+    sections.list.mockResolvedValue([{ id: 's1', displayName: 'A' }]);
+
+    await userEvent.click(button(save()));
+
+    expect(await screen.findByRole('option', { name: inEnglish('masterEntryKept') })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Class 5 · B' })).not.toBeInTheDocument();
+  });
+
+  it('reads the years again when a save is refused', async () => {
+    api.setClassTeacher.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show(StaffClassTeacher);
+    await section();
+    await choose('staffClassTeacherSection', 's2');
+    years.list.mockResolvedValue([{ id: 'y1', name: '2026-27', isCurrent: true }]);
+
+    await userEvent.click(button(save()));
+
+    await waitFor(() => expect(screen.queryByRole('option', { name: '2025-26' })).not.toBeInTheDocument());
   });
 
   it('is locked while it is sent', async () => {
@@ -303,7 +328,7 @@ describe('the teaching', () => {
   it.each([
     ['DUPLICATE', 409, 'errorTeachingDuplicate'],
     ['SUBJECT_NOT_TAUGHT', 422, 'errorSubjectNotTaught'],
-    ['STAFF_BLOCKED', 422, 'errorStaffBlocked'],
+    ['STAFF_BLOCKED', 422, 'webStaffBlocked'],
   ] as const)('says why %s refused an assignment, until another choice', async (code, status, word) => {
     api.assignTeaching.mockRejectedValue(refused(status, code));
     show(StaffTeaching);
@@ -316,6 +341,32 @@ describe('the teaching', () => {
     expect(await field('staffTeachingSubject')).toHaveValue('su1');
     await choose('staffTeachingSubject', 'su2');
     expect(screen.queryByText(inEnglish(word))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'a subject',
+      'staffTeachingSubject',
+      () => subjects.list.mockResolvedValue([{ id: 'su2', name: 'Science' }]),
+    ],
+    [
+      'a section',
+      'staffTeachingSection',
+      () => sections.list.mockResolvedValue([{ id: 's2', displayName: 'B' }]),
+    ],
+  ] as const)('lets go of %s that a refusal shows to be gone', async (_what, gone, remove) => {
+    api.assignTeaching.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show(StaffTeaching);
+    await screen.findByText(inEnglish('staffTeachingNone'));
+    await choose('staffTeachingSection', 's1');
+    await choose('staffTeachingSubject', 'su1');
+    remove();
+
+    await userEvent.click(button(assign()));
+
+    await waitFor(async () => expect(await field(gone)).toHaveValue(''));
+    expect(screen.getByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    inert(assign());
   });
 
   it('is locked while an assignment is sent', async () => {
