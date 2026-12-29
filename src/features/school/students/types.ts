@@ -69,6 +69,7 @@ export interface Student {
   isBlocked: boolean;
   /** 1 active, 0 deactivated. */
   status: number;
+  version: number;
 }
 
 /** What the list is narrowed to; '' for no narrowing. */

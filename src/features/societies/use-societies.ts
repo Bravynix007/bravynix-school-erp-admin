@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { uploadLogo } from '@/lib/files/upload-logo';
+import { uploadLogo } from '@/lib/files/upload-picture';
 import { deletionApi } from './deletion-api';
 import { societiesApi, type SocietyListQuery } from './societies-api';
 import type { NewPerson } from '@/features/users/types';

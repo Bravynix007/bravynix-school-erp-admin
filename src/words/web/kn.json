@@ -28,5 +28,6 @@
   "webShownRange": "{total} ರಲ್ಲಿ {from} ರಿಂದ {to} ತೋರಿಸಲಾಗುತ್ತಿದೆ",
   "webPreviousPage": "ಹಿಂದಿನ",
   "webNextPage": "ಮುಂದಿನ",
-  "webPageOf": "ಪುಟ {page} / {total}"
+  "webPageOf": "ಪುಟ {page} / {total}",
+  "webDateIncomplete": "ದಿನಾಂಕವನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ, ಅಥವಾ ಕ್ಷೇತ್ರವನ್ನು ಖಾಲಿ ಮಾಡಿ."
 }

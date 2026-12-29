@@ -301,6 +301,7 @@ const PROFILE = {
   ],
   identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
   status: 1,
+  version: 1,
 };
 
 async function schoolApi(page: Page) {
@@ -558,6 +559,32 @@ const spareBesideLastBox = (page: Page) =>
       return card.getBoundingClientRect().right - box.getBoundingClientRect().right;
     });
 
+// The school pages by area, so that each test stays within its time in the slowest browser.
+const SCHOOL_PAGES = {
+  account: ['home', 'notifications', 'notifications/settings', 'profile'],
+  setup: [
+    'institutions',
+    'institutions/view/?id=i1',
+    'institutions/new',
+    'institutions/edit/?id=i1',
+    'academic-years',
+    'period-timings',
+    'subjects',
+    'grade-bands',
+    'fee-receipt',
+    'classes',
+    'classes/sections?institution=i1&class=c11',
+  ],
+  students: [
+    'students',
+    // The longest class and section chosen, in the lists and in the chips that say what is applied.
+    'students?class=c11&section=s1',
+    'students/view/?id=st1',
+    'students/new?institution=i1',
+    'students/edit/?id=st1',
+  ],
+};
+
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
 for (const [width, height] of [
   [320, 800],
@@ -567,9 +594,7 @@ for (const [width, height] of [
   [1024, 800],
   [1280, 800],
 ] as const) {
-  test(`sign-in and the school pages fit a ${width} by ${height} screen in all four languages`, async ({
-    page,
-  }) => {
+  test(`sign-in fits a ${width} by ${height} screen in all four languages`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/login/');
     for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -597,53 +622,38 @@ for (const [width, height] of [
       expect(await overflow(page), `code step ${language} at ${width}`).toBeLessThanOrEqual(0);
       expect(await spareBesideLastBox(page), `code boxes ${language} at ${width}`).toBeGreaterThanOrEqual(0);
     }
-
-    const account = await schoolApi(page);
-    // An Owner, who sees every school page. The menu below is read as theirs too.
-    account.userType = 2;
-    account.activeContext = owner;
-    await page.unroute('http://localhost:3000/v1/auth/refresh');
-    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
-    for (const path of [
-      'home',
-      'notifications',
-      'notifications/settings',
-      'profile',
-      'institutions',
-      'institutions/view/?id=i1',
-      'institutions/new',
-      'institutions/edit/?id=i1',
-      'academic-years',
-      'period-timings',
-      'subjects',
-      'grade-bands',
-      'fee-receipt',
-      'classes',
-      'classes/sections?institution=i1&class=c11',
-      'students',
-      // The longest class and section chosen, in the lists and in the chips that say what is applied.
-      'students?class=c11&section=s1',
-      'students/view/?id=st1',
-    ]) {
-      await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
-      for (const language of ['en', 'hi', 'kn', 'te']) {
-        await page.getByRole('banner').getByRole('combobox').selectOption(language);
-        await expect(page.locator('html')).toHaveAttribute('lang', language);
-        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
-        // The list's filters are as wide as their longest choice, so measure them once the choices are read.
-        if (path === 'students' || path.startsWith('students?')) {
-          await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
-        }
-        expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
-        expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
-      }
-    }
-    if (width < 1024) {
-      await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
-      expect(await axeViolations(page)).toEqual([]);
-    }
   });
+
+  for (const [area, paths] of Object.entries(SCHOOL_PAGES)) {
+    test(`the ${area} pages fit a ${width} by ${height} screen in all four languages`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      // An Owner, who sees every school page. The menu below is read as theirs too.
+      const account = await schoolApi(page);
+      account.userType = 2;
+      account.activeContext = owner;
+      await page.unroute('http://localhost:3000/v1/auth/refresh');
+      await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+      for (const path of paths) {
+        await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
+        for (const language of ['en', 'hi', 'kn', 'te']) {
+          await page.getByRole('banner').getByRole('combobox').selectOption(language);
+          await expect(page.locator('html')).toHaveAttribute('lang', language);
+          await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+          // The list's filters are as wide as their longest choice, so measure them once the choices are read.
+          if (path === 'students' || path.startsWith('students?')) {
+            await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
+          }
+          expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
+          expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
+        }
+      }
+      if (area === 'account' && width < 1024) {
+        await page.getByRole('banner').getByRole('button').first().click();
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
+        expect(await axeViolations(page)).toEqual([]);
+      }
+    });
+  }
 }
 
 const TEACHER_HOME = {
@@ -1237,6 +1247,86 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('venkat');
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
+});
+
+test('an Admin adds a student with a photo, then edits them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  await mockApi(page, 'students', (route) => {
+    sent.push(route.request().postDataJSON());
+    return { ...envelope(PROFILE), meta: { warnings: ['AADHAAR_EXISTS_IN_SOCIETY'] } };
+  });
+  await mockApi(page, 'students/st1', (route) => {
+    if (route.request().method() === 'PATCH') sent.push(route.request().postDataJSON());
+    return envelope(PROFILE);
+  });
+  await mockApi(page, 'files/uploads', () =>
+    envelope({
+      fileId: 'f7',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f7',
+        method: 'PUT',
+        fields: {},
+        headers: {},
+      },
+    }),
+  );
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f7', (route) =>
+    route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await mockApi(page, 'files/f7/confirm', () => envelope({ id: 'f7' }));
+
+  await page.goto('/school/students/');
+  await page.getByRole('link', { name: 'Add student' }).click();
+  await expect(page).toHaveTitle('Add student · Bravynix ERP');
+  await page
+    .getByLabel('Student photo')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
+  await page
+    .getByLabel(/^First name/)
+    .first()
+    .fill('Asha');
+  await page
+    .getByLabel(/^Mobile/)
+    .first()
+    .fill('9000000001');
+  await page.getByRole('combobox', { name: /^Class/ }).selectOption('c6');
+  await page.getByRole('combobox', { name: /^Section/ }).selectOption('s6');
+  await page.getByLabel(/^Roll number/).fill('12');
+  const guardian = page.getByRole('group', { name: 'Guardian 1' });
+  await guardian.getByLabel(/^First name/).fill('Meena');
+  await guardian.getByRole('combobox', { name: /^Relation/ }).selectOption('2');
+  await guardian.getByLabel(/^Mobile/).fill('9000000003');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/added Another Institution of the Society holds/)).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Students' })).toBeVisible();
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('link', { name: 'Edit student' }).click();
+  await expect(page).toHaveTitle('Edit student · Bravynix ERP');
+  // One key over a whole date leaves part of it in the field and no value: it is refused, not saved as no date.
+  const born = page.getByLabel(/^Date of birth/);
+  await born.focus();
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => born.evaluate((field: HTMLInputElement) => field.validity.badInput)).toBe(true);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(born).toHaveAccessibleDescription('Complete the date, or clear the field.');
+  await born.fill('2015-04-09');
+  await page.getByLabel(/^Nationality/).fill('Nepali');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/ saved$/)).toBeVisible();
+  await expect(page).toHaveURL(/students\/view\/\?id=st1/);
+
+  expect(sent).toMatchObject([
+    { institutionId: 'i1', firstName: 'Asha', photoFileId: 'f7', enrolment: { sectionId: 's6' } },
+    { version: 1, nationality: 'Nepali' },
+  ]);
 });
 
 test('an Admin previews the fee receipt and saves what it shows', async ({ page }) => {

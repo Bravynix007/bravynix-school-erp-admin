@@ -28,5 +28,6 @@
   "webShownRange": "{total}లో {from} నుండి {to} వరకు చూపిస్తోంది",
   "webPreviousPage": "మునుపటి",
   "webNextPage": "తదుపరి",
-  "webPageOf": "పేజీ {page} / {total}"
+  "webPageOf": "పేజీ {page} / {total}",
+  "webDateIncomplete": "తేదీని పూర్తి చేయండి, లేదా ఫీల్డ్‌ను ఖాళీ చేయండి."
 }

@@ -16,6 +16,17 @@ export function schoolErrorMessage(t: Translate, error: unknown, notFound?: stri
 /** The codes that mean something of their own on one screen, and the word each of them has there. */
 export type ErrorWords = Partial<Record<string, WordKey>>;
 
+/** What sending a file can be refused for (API design 15.1). */
+export const UPLOAD_ERRORS: ErrorWords = {
+  FILE_EMPTY: 'errorFileEmpty',
+  FILE_TOO_LARGE: 'errorFileTooLarge',
+  FILE_TYPE_NOT_ALLOWED: 'errorFileTypeNotAllowed',
+  FILE_CHECK_FAILED: 'errorFileCheckFailed',
+  UPLOAD_NOT_FOUND: 'errorFileNotArrived',
+  UPLOAD_FAILED: 'errorFileRefused',
+  NOT_FOUND: 'errorFileSchoolNotFound',
+};
+
 /** As {@link schoolErrorMessage}, with a screen's own words for the codes it knows better. */
 export function ownErrorMessage(t: Translate, error: unknown, words: ErrorWords): string {
   const word = error instanceof ApiError ? words[error.code] : undefined;

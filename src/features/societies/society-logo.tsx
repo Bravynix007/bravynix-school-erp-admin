@@ -1,6 +1,6 @@
 'use client';
 
-import { LogoSection } from '@/components/shell/logo-section';
+import { PictureSection } from '@/components/shell/picture-section';
 import { WriteError } from '@/components/shell/write-error';
 import { useToast } from '@/components/ui/toast';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
@@ -26,7 +26,7 @@ export function SocietyLogo({ society }: { society: Society }) {
 
   const pending = !setLogo.isPending ? null : setLogo.variables === null ? 'remove' : 'upload';
   return (
-    <LogoSection
+    <PictureSection
       name={society.name}
       imageUrl={society.logoUrl}
       heading="Logo"

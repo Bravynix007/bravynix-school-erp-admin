@@ -28,5 +28,6 @@
   "webShownRange": "Showing {from} to {to} of {total}",
   "webPreviousPage": "Previous",
   "webNextPage": "Next",
-  "webPageOf": "Page {page} of {total}"
+  "webPageOf": "Page {page} of {total}",
+  "webDateIncomplete": "Complete the date, or clear the field."
 }

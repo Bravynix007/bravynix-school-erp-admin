@@ -1,6 +1,6 @@
 'use client';
 
-import { LogoSection } from '@/components/shell/logo-section';
+import { PictureSection } from '@/components/shell/picture-section';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { WriteFailed } from '../write-failed';
@@ -18,7 +18,7 @@ export function InstitutionLogo({ institution }: { institution: Institution }) {
   const pending = !setLogo.isPending ? null : setLogo.variables === null ? 'remove' : 'upload';
   return (
     <>
-      <LogoSection
+      <PictureSection
         name={institution.name}
         imageUrl={institution.logoUrl}
         heading={t('logoOf', { name: institution.name })}

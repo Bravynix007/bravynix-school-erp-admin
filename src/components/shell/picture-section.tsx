@@ -7,36 +7,40 @@ import { FileButton } from '@/components/ui/file-button';
 import { cn } from '@/lib/cn';
 import { IMAGE_TYPES } from '@/lib/files/upload-file';
 
-/** What the person who may change a logo can do with it, and what is going on. */
-export interface LogoEditing {
+/** What the person who may change a picture can do with it, and what is going on. */
+export interface PictureEditing {
   inputLabel: string;
   /** "Add" while there is none, "Change" once there is. */
   chooseLabel: string;
   removeLabel: string;
   pending: 'upload' | 'remove' | null;
   onFile: (file: File) => void;
-  onRemove: () => void;
+  /** Absent where there is nothing that may be taken off. */
+  onRemove?: () => void;
 }
 
-/** A school's logo on its own page: the picture, a sentence about it and, for who may, the buttons to change it. */
-export function LogoSection({
+/** A school's logo or a person's photo: the picture, a sentence about it and, for who may, the buttons to change it. */
+export function PictureSection({
   name,
   imageUrl,
   heading,
   hideHeading = false,
   note,
+  shape = 'square',
   editing,
   error,
 }: {
-  /** Whose logo: its initials stand in while there is no picture. */
+  /** Whose picture: their initials stand in while there is none. */
   name: string;
   imageUrl: string | null;
   heading: string;
   /** Keeps the heading for assistive technology only, where the page's own title says it already. */
   hideHeading?: boolean;
   note: ReactNode;
-  /** Absent where the logo cannot be changed. */
-  editing?: LogoEditing;
+  /** A logo is square, a person's photo round. */
+  shape?: 'square' | 'circle';
+  /** Absent where the picture cannot be changed. */
+  editing?: PictureEditing;
   /** The last change that failed. */
   error?: ReactNode;
 }) {
@@ -56,7 +60,7 @@ export function LogoSection({
         {heading}
       </h2>
       <div className="flex flex-wrap items-center gap-4">
-        <EntityAvatar name={name} imageUrl={imageUrl} shape="square" size="lg" decorative />
+        <EntityAvatar name={name} imageUrl={imageUrl} shape={shape} size="lg" decorative />
         <p className="min-w-0 grow basis-48 text-caption text-ink-secondary">{note}</p>
         {editing ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -72,7 +76,7 @@ export function LogoSection({
             >
               {editing.chooseLabel}
             </FileButton>
-            {imageUrl !== null ? (
+            {imageUrl !== null && editing.onRemove ? (
               <Button
                 variant="tertiary"
                 size="sm"
@@ -80,7 +84,7 @@ export function LogoSection({
                 aria-disabled={editing.pending !== null || undefined}
                 onClick={() => {
                   removing.current = true;
-                  editing.onRemove();
+                  editing.onRemove?.();
                 }}
               >
                 {editing.removeLabel}

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { KeyValueList } from '@/components/ui/key-value-list';
+import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
@@ -22,6 +23,7 @@ import { RefreshFailed } from '../refresh-failed';
 import { sectionName } from '../section-options';
 import { useSections } from '../sections/use-sections';
 import { SetupOnly } from '../setup-only';
+import { editStudentHref } from './student-href';
 import type { Guardian, Placement, Student } from './types';
 import { useStudent } from './use-students';
 
@@ -121,6 +123,12 @@ function Profile({
   return (
     <>
       <PageHeader
+        // A deactivated student cannot be edited (STU-04 is 404).
+        actions={
+          active ? (
+            <LinkButton href={editStudentHref(student.id)}>{t('studentEditTitle')}</LinkButton>
+          ) : undefined
+        }
         leading={<PersonAvatar name={name} photoFileId={student.photoFileId} size="lg" />}
         title={name}
         breadcrumb={<StudentTrail name={name} />}

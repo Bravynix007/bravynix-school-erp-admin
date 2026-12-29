@@ -28,5 +28,6 @@
   "webShownRange": "{total} में से {from} से {to} दिख रहे हैं",
   "webPreviousPage": "पिछला",
   "webNextPage": "अगला",
-  "webPageOf": "पेज {page} / {total}"
+  "webPageOf": "पेज {page} / {total}",
+  "webDateIncomplete": "तारीख पूरी भरें, या फ़ील्ड खाली करें।"
 }
