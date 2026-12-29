@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { ApiError } from '@/lib/api/api-error';
 import { onlyFields } from '@/lib/api/field-errors';
+import { halfTypedDates } from '@/lib/dom/half-typed';
 import { useFileLink } from '@/lib/files/use-file-link';
 import { useWords } from '@/words/words';
 import { fullName } from '../display-name';
@@ -190,7 +191,8 @@ export function StudentForm({
     // The place is sent with the rest, and a photo on its way has no ID yet.
     if (saving || !countries.data || photo.isPending) return;
     setSent(values.guardians.map((one) => one.key));
-    if (form.accept(studentProblems(t, values, !existing))) onSave({ ...values, countryId });
+    const halves = halfTypedDates(body.current, t('webDateIncomplete'));
+    if (form.accept(studentProblems(t, values, !existing, halves))) onSave({ ...values, countryId });
   }
 
   const shown = new Set([
@@ -249,6 +251,7 @@ export function StudentForm({
           label={t('studentAdmissionDate')}
           hint={t('studentAdmissionDateHelper')}
           type="date"
+          name="admissionDate"
           min="2000-01-01"
           max="2100-12-31"
           {...bound('admissionDate')}

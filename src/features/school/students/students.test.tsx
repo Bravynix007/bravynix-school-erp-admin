@@ -227,6 +227,16 @@ describe('the list', () => {
     );
   });
 
+  it('tells the add form what the list is narrowed to, to come back to', async () => {
+    window.history.replaceState(null, '', '/school/students?q=as&year=y1');
+    show();
+
+    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
+      'href',
+      '/school/students/new?q=as&year=y1&institution=i1',
+    );
+  });
+
   it('is for Owners and Institution Admins', async () => {
     signedIn.roleCode = 4;
     show();

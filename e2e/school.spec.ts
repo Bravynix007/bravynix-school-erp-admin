@@ -1302,6 +1302,13 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
   await page.goto('/school/students/view/?id=st1');
   await page.getByRole('link', { name: 'Edit student' }).click();
   await expect(page).toHaveTitle('Edit student · Bravynix ERP');
+  // One key over a whole date leaves part of it in the field and no value: it is refused, not saved as no date.
+  const born = page.getByLabel(/^Date of birth/);
+  await born.focus();
+  await page.keyboard.press('Backspace');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(born).toHaveAccessibleDescription('Complete the date, or clear the field.');
+  await born.fill('2015-04-09');
   await page.getByLabel(/^Nationality/).fill('Nepali');
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Save' }).click();

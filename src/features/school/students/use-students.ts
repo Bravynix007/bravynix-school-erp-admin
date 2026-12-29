@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { uploadPhoto } from '@/lib/files/upload-picture';
+import { CLASSES_KEY } from '../classes/use-classes';
 import type { NewStudent, StudentChange } from './student-values';
 import { studentsApi, type StudentListQuery } from './students-api';
 import type { Student } from './types';
@@ -29,12 +30,19 @@ export function useStudent(id: string, { readAgain = false } = {}) {
   });
 }
 
-/** STU-02. Everything is read again however it ends: the server may have made a change whose answer was lost. */
+/**
+ * STU-02. Everything is read again however it ends, the classes' counts of students among it: the server may have
+ * made a change whose answer was lost.
+ */
 export function useAddStudent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: NewStudent) => studentsApi.create(body),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
+        queryClient.invalidateQueries({ queryKey: CLASSES_KEY }),
+      ]),
   });
 }
 

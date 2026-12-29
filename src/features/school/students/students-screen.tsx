@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -58,6 +58,7 @@ function offered(id: string, list: { id: string }[] | undefined): string {
 function Students({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
+  const address = useSearchParams();
   const controls = useListControls('name');
   const [yearChosen, setYear] = useUrlState('year', '');
   const [classChosen, setClass] = useUrlState('class', '');
@@ -156,7 +157,9 @@ function Students({ institutionId }: { institutionId: string }) {
     <>
       {list.data ? (
         <div>
-          <LinkButton href={newStudentHref(institutionId)}>{t('studentsAddTitle')}</LinkButton>
+          <LinkButton href={newStudentHref(institutionId, address.toString())}>
+            {t('studentsAddTitle')}
+          </LinkButton>
         </div>
       ) : null}
       <FilterBar

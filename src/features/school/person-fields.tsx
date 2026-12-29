@@ -31,6 +31,7 @@ export function PersonalFields({ field }: { field: (key: PersonText, name?: stri
       <TextField
         label={t('personDateOfBirth')}
         type="date"
+        name="dateOfBirth"
         min="1900-01-01"
         max={addDays(todayIst(), -1)}
         {...field('dateOfBirth')}
