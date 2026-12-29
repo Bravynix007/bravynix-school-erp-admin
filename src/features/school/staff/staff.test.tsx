@@ -575,6 +575,8 @@ describe('the documents of a staff member', () => {
     show('one');
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No documents yet.')).toBeInTheDocument();
+    // The button that was pressed is gone: the keyboard is on the list.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
   it('saves one through a link asked for then, and says why when it cannot', async () => {
@@ -599,6 +601,7 @@ describe('the documents of a staff member', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'View Degree' }));
     await userEvent.click(await within(dialog()).findByRole('button', { name: 'Try again' }));
     const picture = await within(dialog()).findByRole('img', { name: 'Degree' });
+    await waitFor(() => expect(dialog()).toContainElement(document.activeElement as HTMLElement));
     expect(picture).toHaveAttribute('src', 'https://store.test/degree');
     fireEvent.error(picture);
     expect(within(dialog()).getByText("This file can't be shown here")).toBeInTheDocument();
@@ -639,6 +642,36 @@ describe('the documents of a staff member', () => {
     await attach();
     expect(api.attachDocument).not.toHaveBeenCalled();
     expect(screen.queryByText('This field is required.')).not.toBeInTheDocument();
+  });
+
+  it('puts the keyboard on the file button when no file is chosen, with why tied to it', async () => {
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await attach();
+
+    const chooser = screen.getByRole('button', { name: 'Choose a file' });
+    await waitFor(() => expect(chooser).toHaveFocus());
+    expect(chooser).toHaveAccessibleDescription('This field is required.');
+    expect(chooser).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('says in the app’s words that the file cannot be attached, under it', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    api.attachDocument.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'Some fields are not valid.', null, [
+        { field: 'fileId', code: 'INVALID_VALUE', message: 'This file cannot be used here.' },
+      ]),
+    );
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await choose();
+    await attach();
+
+    const chooser = screen.getByRole('button', { name: 'Change file' });
+    await waitFor(() => expect(chooser).toHaveAccessibleDescription(inEnglish('errorDocumentInvalid')));
+    expect(screen.queryByText('Some fields are not valid.')).not.toBeInTheDocument();
   });
 
   it('keeps the form after a refusal, and says why', async () => {

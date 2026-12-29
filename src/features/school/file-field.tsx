@@ -1,8 +1,9 @@
 'use client';
 
 import type { UseMutationResult } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field';
 import { FileButton } from '@/components/ui/file-button';
 import { Spinner } from '@/components/ui/spinner';
 import { ApiError } from '@/lib/api/api-error';
@@ -26,6 +27,7 @@ export function FileField({
   chooseLabel,
   hint,
   disabled,
+  error,
   onFile,
 }: {
   /** Sends the file chosen. */
@@ -36,12 +38,15 @@ export function FileField({
   /** What may be chosen, said while nothing is. */
   hint: string;
   disabled: boolean;
+  /** What the form finds wrong with the file, said under it and tied to its button. */
+  error?: string;
   /** A file to send, or `null` to take the one there is away. */
   onFile: (file: File | null) => void;
 }) {
   const t = useWords();
   // The button that stays: the other two go away with their own press, and leave it the keyboard.
   const chooser = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const press = (file: File | null) => {
     onFile(file);
     chooser.current?.focus();
@@ -61,6 +66,8 @@ export function FileField({
           accept={accept}
           inputLabel={chooseLabel}
           aria-disabled={upload.isPending || disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           onFile={onFile}
         >
           {file ? t('filesChangeDocument') : chooseLabel}
@@ -71,6 +78,7 @@ export function FileField({
           </Button>
         ) : null}
       </div>
+      <FieldMessage controlId={id} error={error} />
       <p role="status" className="flex items-center gap-2 text-caption text-ink-secondary empty:hidden">
         {upload.isPending ? (
           <>
