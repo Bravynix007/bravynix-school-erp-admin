@@ -200,7 +200,6 @@ export const APP_WORDS = [
   'feeReceiptPhoneField',
   'feeReceiptPhoneFromProfile',
   'feeReceiptPreview',
-  'feeReceiptPreviewFailed',
   'feeReceiptPreviewNote',
   'feeReceiptPreviewTitle',
   'feeReceiptSave',

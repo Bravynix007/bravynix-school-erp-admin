@@ -20,5 +20,6 @@
   "webPeriod": "Period",
   "webTime": "Time",
   "webRange": "Range",
-  "webCategory": "Category"
+  "webCategory": "Category",
+  "webOpenInNewTab": "Open in a new tab"
 }

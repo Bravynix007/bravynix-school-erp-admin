@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
@@ -87,11 +87,6 @@ beforeEach(() => {
   ]);
   api.get.mockResolvedValue(settings());
 });
-
-/** Whether the browser has a PDF viewer of its own. */
-const viewer = (has: boolean) =>
-  Object.defineProperty(navigator, 'pdfViewerEnabled', { configurable: true, value: has });
-afterEach(() => Reflect.deleteProperty(navigator, 'pdfViewerEnabled'));
 
 describe('the calls', () => {
   it('reads, saves with the version, and fetches the sample as a file', async () => {
@@ -192,6 +187,42 @@ describe('the form', () => {
     await press('Reload');
     await waitFor(() => expect(address().value).toBe('Their address'));
     expect(screen.queryByText(/Someone else changed this/)).not.toBeInTheDocument();
+    expect(toggle('School logo')).toHaveFocus();
+  });
+
+  it.each([
+    ['the answer is lost', ApiError.network(new TypeError('Failed to fetch'))],
+    ['the server fails after saving', refused(502, 'BAD_GATEWAY')],
+    ['the save before it was stored unanswered', refused(409, 'VERSION_CONFLICT')],
+  ])('counts as saved what is found stored when %s', async (_, error) => {
+    api.save.mockRejectedValue(error);
+    show();
+    await opened();
+    await userEvent.type(address(), ', Mysuru');
+    api.get.mockResolvedValue(settings({ version: 3, address: '12 Temple Road, Mysuru' }));
+    await press('Save');
+    expect(await screen.findByText('Saved. New receipts will follow this choice.')).toBeInTheDocument();
+    expect(address().value).toBe('12 Temple Road, Mysuru');
+    api.save.mockResolvedValue(settings({ version: 4, address: '12 Temple Road, Mysuru' }));
+    await press('Save');
+    expect(api.save).toHaveBeenLastCalledWith('i1', expect.anything(), 3);
+  });
+
+  it.each([
+    ['nothing was stored', settings()],
+    ['someone else saved something else', settings({ version: 3, address: 'Their address' })],
+  ])('keeps what was typed, and says why, when the answer is lost and %s', async (_, stored) => {
+    api.save.mockRejectedValue(ApiError.network(new TypeError('Failed to fetch')));
+    show();
+    await opened();
+    await userEvent.type(address(), ', Mysuru');
+    api.get.mockResolvedValue(stored);
+    await press('Save');
+    expect(await banner()).toHaveTextContent("Can't reach the server.");
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(address().value).toBe('12 Temple Road, Mysuru');
+    await press('Save');
+    expect(api.save).toHaveBeenLastCalledWith('i1', expect.anything(), 2);
   });
 
   it('keeps what was typed when Reload cannot read', async () => {
@@ -203,7 +234,8 @@ describe('the form', () => {
     await banner();
     api.get.mockRejectedValue(refused(503, 'SERVICE_UNAVAILABLE'));
     await press('Reload');
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    // Read on opening, after the refused save, and on Reload.
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
     expect(address().value).toBe('12 Temple Road, Mysuru');
     expect(screen.getByText(/Someone else changed this/)).toBeInTheDocument();
   });
@@ -218,8 +250,12 @@ describe('the form', () => {
 describe('the preview', () => {
   const sample = new Blob(['%PDF'], { type: 'application/pdf' });
 
-  it('shows the sample of what is on the screen, saved or not, and lets its address go', async () => {
-    viewer(true);
+  const links = (dialog: HTMLElement) => ({
+    open: within(dialog).getByRole('link', { name: 'Open in a new tab' }),
+    download: within(dialog).getByRole('link', { name: 'Download' }),
+  });
+
+  it('offers the sample of what is on the screen, saved or not, and lets its address go', async () => {
     api.preview.mockResolvedValue(sample);
     show();
     await opened();
@@ -228,23 +264,24 @@ describe('the preview', () => {
     expect(api.preview).toHaveBeenCalledWith('i1', { ...UNCHANGED, showLogo: false });
     const dialog = await screen.findByRole('dialog', { name: 'Receipt preview' });
     expect(dialog).toHaveTextContent('A sample student and payment. No receipt is made.');
-    expect(within(dialog).getByTitle('Receipt preview')).toHaveAttribute('src', 'blob:sample');
-    expect(made).toHaveBeenCalledWith(sample);
+    const { open, download } = links(dialog);
+    expect(open).toHaveAttribute('href', 'blob:sample');
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(download).toHaveAttribute('href', 'blob:sample');
+    expect(download).toHaveAttribute('download', 'fee-receipt-preview.pdf');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    expect(revoked).toHaveBeenCalledWith('blob:sample');
+    expect(revoked).toHaveBeenCalledTimes(made.mock.calls.length);
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it('gives the file to a browser that cannot show it', async () => {
-    viewer(false);
-    api.preview.mockResolvedValue(sample);
+  it('opens it as a PDF and nothing else, whatever the answer called it', async () => {
+    api.preview.mockResolvedValue(new Blob(['<script></script>'], { type: 'text/html' }));
     show();
     await opened();
     await press('Preview receipt');
-    const link = await screen.findByRole('link', { name: 'Download' });
-    expect(link).toHaveAttribute('href', 'blob:sample');
-    expect(link).toHaveAttribute('download', 'fee-receipt-preview.pdf');
-    expect(screen.queryByTitle('Receipt preview')).not.toBeInTheDocument();
+    await screen.findByRole('dialog', { name: 'Receipt preview' });
+    expect(made).toHaveBeenCalled();
+    for (const [file] of made.mock.calls as unknown as [Blob][]) expect(file.type).toBe('application/pdf');
   });
 
   it('says why there is none', async () => {

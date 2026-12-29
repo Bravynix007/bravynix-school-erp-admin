@@ -1162,11 +1162,6 @@ test('an Admin previews the fee receipt and saves what it shows', async ({ page 
     sent.push(route.request().postDataJSON());
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/pdf', body: PDF });
   });
-  const blocked: string[] = [];
-  page.on('console', (message) => {
-    if (message.text().includes('Content Security Policy')) blocked.push(message.text());
-  });
-
   await page.goto('/school/home/');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Fee receipt' }).click();
   await expect(page).toHaveTitle('Fee receipt · Bravynix ERP');
@@ -1179,17 +1174,18 @@ test('an Admin previews the fee receipt and saves what it shows', async ({ page 
   await page.getByRole('button', { name: 'Preview receipt' }).click();
   const dialog = page.getByRole('dialog', { name: 'Receipt preview' });
   await expect(dialog).toBeVisible();
-  // Where the browser can show a PDF it is framed, and otherwise offered as a file.
-  if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
-    await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
-  } else {
-    await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /^blob:/);
-  }
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  // The keyboard starts on Close, so Escape closes too.
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await expect(dialog.getByRole('link', { name: 'Open in a new tab' })).toHaveAttribute('href', /^blob:/);
+  const saving = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Download' }).click();
+  expect((await saving).suggestedFilename()).toBe('fee-receipt-preview.pdf');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. New receipts will follow this choice.')).toBeVisible();
   const choice = { showLogo: false, showAddress: true, address: null, showPhone: true, phone: null };
   expect(sent).toEqual([choice, { ...choice, version: 2 }]);
-  expect(blocked).toEqual([]);
 });

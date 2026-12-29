@@ -175,7 +175,10 @@ export function FeeReceiptForm({
                 size="sm"
                 onClick={() =>
                   void onReload().then((read) => {
-                    if (read) save.reset();
+                    if (!read) return;
+                    save.reset();
+                    // This button goes with the refusal; what was read is then looked over from the top.
+                    body.current?.querySelector<HTMLElement>('[role="switch"]')?.focus();
                   })
                 }
               >
