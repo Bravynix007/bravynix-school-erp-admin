@@ -32,6 +32,7 @@ export function RecordList<T extends { id: string }>({
   columns,
   empty,
   notice,
+  alsoAdd,
   addLabel,
   editLabel,
   form,
@@ -58,6 +59,8 @@ export function RecordList<T extends { id: string }>({
   empty: { title: string; description: string };
   /** Said above the list. */
   notice?: ReactNode;
+  /** Another way to add, beside the Add button of a list that has records. */
+  alsoAdd?: ReactNode;
   addLabel: string;
   editLabel: string;
   /** The dialog that adds a record, or changes the one given. */
@@ -168,7 +171,12 @@ export function RecordList<T extends { id: string }>({
     <>
       {list.isError ? <RefreshFailed /> : null}
       {notice}
-      {list.data.length > 0 ? <div>{add}</div> : null}
+      {list.data.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {add}
+          {alsoAdd}
+        </div>
+      ) : null}
       <DataTable
         caption={caption}
         columns={all}

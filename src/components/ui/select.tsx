@@ -7,6 +7,8 @@ export interface SelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  /** The heading it stands under. Options of one group are given one after the other. */
+  group?: string;
 }
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
@@ -17,6 +19,17 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   error?: string;
   hint?: string;
   requiredMark?: boolean;
+}
+
+/** The options in runs that share a heading, or none. */
+function grouped(options: SelectOption[]) {
+  const runs: { group: string | undefined; members: SelectOption[] }[] = [];
+  for (const option of options) {
+    const last = runs.at(-1);
+    if (last && last.group === option.group) last.members.push(option);
+    else runs.push({ group: option.group, members: [option] });
+  }
+  return runs;
 }
 
 /** A native select: the platform list is keyboard and screen reader complete (DESIGN.md 12). */
@@ -53,11 +66,20 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
                 {placeholder}
               </option>
             ) : null}
-            {options.map((o) => (
-              <option key={o.value} value={o.value} disabled={o.disabled}>
-                {o.label}
-              </option>
-            ))}
+            {grouped(options).map(({ group, members }) => {
+              const rows = members.map((o) => (
+                <option key={o.value} value={o.value} disabled={o.disabled}>
+                  {o.label}
+                </option>
+              ));
+              return group === undefined ? (
+                rows
+              ) : (
+                <optgroup key={group} label={group}>
+                  {rows}
+                </optgroup>
+              );
+            })}
           </select>
           <IconChevronDown
             size={16}

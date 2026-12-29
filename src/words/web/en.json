@@ -19,5 +19,6 @@
   "webActions": "Actions",
   "webPeriod": "Period",
   "webTime": "Time",
-  "webRange": "Range"
+  "webRange": "Range",
+  "webCategory": "Category"
 }

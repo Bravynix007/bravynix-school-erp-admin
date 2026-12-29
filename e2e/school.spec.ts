@@ -117,6 +117,37 @@ const BANDS = [
     version: 1,
   },
 ];
+const PRIMARY = { id: 'cat1', code: 'PRIMARY', name: 'Primary' };
+const PRE_UNIVERSITY = {
+  id: 'cat2',
+  code: 'PRE_UNIVERSITY',
+  name: 'Pre-University (Science, Commerce and Arts)',
+};
+const CLASSES = [
+  {
+    id: 'c6',
+    institutionId: 'i1',
+    predefinedClass: { id: 'p6', code: 'CLASS_6', name: 'Class 6' },
+    category: PRIMARY,
+    streamName: null,
+    displayName: 'Class 6',
+    code: 'VI',
+    sectionCount: 2,
+    version: 1,
+  },
+  {
+    id: 'c11',
+    institutionId: 'i1',
+    predefinedClass: { id: 'p11', code: 'PU_1', name: 'PU 1' },
+    category: PRE_UNIVERSITY,
+    streamName: 'Physics, Chemistry'.padEnd(30, 'm'),
+    // As long as a name and a code may be, with nowhere to break them.
+    displayName: 'Vivekananda'.repeat(6).slice(0, 60),
+    code: 'PUCSCIENCE'.repeat(5),
+    sectionCount: 0,
+    version: 1,
+  },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -243,11 +274,17 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
-  await mockApi(page, 'masters/class-categories', () =>
-    envelope([
-      { id: 'cat1', name: 'Primary' },
-      { id: 'cat2', name: 'Pre-University (Science, Commerce and Arts)' },
-    ]),
+  await mockApi(page, 'classes?*', () => envelope(CLASSES));
+  await mockApi(page, 'masters/class-categories', () => envelope([PRIMARY, PRE_UNIVERSITY]));
+  await mockApi(page, 'masters/predefined-classes?*', (route) =>
+    envelope(
+      route.request().url().endsWith('cat2')
+        ? [{ id: 'p11', name: 'PU 1' }]
+        : [
+            { id: 'p6', name: 'Class 6' },
+            { id: 'p7', name: 'Class 7' },
+          ],
+    ),
   );
   await mockApi(page, 'masters/countries', () => envelope([{ id: 'in', name: 'India' }]));
   await mockApi(page, 'masters/states?*', () => envelope([{ id: 'ka', name: 'Karnataka' }]));
@@ -488,6 +525,7 @@ for (const [width, height] of [
       'period-timings',
       'subjects',
       'grade-bands',
+      'classes',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -957,5 +995,68 @@ test('an Admin adds a grade band after being told what is wrong, and deactivates
       body: { institutionId: 'i1', name: 'A1', minPercentage: 91, maxPercentage: 100 },
     },
     { url: '/v1/grade-bands/a1', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds classes one at a time and several at once', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'institutions/i1', () =>
+    envelope({ ...institution, classesOffered: [PRIMARY, PRE_UNIVERSITY] }),
+  );
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let classes: typeof CLASSES = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'classes?*', () => envelope(classes));
+  await mockApi(page, 'classes', (route) => {
+    record(route.request());
+    classes = [CLASSES[1]!];
+    return envelope(CLASSES[1]);
+  });
+  await mockApi(page, 'classes/bulk', (route) => {
+    record(route.request());
+    classes = CLASSES;
+    return envelope(CLASSES);
+  });
+
+  await page.goto('/school/classes/');
+  await expect(page).toHaveTitle('Classes · Bravynix ERP');
+  await expect(page.getByText('No classes yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Add class' }).click();
+  await dialog.getByRole('combobox', { name: /^Class/ }).selectOption('p11');
+  await dialog.getByRole('textbox', { name: /^Stream/ }).fill('PCMC');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Class saved')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Add several' }).click();
+  await dialog.getByRole('checkbox', { name: 'Class 6' }).check();
+  await dialog.getByRole('checkbox', { name: 'Class 7' }).check();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Add 2 classes' }).click();
+  await expect(page.getByText('2 classes added')).toBeVisible();
+  await expect(page.getByRole('cell', { name: '2 sections' })).toBeVisible();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/classes',
+      method: 'POST',
+      body: { institutionId: 'i1', predefinedClassId: 'p11', streamName: 'PCMC' },
+    },
+    {
+      url: '/v1/classes/bulk',
+      method: 'POST',
+      body: { institutionId: 'i1', classes: [{ predefinedClassId: 'p6' }, { predefinedClassId: 'p7' }] },
+    },
   ]);
 });
