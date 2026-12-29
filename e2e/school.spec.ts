@@ -384,6 +384,27 @@ const STAFF = {
   version: 2,
 };
 
+/** STF-14: a picture and a PDF, with a title and a file name that break nowhere. */
+const DOCUMENTS = [
+  {
+    id: 'doc1',
+    title: 'Appointment' + 'Letter'.repeat(20),
+    file: {
+      id: 'f9',
+      contentType: 'image/png',
+      sizeBytes: 2048,
+      fileName: 'scan'.repeat(30) + '.png',
+    },
+    createdAt: '2026-06-01T06:00:00.000Z',
+  },
+  {
+    id: 'doc2',
+    title: 'Degree certificate',
+    file: { id: 'f8', contentType: 'application/pdf', sizeBytes: 4096, fileName: 'degree.pdf' },
+    createdAt: '2026-05-10T06:00:00.000Z',
+  },
+];
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -449,6 +470,7 @@ async function schoolApi(page: Page) {
     meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
   }));
   await mockApi(page, 'staff/m1', () => envelope(STAFF));
+  await mockApi(page, 'staff/m1/documents', () => envelope(DOCUMENTS));
   await mockApi(page, 'masters/designations', () =>
     envelope([{ id: 'd1', name: 'SeniorAssistantTeacher'.repeat(3) }]),
   );
@@ -1522,6 +1544,76 @@ test('an Admin adds a staff member with a degree and a contact, then edits them'
   ]);
 });
 
+test('an Admin keeps documents with a staff member', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let documents = DOCUMENTS;
+  await mockApi(page, 'staff/m1/documents', (route) => {
+    if (route.request().method() !== 'POST') return envelope(documents);
+    sent.push(route.request().postDataJSON());
+    documents = [{ ...DOCUMENTS[1]!, id: 'doc3', title: 'Experience letter' }, ...documents];
+    return envelope(documents[0]);
+  });
+  await mockApi(page, 'documents/doc2', (route) => {
+    sent.push(route.request().method());
+    documents = documents.filter((one) => one.id !== 'doc2');
+    return envelope({ id: 'doc2', status: 0 });
+  });
+  await mockApi(page, 'files/uploads', (route) => {
+    sent.push(route.request().postDataJSON());
+    return envelope({
+      fileId: 'f14',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f14',
+        method: 'PUT',
+        fields: {},
+        headers: {},
+      },
+    });
+  });
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f14', (route) =>
+    route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await mockApi(page, 'files/f14/confirm', () => envelope({ id: 'f14' }));
+
+  await page.goto('/school/staff/view/?id=m1');
+  await page.getByRole('button', { name: /^View Appointment/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('img')).toBeVisible();
+  expect(await dialogOverflow(dialog)).toBe(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const form = page.getByRole('form', { name: 'Add a document' });
+  await form.getByRole('textbox', { name: /^Title/ }).fill('Experience letter');
+  await form
+    .getByLabel('Choose a file')
+    .first()
+    .setInputFiles({ name: 'experience.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
+  await expect(form.getByRole('button', { name: 'Change file' })).toBeVisible();
+  await form.getByRole('button', { name: 'Add document' }).click();
+  await expect(page.getByText('Experience letter added')).toBeVisible();
+
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Degree certificate' })
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Degree certificate removed')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Degree certificate' })).toHaveCount(0);
+
+  expect(sent).toMatchObject([
+    { purpose: 6, institutionId: 'i1', contentType: 'application/pdf' },
+    { title: 'Experience letter', fileId: 'f14' },
+    'DELETE',
+  ]);
+});
+
 test('a teacher reads their own record from their profile', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -1533,6 +1625,8 @@ test('a teacher reads their own record from their profile', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Venkatanarasimha');
   await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Download Degree/ })).toBeVisible();
+  await expect(page.getByRole('listitem').getByRole('button', { name: 'Remove' })).toHaveCount(0);
   expect(await axeViolations(page)).toEqual([]);
 });
 

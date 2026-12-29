@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { ScrollPicture } from '@/components/ui/scroll-picture';
 import { Skeleton } from '@/components/ui/skeleton';
 import { openDownload } from '@/lib/files/open-download';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
@@ -135,7 +136,6 @@ function FilePreview({
 }
 
 function FileView({ links, name, noun }: { links: FileLinks; name: string; noun: string }) {
-  const [broken, setBroken] = useState(false);
   if (links.contentType === 'application/pdf') {
     // Phone browsers mostly have no viewer of their own, and would show an empty box.
     if (navigator.pdfViewerEnabled === false) {
@@ -149,19 +149,12 @@ function FileView({ links, name, noun }: { links: FileLinks; name: string; noun:
       />
     );
   }
-  if (broken) {
-    return <p className="text-body">The picture could not be loaded. Close this and try again.</p>;
-  }
   return (
-    // A phone screenshot is far taller than the dialog: it takes the dialog's width and scrolls, so it can be read.
-    <div
-      role="region"
-      aria-label={`Picture of the ${noun}`}
-      tabIndex={0}
-      className="max-h-[60dvh] overflow-y-auto rounded-md border border-line"
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element -- a five-minute signed address, which next/image cannot fetch */}
-      <img src={links.previewUrl} alt={name} onError={() => setBroken(true)} className="mx-auto max-w-full" />
-    </div>
+    <ScrollPicture
+      src={links.previewUrl}
+      alt={name}
+      label={`Picture of the ${noun}`}
+      failedText="The picture could not be loaded. Close this and try again."
+    />
   );
 }

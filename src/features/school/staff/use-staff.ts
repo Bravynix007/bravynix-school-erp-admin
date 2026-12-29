@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { uploadPhoto } from '@/lib/files/upload-picture';
+import { uploadDocument, uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
 import { staffApi, type StaffListQuery } from './staff-api';
 import type { NewStaff, StaffChange } from './staff-values';
@@ -81,6 +81,32 @@ export function useStaffAadhaar(id: string) {
 /** STF-12. */
 export function useRevealStaffAadhaar(id: string) {
   return useMutation({ mutationFn: (reason: string) => staffApi.revealAadhaar(id, reason), gcTime: 0 });
+}
+
+/** The purpose of a staff member's document (API design 15.2). */
+const STAFF_DOCUMENT = 6;
+
+/** STF-14. */
+export function useStaffDocuments(id: string) {
+  return useQuery({ queryKey: [...STAFF_KEY, 'documents', id], queryFn: () => staffApi.documents(id) });
+}
+
+/** Sends the file of a document to be added, and answers with its ID. */
+export function useDocumentUpload(member: StaffMember) {
+  return useMutation({
+    mutationFn: (file: File) =>
+      uploadDocument({ purpose: STAFF_DOCUMENT, institutionId: member.homeInstitutionId }, file),
+  });
+}
+
+/** STF-15. */
+export function useAttachDocument(id: string) {
+  return useStaffWrite((body: { title: string; fileId: string }) => staffApi.attachDocument(id, body));
+}
+
+/** DOC-03. */
+export function useRemoveDocument() {
+  return useStaffWrite((documentId: string) => staffApi.removeDocument(documentId));
 }
 
 /** STF-16: a file is sent and set, and `null` takes the photo off. */

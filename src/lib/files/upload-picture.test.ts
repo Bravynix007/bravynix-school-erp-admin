@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { uploadLogo, uploadPhoto } from './upload-picture';
+import type * as UploadFileModule from './upload-file';
+import { uploadDocument, uploadLogo, uploadPhoto } from './upload-picture';
 
 const shrink = vi.hoisted(() => vi.fn());
 vi.mock('./shrink-image', () => ({ shrinkImage: shrink }));
 const upload = vi.hoisted(() => vi.fn());
-vi.mock('./upload-file', () => ({ uploadFile: upload }));
+vi.mock('./upload-file', async (original) => ({
+  ...(await original<typeof UploadFileModule>()),
+  uploadFile: upload,
+}));
 
 describe('the picture uploads', () => {
   it('sends the picture shrunk to logo size, and answers with its ID', async () => {
@@ -25,5 +29,33 @@ describe('the picture uploads', () => {
 
     expect(await uploadPhoto({ purpose: 3, institutionId: 'i1' }, picture)).toBe('f3');
     expect(shrink).toHaveBeenCalledWith(picture, 1600);
+  });
+});
+
+describe('a document upload', () => {
+  const target = { purpose: 6, institutionId: 'i1' };
+  const big = (bytes: number) => new File([new Uint8Array(bytes)], 'slip.jpg', { type: 'image/jpeg' });
+
+  it('limits a picture on its shorter side, so a long screenshot keeps its width', async () => {
+    const fitted = big(10);
+    shrink.mockReset().mockResolvedValue(fitted);
+    upload.mockResolvedValue({ id: 'f1' });
+    const file = big(20);
+    expect(await uploadDocument(target, file)).toBe('f1');
+    expect(shrink).toHaveBeenCalledExactlyOnceWith(file, 2560, 'shorter');
+    expect(upload).toHaveBeenLastCalledWith(target, fitted);
+  });
+
+  it('limits one still too large to upload on its longer side instead', async () => {
+    const fitted = big(10);
+    shrink
+      .mockReset()
+      .mockResolvedValueOnce(big(5 * 1024 * 1024 + 1))
+      .mockResolvedValueOnce(fitted);
+    upload.mockResolvedValue({ id: 'f2' });
+    const file = big(20);
+    expect(await uploadDocument(target, file)).toBe('f2');
+    expect(shrink).toHaveBeenLastCalledWith(file, 2560);
+    expect(upload).toHaveBeenLastCalledWith(target, fitted);
   });
 });

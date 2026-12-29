@@ -12,12 +12,13 @@ import { RefreshFailed } from '../refresh-failed';
 import { TeacherOnly } from '../setup-only';
 import { STAFF_ERRORS } from './errors';
 import { StaffDetails } from './staff-details';
+import { StaffDocuments } from './staff-documents';
 import { StaffPhoto } from './staff-photo';
 import { useStaffMember } from './use-staff';
 
 /**
- * Profile → My details: a teacher's own staff record (STF-03), to read. They change only their photo (STF-16); the
- * school's Admin edits the rest.
+ * Profile → My details: a teacher's own staff record and documents (STF-03, STF-14), to read. They change only their
+ * photo (STF-16); the school's Admin edits the rest.
  */
 export function OwnRecordScreen() {
   const t = useWords();
@@ -58,6 +59,7 @@ function OwnRecord({ id }: { id: string }) {
           {query.isError ? <RefreshFailed /> : null}
           {shown.status === 1 ? <StaffPhoto member={shown} /> : null}
           <StaffDetails member={shown} />
+          <StaffDocuments member={shown} manage={false} />
         </div>
       ) : query.isError ? (
         <ReadFailed error={query.error} words={STAFF_ERRORS} onRetry={() => void query.refetch()} />

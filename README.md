@@ -9,8 +9,8 @@ The BravyNix School ERP **website**: the **Super Admin console** and the schools
   role does in the Flutter app, in the same four languages. Areas arrive phase by phase (PRD 6.5); so far sign-in,
   the role chooser, Home, Notifications, Profile and Institutions (list, details, logo, and for Owners add, edit and
   deactivate), Academic years, Period timings, Subjects, Grade bands, Fee receipt, Classes with their sections,
-  Students (list, profile, add, edit, promote and upload from a file), Teachers / Staff (list, profile, add and edit) and, for
-  teachers, My students with their stars and My details.
+  Students (list, profile, add, edit, promote and upload from a file), Teachers / Staff (list, profile, add, edit
+  and documents) and, for teachers, My students with their stars and My details.
 
 One sign-in page serves everyone: email and a 6-digit code, and for a Super Admin the authenticator code too.
 

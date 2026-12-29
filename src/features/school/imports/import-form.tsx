@@ -1,16 +1,11 @@
 'use client';
 
-import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { FileButton } from '@/components/ui/file-button';
 import { Select } from '@/components/ui/select';
-import { Spinner } from '@/components/ui/spinner';
 import { StatusChip } from '@/components/ui/status-chip';
-import { ApiError } from '@/lib/api/api-error';
-import { formatFileSize } from '@/lib/format/count';
 import { useWords } from '@/words/words';
 import { DetailCard } from '../details';
-import { UPLOAD_ERRORS } from '../errors';
+import { FileField } from '../file-field';
 import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
 import { IMPORT_ERRORS } from './errors';
@@ -50,7 +45,14 @@ export function ImportForm({
       <ColumnGuide kind={kind} />
       <DetailCard title={t('importFileStep')}>
         <div className="flex flex-col gap-4">
-          <FilledFile upload={upload} disabled={checking} onFile={onFile} />
+          <FileField
+            upload={upload}
+            accept={['.csv', 'text/csv']}
+            chooseLabel={t('filesChooseCsv')}
+            hint={t('filesCsvHint')}
+            disabled={checking}
+            onFile={onFile}
+          />
           <Select
             label={t('importYear')}
             requiredMark
@@ -117,82 +119,5 @@ function ColumnGuide({ kind }: { kind: ImportKind }) {
         ))}
       </ul>
     </DetailCard>
-  );
-}
-
-/** A file that could not be sent is worth sending again: the connection or the store may do better. */
-function mayPass(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.isRetryable || error.status >= 500 || ['UPLOAD_NOT_FOUND', 'UPLOAD_FAILED'].includes(error.code))
-  );
-}
-
-/** The filled file: chosen, sent, and taken away again. */
-function FilledFile({
-  upload,
-  disabled,
-  onFile,
-}: {
-  upload: ReturnType<typeof useImportFile>;
-  disabled: boolean;
-  onFile: (file: File | null) => void;
-}) {
-  const t = useWords();
-  // The button that stays: the other two go away with their own press, and leave it the keyboard.
-  const chooser = useRef<HTMLButtonElement>(null);
-  const press = (file: File | null) => {
-    onFile(file);
-    chooser.current?.focus();
-  };
-  const again = mayPass(upload.error) ? upload.variables : undefined;
-  // A file that will be refused again is not kept on the screen: the message says why.
-  const file = upload.isPending || upload.data || again ? upload.variables : undefined;
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-body wrap-anywhere text-ink-secondary">
-        {file
-          ? t('filesNameAndSize', { name: file.name, size: formatFileSize(file.size) })
-          : t('filesCsvHint')}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <FileButton
-          ref={chooser}
-          variant="secondary"
-          accept={['.csv', 'text/csv']}
-          inputLabel={t('filesChooseCsv')}
-          aria-disabled={upload.isPending || disabled}
-          onFile={onFile}
-        >
-          {file ? t('filesChangeDocument') : t('filesChooseCsv')}
-        </FileButton>
-        {file && !upload.isPending ? (
-          <Button variant="tertiary" disabled={disabled} onClick={() => press(null)}>
-            {t('filesRemoveDocument')}
-          </Button>
-        ) : null}
-      </div>
-      <p role="status" className="flex items-center gap-2 text-caption text-ink-secondary empty:hidden">
-        {upload.isPending ? (
-          <>
-            <Spinner size={14} />
-            {t('filesUploadingDocument')}
-          </>
-        ) : null}
-      </p>
-      {upload.error ? (
-        <WriteFailed
-          error={upload.error}
-          words={UPLOAD_ERRORS}
-          action={
-            again ? (
-              <Button variant="secondary" size="sm" onClick={() => press(again)}>
-                {t('retry')}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : null}
-    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { getPage } from '@/lib/api/lists';
 import type { NewStaff, StaffChange } from './staff-values';
-import type { StaffMember, StaffSummary } from './types';
+import type { StaffDocument, StaffMember, StaffSummary } from './types';
 
 export interface StaffListQuery {
   institutionId: string;
@@ -11,7 +11,7 @@ export interface StaffListQuery {
   q: string;
 }
 
-/** STF-01 to STF-07, STF-11, STF-12 and STF-16. */
+/** STF-01 to STF-07, STF-11, STF-12, STF-14 to STF-16 and DOC-03. */
 export function createStaffApi(client: ApiClient = api) {
   const one = (id: string) => `staff/${encodeURIComponent(id)}`;
   return {
@@ -30,6 +30,11 @@ export function createStaffApi(client: ApiClient = api) {
       const path = `${one(id)}/identity/reveal`;
       return (await client.data<{ value: string }>(path, { method: 'POST', body })).value;
     },
+    documents: (id: string) => client.data<StaffDocument[]>(`${one(id)}/documents`),
+    attachDocument: (id: string, body: { title: string; fileId: string }) =>
+      client.data<StaffDocument>(`${one(id)}/documents`, { method: 'POST', body }),
+    removeDocument: (documentId: string) =>
+      client.data<unknown>(`documents/${encodeURIComponent(documentId)}`, { method: 'DELETE' }),
     setPhoto: (id: string, photoFileId: string | null) =>
       client.data<StaffMember>(`${one(id)}/photo`, { method: 'PUT', body: { photoFileId } }),
   };
