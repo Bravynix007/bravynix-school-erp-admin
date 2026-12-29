@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
@@ -63,7 +64,13 @@ function summary(overrides: Partial<StudentSummary> = {}): StudentSummary {
     firstName: 'Asha',
     lastName: 'Rao',
     photoFileId: null,
-    placement: { academicYearId: 'y1', classId: 'c5', sectionId: 's5a', rollNumber: '12' },
+    placement: {
+      academicYearId: 'y1',
+      classId: 'c5',
+      sectionId: 's5a',
+      rollNumber: '12',
+      startDate: '2026-06-01',
+    },
     isBlocked: false,
     ...overrides,
   };
@@ -75,7 +82,13 @@ const ravi = summary({
   firstName: 'Ravi',
   lastName: null,
   photoFileId: 'f9',
-  placement: { academicYearId: 'y1', classId: 'c5', sectionId: 'gone', rollNumber: '13' },
+  placement: {
+    academicYearId: 'y1',
+    classId: 'c5',
+    sectionId: 'gone',
+    rollNumber: '13',
+    startDate: '2026-06-01',
+  },
   isBlocked: true,
 });
 
@@ -130,7 +143,9 @@ function show(screenOf: 'list' | 'one' = 'list') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = () => (
     <QueryClientProvider client={queryClient}>
-      <WordsProvider>{screenOf === 'list' ? <StudentsScreen /> : <StudentScreen />}</WordsProvider>
+      <ToastProvider>
+        <WordsProvider>{screenOf === 'list' ? <StudentsScreen /> : <StudentScreen />}</WordsProvider>
+      </ToastProvider>
     </QueryClientProvider>
   );
   const view = render(tree());

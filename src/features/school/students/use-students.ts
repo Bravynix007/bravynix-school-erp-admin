@@ -5,7 +5,7 @@ import { uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
 import type { NewStudent, StudentChange } from './student-values';
 import { studentsApi, type StudentListQuery } from './students-api';
-import type { Student } from './types';
+import type { ClassCorrection, IdentityChange, LeavingReason, Move, Student } from './types';
 
 const STUDENTS_KEY = ['school', 'students'] as const;
 const oneKey = (id: string) => [...STUDENTS_KEY, 'one', id] as const;
@@ -61,4 +61,65 @@ export function useStudentPhoto(institutionId: string) {
   return useMutation({
     mutationFn: (file: File) => uploadPhoto({ purpose: STUDENT_PHOTO, institutionId }, file),
   });
+}
+
+/**
+ * A change to one student. Everything is read again however it ends, since a refusal means what is shown is out of
+ * date and a lost answer may have been a change made. `placed` for one that changes who sits where, which the
+ * classes and sections count.
+ */
+function useStudentWrite<V, R>(write: (input: V) => Promise<R>, { placed = false } = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    // What an answer holds, a number shown whole among it, is let go of with the screen that asked.
+    gcTime: 0,
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
+        placed ? queryClient.invalidateQueries({ queryKey: CLASSES_KEY }) : undefined,
+      ]),
+  });
+}
+
+/** STU-04 with the photo alone: a file is sent and set, and `null` takes the photo off. */
+export function useSetStudentPhoto(student: Student) {
+  return useStudentWrite(async (file: File | null) => {
+    const upload = { purpose: STUDENT_PHOTO, institutionId: student.institutionId };
+    const photoFileId = file ? await uploadPhoto(upload, file) : null;
+    return studentsApi.update(student.id, { version: student.version, photoFileId });
+  });
+}
+
+/** STU-06 for `true`, STU-07 for `false`. */
+export function useStudentAccess(id: string) {
+  return useStudentWrite((block: boolean) => studentsApi.block(id, block));
+}
+
+/** STU-10: one of the two identity numbers, set or cleared with `null`. */
+export function useStudentNumber(id: string, field: 'aadhaarNumber' | 'birthCertificateNumber') {
+  return useStudentWrite(async (number: string | null) => {
+    const change = { [field]: number } as IdentityChange;
+    const { warnings } = await studentsApi.setIdentity(id, change);
+    return { elsewhere: warnings.includes('AADHAAR_EXISTS_IN_SOCIETY') };
+  });
+}
+
+/** STU-11. */
+export function useRevealAadhaar(id: string) {
+  return useMutation({ mutationFn: (reason: string) => studentsApi.revealAadhaar(id, reason), gcTime: 0 });
+}
+
+/** STU-08 and STU-12. */
+export function useMoveStudent(id: string) {
+  return useStudentWrite(
+    (change: { move: Move } | { correction: ClassCorrection }) =>
+      'move' in change ? studentsApi.move(id, change.move) : studentsApi.correctClass(id, change.correction),
+    { placed: true },
+  );
+}
+
+/** STU-05. */
+export function useDeactivateStudent(id: string) {
+  return useStudentWrite((reason: LeavingReason) => studentsApi.deactivate(id, reason), { placed: true });
 }

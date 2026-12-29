@@ -9,6 +9,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'md' | 'sm';
   loading?: boolean;
   icon?: ReactNode;
+  /** Lets long words run onto another line, the button growing with them: for one on a narrow card. */
+  wrap?: boolean;
 }
 
 const variants: Record<Variant, string> = {
@@ -21,10 +23,11 @@ const variants: Record<Variant, string> = {
 };
 
 /** The look of a button, for a link that navigates and must look like one (DESIGN.md 12). */
-export function buttonClasses(variant: Variant = 'primary', size: 'md' | 'sm' = 'md'): string {
+export function buttonClasses(variant: Variant = 'primary', size: 'md' | 'sm' = 'md', wrap = false): string {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-md text-label font-medium whitespace-nowrap transition-colors',
-    size === 'md' ? 'h-10 px-4' : 'h-9 px-3',
+    'inline-flex items-center justify-center gap-2 rounded-md text-label font-medium transition-colors',
+    wrap ? 'py-2 text-center' : 'whitespace-nowrap',
+    size === 'md' ? [wrap ? 'min-h-10' : 'h-10', 'px-4'] : [wrap ? 'min-h-9' : 'h-9', 'px-3'],
     variants[variant],
     'disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-disabled',
     'aria-disabled:cursor-not-allowed aria-disabled:border-transparent aria-disabled:bg-sunken aria-disabled:text-disabled',
@@ -38,6 +41,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     size = 'md',
     loading = false,
     icon,
+    wrap = false,
     className,
     children,
     disabled,
@@ -57,7 +61,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       // A busy submit button must not submit again: cancel the click's default action too.
       onClick={inert ? (event) => event.preventDefault() : onClick}
-      className={cn(buttonClasses(variant, size), className)}
+      className={cn(buttonClasses(variant, size, wrap), className)}
       {...rest}
       aria-disabled={inert || undefined}
     >

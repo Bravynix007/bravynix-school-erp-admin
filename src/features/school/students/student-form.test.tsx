@@ -145,13 +145,13 @@ beforeEach(() => {
   });
   upload.mockResolvedValue('f7');
   api.get.mockResolvedValue(student);
-  api.create.mockResolvedValue({ student, warnings: [] });
+  api.create.mockResolvedValue({ data: student, warnings: [] });
   api.update.mockResolvedValue(student);
 });
 
 describe('adding a student', () => {
   it('starts in the current year, and sends only what was given', async () => {
-    api.create.mockResolvedValue({ student, warnings: ['SECTION_OVER_CAPACITY', 'SOMETHING_NEW'] });
+    api.create.mockResolvedValue({ data: student, warnings: ['SECTION_OVER_CAPACITY', 'SOMETHING_NEW'] });
     await addForm();
     expect(field(/^Academic year/)).toHaveValue('y1');
     await fillRequired();
@@ -734,7 +734,7 @@ describe('the writes', () => {
     const data = vi.fn().mockResolvedValue(student);
     const students = createStudentsApi({ request, data } as unknown as ApiClient);
 
-    expect(await students.create({} as never)).toEqual({ student, warnings: ['X'] });
+    expect(await students.create({} as never)).toEqual({ data: student, warnings: ['X'] });
     expect(request).toHaveBeenCalledWith('students', { method: 'POST', body: {} });
 
     request.mockResolvedValue({ data: student, meta: null });
