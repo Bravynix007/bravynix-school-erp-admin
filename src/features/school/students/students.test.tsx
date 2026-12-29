@@ -275,6 +275,10 @@ describe('the list', () => {
       'href',
       '/school/students/new?q=as&year=y1&institution=i1',
     );
+    expect(screen.getByRole('link', { name: 'Upload from a file' })).toHaveAttribute(
+      'href',
+      '/school/students/import?q=as&year=y1&institution=i1',
+    );
   });
 
   it('is for Owners and Institution Admins', async () => {

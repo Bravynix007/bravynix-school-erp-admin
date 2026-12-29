@@ -201,6 +201,7 @@ describe('the school frame and Profile', () => {
       'Grade bands',
       'Fee receipt',
       'Classes',
+      'Students',
     ]);
     expect(await header.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument();
     expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');

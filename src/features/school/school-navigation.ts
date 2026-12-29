@@ -9,6 +9,7 @@ import {
   IconHome,
   IconSchool,
   IconUserCircle,
+  IconUsers,
 } from '@tabler/icons-react';
 import type { NavGroup } from '@/config/navigation';
 import { ROLE } from '@/lib/auth/me';
@@ -36,6 +37,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
         { label: t('gradeBandsTitle'), href: '/school/grade-bands', icon: IconChartBar },
         { label: t('feeReceiptTitle'), href: '/school/fee-receipt', icon: IconReceipt },
         { label: t('classesTitle'), href: '/school/classes', icon: IconChalkboard },
+        { label: t('studentsTitle'), href: '/school/students', icon: IconUsers },
       ],
     });
   }

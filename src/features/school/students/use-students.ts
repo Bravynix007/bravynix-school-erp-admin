@@ -16,7 +16,7 @@ import type {
   Student,
 } from './types';
 
-const STUDENTS_KEY = ['school', 'students'] as const;
+export const STUDENTS_KEY = ['school', 'students'] as const;
 const oneKey = (id: string) => [...STUDENTS_KEY, 'one', id] as const;
 /** The purpose of a student's photo (API design 15.2). */
 const STUDENT_PHOTO = 3;
