@@ -3,7 +3,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Fragment, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { CardsSkeleton } from './cards-skeleton';
 import { ReadFailed } from './read-failed';
 import { RefreshFailed } from './refresh-failed';
@@ -35,12 +35,13 @@ export function EditRecord<T>({
   /** `reload` reads the record again. */
   children: (record: T, reload: () => Promise<void>) => ReactNode;
 }) {
-  // Try again goes once the record is read.
-  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
+  const out = edit.record !== undefined && removed?.(edit.record) === true;
+  // The keyboard stays on the page when the form goes, as for a record found gone on saving, and when Try again does.
+  const [page, rescue] = useFocusWhenGone<HTMLDivElement>(edit.record !== undefined && !out);
   const failed = [query, ...lists].find((read) => read.isError);
 
   const body = () => {
-    if (edit.record && removed?.(edit.record)) return <EmptyState title={notFound} />;
+    if (out) return <EmptyState title={notFound} />;
     if (edit.record && lists.every((list) => list.data !== undefined)) {
       return (
         <div ref={formRef} className="flex flex-col gap-4">

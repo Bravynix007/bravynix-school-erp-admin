@@ -677,6 +677,8 @@ async function schoolApi(page: Page) {
         : [
             { id: 'p6', name: 'Class 6' },
             { id: 'p7', name: 'Class 7' },
+            // As long as a name may be, with nowhere to break it.
+            { id: 'p8', name: 'Vidyaratna'.repeat(6) },
           ],
     ),
   );

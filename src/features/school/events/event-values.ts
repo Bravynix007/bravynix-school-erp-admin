@@ -107,10 +107,23 @@ export function eventProblems(
 
 /**
  * The body of EVT-02 and EVT-04. A holiday that is switched off is cleared whole, and only the classes the form offers
- * are sent, in its order.
+ * are sent, in its order. A change to a holiday of `existing` for students whose classes were not touched leaves them
+ * out: one the form no longer offers would else be dropped unseen, and with none left the holiday is every class's.
  */
-export function eventFields(values: EventValues, classes: ClassChoice[]): EventFields {
+export function eventFields(
+  values: EventValues,
+  classes: ClassChoice[],
+  existing?: SchoolEvent,
+): EventFields {
   const forStudents = values.isHoliday && values.forStudents;
+  const untouched =
+    forStudents &&
+    existing?.holidayForStudents === true &&
+    existing.holidayPredefinedClassIds.length === values.classIds.size &&
+    existing.holidayPredefinedClassIds.every((id) => values.classIds.has(id));
+  const chosen = forStudents
+    ? classes.filter((choice) => values.classIds.has(choice.id)).map((choice) => choice.id)
+    : [];
   return {
     title: values.title.trim(),
     startDate: values.startDate,
@@ -125,9 +138,7 @@ export function eventFields(values: EventValues, classes: ClassChoice[]): EventF
     holidayType: values.isHoliday ? values.holidayType : null,
     holidayForStudents: forStudents,
     holidayForStaff: values.isHoliday && values.forStaff,
-    holidayPredefinedClassIds: forStudents
-      ? classes.filter((choice) => values.classIds.has(choice.id)).map((choice) => choice.id)
-      : [],
+    ...(!untouched && { holidayPredefinedClassIds: chosen }),
   };
 }
 

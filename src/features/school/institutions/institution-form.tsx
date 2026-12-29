@@ -154,7 +154,7 @@ export function InstitutionForm({
                 // Marked on the boxes: a refused save takes the focus to the first, and a group cannot take it.
                 aria-invalid={categoriesError ? true : undefined}
                 aria-describedby={categoriesError ? categoriesErrorId : undefined}
-                label={<span className="wrap-anywhere">{category.name}</span>}
+                label={category.name}
                 checked={values.classesOffered.includes(category.id)}
                 onChange={(event) =>
                   change(

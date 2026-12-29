@@ -52,7 +52,8 @@ export interface EventFields {
   holidayType: HolidayType | null;
   holidayForStudents: boolean;
   holidayForStaff: boolean;
-  holidayPredefinedClassIds: string[];
+  /** Left out of a change to keep the stored classes. */
+  holidayPredefinedClassIds?: string[];
 }
 
 /** Where an event belongs: the Institution is named exactly when the scope is one. */
