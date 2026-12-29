@@ -90,7 +90,7 @@ const refused = (
 
 function show() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>
@@ -99,6 +99,7 @@ function show() {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 const opened = () => screen.findByRole('heading', { level: 1, name: 'Asha Rao' });
@@ -535,6 +536,46 @@ describe('deactivating a student', () => {
     await press('Deactivate', dialog());
 
     expect(await banner(dialog())).toHaveTextContent(/They may have been deactivated/);
+  });
+});
+
+/** The classes and sections count who sits in them, so a change of that is read again there too. */
+describe('the counts of the classes', () => {
+  const counted = ['school', 'classes', 'another-list'];
+  const stale = (queryClient: QueryClient) => queryClient.getQueryState(counted)?.isInvalidated;
+
+  it.each([
+    [
+      'a correction of the class',
+      async () => {
+        await press('Move');
+        const select = (name: RegExp) => within(dialog()).findByRole('combobox', { name });
+        await select(/^Section/);
+        await userEvent.selectOptions(await select(/^Class/), 'c6');
+        await userEvent.selectOptions(await select(/^Section/), 's6a');
+        await press('Save', dialog());
+      },
+    ],
+    [
+      'a deactivation',
+      async () => {
+        await press('Deactivate');
+        await userEvent.click(within(dialog()).getByRole('radio', { name: 'Added by mistake' }));
+        await press('Deactivate', dialog());
+      },
+    ],
+  ])('are read again after %s', async (_change, make) => {
+    api.correctClass.mockResolvedValue({ data: student(), warnings: [] });
+    api.deactivate.mockResolvedValue(null);
+    const queryClient = show();
+    queryClient.setQueryData(counted, []);
+    await opened();
+    expect(stale(queryClient)).toBe(false);
+
+    await make();
+
+    await dialogGone();
+    expect(stale(queryClient)).toBe(true);
   });
 });
 
