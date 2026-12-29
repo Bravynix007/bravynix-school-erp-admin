@@ -436,6 +436,49 @@ describe('the staff member’s Aadhaar number', () => {
     ).toBeInTheDocument();
   });
 
+  it('comes before the access card, with Deactivate last of all', async () => {
+    show('one');
+    await opened();
+    const [change, block, deactivate] = ['Change number', 'Block access', 'Deactivate'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    const before = (one: Node, other: Node) =>
+      (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(before(change!, block!)).toBe(true);
+    expect(before(block!, deactivate!)).toBe(true);
+  });
+
+  it('says a refusal of the number under its field', async () => {
+    api.setAadhaar.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'x', null, [
+        { field: 'aadhaar', code: 'INVALID_VALUE', message: 'Not a number we take.' },
+      ]),
+    );
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    await waitFor(() =>
+      expect(within(dialog()).getByLabelText(/^Aadhaar number/)).toHaveAccessibleDescription(
+        /Not a number we take\./,
+      ),
+    );
+    expect(within(dialog()).queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+  });
+
+  it('says that no number is held, when another cleared it', async () => {
+    api.revealAadhaar.mockRejectedValue(refused(404, 'NOT_SET'));
+    show('one');
+    await opened();
+    await press('Show full number');
+    await type(/^Reason/, 'Checking the record');
+    await confirm('Show number');
+
+    expect(await within(dialog()).findByText(inEnglish('errorAadhaarNotSet'))).toBeInTheDocument();
+  });
+
   it('is cleared after asking', async () => {
     show('one');
     await opened();
