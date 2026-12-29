@@ -33,12 +33,31 @@ export interface MfaEnrolment {
   secret: string;
 }
 
+/** A child of the Student / Parent context (API design 10.2). */
+export interface LinkedChild {
+  studentId: string;
+  firstName: string;
+  lastName: string | null;
+  institutionName: string;
+  /** Both null while the child is not placed in a class. */
+  className: string | null;
+  sectionName: string | null;
+  /** The child's data answers 403 (API design 6.5). */
+  isBlocked: boolean;
+  /** The child has left and still owes fees: only their fees open. */
+  feesOnly: boolean;
+}
+
 /** One role the person can act in (API design 10.2). */
 export interface RoleContext {
   roleCode: number;
   societyId: string | null;
   societyName: string | null;
   isBlocked: boolean;
+  /** Teacher and Staff only: the Institution of their staff record. */
+  homeInstitutionId?: string;
+  /** Student / Parent only. */
+  children?: LinkedChild[];
 }
 
 /** Who is signed in and which role the session acts as (ME-01, API design 10.4a). */

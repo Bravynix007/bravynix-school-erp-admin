@@ -15,7 +15,7 @@ export const ROLE = {
 } as const;
 
 /** Where a school user lands and where "not your page" sends them. */
-export const SCHOOL_HOME: Route = '/school/profile';
+export const SCHOOL_HOME: Route = '/school/home';
 
 /** The page a signed-in person starts on. Pure, so it is tested on its own. */
 export function destinationFor(me: Me): Route {
