@@ -2,6 +2,7 @@ import {
   IconBell,
   IconBook,
   IconCalendarEvent,
+  IconChartBar,
   IconClock,
   IconHome,
   IconSchool,
@@ -30,6 +31,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
         { label: t('academicYearsTitle'), href: '/school/academic-years', icon: IconCalendarEvent },
         { label: t('timeSlotsTitle'), href: '/school/period-timings', icon: IconClock },
         { label: t('subjectsTitle'), href: '/school/subjects', icon: IconBook },
+        { label: t('gradeBandsTitle'), href: '/school/grade-bands', icon: IconChartBar },
       ],
     });
   }

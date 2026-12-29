@@ -95,6 +95,28 @@ const SUBJECTS = [
   // As long as a name and a code may be, with nowhere to break them.
   { id: 'm', name: 'Mathematics'.repeat(10).slice(0, 100), code: 'MATHS'.repeat(10), version: 2 },
 ];
+const BANDS = [
+  {
+    id: 'a1',
+    institutionId: 'i1',
+    name: 'A1',
+    minPercentage: 91,
+    maxPercentage: 100,
+    gradePoint: 10,
+    description: 'Outstanding'.repeat(9).slice(0, 100),
+    version: 2,
+  },
+  {
+    id: 'a2',
+    institutionId: 'i1',
+    name: 'W'.repeat(20),
+    minPercentage: 81.25,
+    maxPercentage: 90.99,
+    gradePoint: null,
+    description: null,
+    version: 1,
+  },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -220,6 +242,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'academic-years?*', () => envelope(YEARS));
   await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
+  await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'masters/class-categories', () =>
     envelope([
       { id: 'cat1', name: 'Primary' },
@@ -370,6 +393,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Academic years',
     'Period timings',
     'Subjects',
+    'Grade bands',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -463,6 +487,7 @@ for (const [width, height] of [
       'academic-years',
       'period-timings',
       'subjects',
+      'grade-bands',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -475,7 +500,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(7);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(8);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -874,5 +899,63 @@ test('an Admin adds a subject, gives it a code and deactivates it', async ({ pag
     { url: '/v1/subjects', method: 'POST', body: { name: 'Art' } },
     { url: '/v1/subjects/a', method: 'PATCH', body: { version: 1, name: 'Art', code: 'ART' } },
     { url: '/v1/subjects/a', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds a grade band after being told what is wrong, and deactivates it', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let bands: typeof BANDS = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'grade-bands?*', () => envelope(bands));
+  await mockApi(page, 'grade-bands', (route) => {
+    record(route.request());
+    bands = [BANDS[0]!];
+    return envelope(BANDS[0]);
+  });
+  await mockApi(page, 'grade-bands/a1', (route) => {
+    record(route.request());
+    bands = [];
+    return envelope(null);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Grade bands' }).click();
+  await expect(page).toHaveTitle('Grade bands · Bravynix ERP');
+  await expect(page.getByText('No grade bands yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add grade band' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^Grade(?! point)/ }).fill('A1');
+  await dialog.getByRole('textbox', { name: /^Lowest percentage/ }).fill('91');
+  await dialog.getByRole('textbox', { name: /^Highest percentage/ }).fill('90');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Enter a percentage from 0 to 100, not below the lowest.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('textbox', { name: /^Highest percentage/ }).fill('100');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Grade band saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: '91% to 100% Grade point 10' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Grade band deactivated')).toBeVisible();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/grade-bands',
+      method: 'POST',
+      body: { institutionId: 'i1', name: 'A1', minPercentage: 91, maxPercentage: 100 },
+    },
+    { url: '/v1/grade-bands/a1', method: 'DELETE', body: null },
   ]);
 });
