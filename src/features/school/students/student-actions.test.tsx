@@ -379,6 +379,17 @@ describe('moving a student', () => {
     ).toBeInTheDocument();
   });
 
+  it('does not move from today when the day is typed in part', async () => {
+    await open();
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+    // As a browser reports it: no value, and bad input.
+    Object.defineProperty(field(/^From/), 'validity', { configurable: true, value: { badInput: true } });
+    await press('Save', dialog());
+
+    expect(field(/^From/)).toHaveAccessibleDescription('Complete the date, or clear the field.');
+    expect(api.move).not.toHaveBeenCalled();
+  });
+
   it('corrects the class for the whole year when another class is chosen', async () => {
     api.correctClass.mockResolvedValue({ data: student(), warnings: [] });
     await open();

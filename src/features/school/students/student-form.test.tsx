@@ -98,6 +98,9 @@ const guardian = (number: number) => screen.getByRole('group', { name: `Guardian
 const type = (label: RegExp, value: string, scope?: HTMLElement) =>
   userEvent.type(field(label, scope), value);
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Save' }));
+/** As a browser reports a date field with only part of a date typed: no value, and bad input. */
+const halfType = (input: HTMLInputElement) =>
+  Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } });
 /** The add form, once its lists are read. */
 const addForm = async () => {
   show('add');
@@ -188,6 +191,41 @@ describe('adding a student', () => {
     expect(api.create).not.toHaveBeenCalled();
     // The keyboard goes to the first of them.
     expect(document.activeElement).toBe(screen.getAllByLabelText(/^First name/)[0]);
+  });
+
+  it('does not save a date typed in part as no date', async () => {
+    await addForm();
+    await fillRequired();
+    halfType(field(/^Date of birth/));
+    halfType(field(/^Admission date/));
+    await save();
+
+    for (const label of [/^Date of birth/, /^Admission date/]) {
+      expect(field(label)).toHaveAccessibleDescription('Complete the date, or clear the field.');
+    }
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('reads the classes again after adding, for their count of students', async () => {
+    await addForm();
+    await fillRequired();
+    await save();
+
+    await waitFor(() => expect(classes.list).toHaveBeenCalledTimes(2));
+    expect(sections.list.mock.calls.length).toBeGreaterThan(2);
+  });
+
+  it('goes back to the list as it was, on Cancel and after saving', async () => {
+    window.history.replaceState(null, '', '/school/students/new?q=as&page=2&institution=i1');
+    await addForm();
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      '/school/students?q=as&page=2',
+    );
+    await fillRequired();
+    await save();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/school/students?q=as&page=2'));
   });
 
   it('lets a section go when another class is chosen', async () => {

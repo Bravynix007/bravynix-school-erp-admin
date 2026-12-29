@@ -144,7 +144,7 @@ const CLASSES = [
     // As long as a name and a code may be, with nowhere to break them.
     displayName: 'Vivekananda'.repeat(6).slice(0, 60),
     code: 'PUCSCIENCE'.repeat(5),
-    sectionCount: 0,
+    sectionCount: 1,
     version: 1,
   },
 ];
@@ -628,6 +628,8 @@ for (const [width, height] of [
       'classes',
       'classes/sections?institution=i1&class=c11',
       'students',
+      // The longest class and section chosen, in the lists and in the chips that say what is applied.
+      'students?class=c11&section=s1',
       'students/view/?id=st1',
       'students/new?institution=i1',
       'students/edit/?id=st1',
@@ -637,6 +639,10 @@ for (const [width, height] of [
         await page.getByRole('banner').getByRole('combobox').selectOption(language);
         await expect(page.locator('html')).toHaveAttribute('lang', language);
         await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        // The list's filters are as wide as their longest choice, so measure them once the choices are read.
+        if (path === 'students' || path.startsWith('students?')) {
+          await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
+        }
         expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
         expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
       }
@@ -1302,6 +1308,13 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
   await page.goto('/school/students/view/?id=st1');
   await page.getByRole('link', { name: 'Edit student' }).click();
   await expect(page).toHaveTitle('Edit student · Bravynix ERP');
+  // One key over a whole date leaves part of it in the field and no value: it is refused, not saved as no date.
+  const born = page.getByLabel(/^Date of birth/);
+  await born.focus();
+  await page.keyboard.press('Backspace');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(born).toHaveAccessibleDescription('Complete the date, or clear the field.');
+  await born.fill('2015-04-09');
   await page.getByLabel(/^Nationality/).fill('Nepali');
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Save' }).click();

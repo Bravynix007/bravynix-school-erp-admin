@@ -81,9 +81,18 @@ export function studentValues(student?: Student, academicYearId = ''): StudentVa
   };
 }
 
-/** What the form marks as required and has not been given, and an Aadhaar number that cannot be one. */
-export function studentProblems(t: Translate, values: StudentValues, adding: boolean) {
+/**
+ * What the form marks as required and has not been given, and an Aadhaar number that cannot be one, with what was
+ * `found` on the fields themselves.
+ */
+export function studentProblems(
+  t: Translate,
+  values: StudentValues,
+  adding: boolean,
+  found: Record<string, string> = {},
+) {
   const own = {
+    ...found,
     firstName: required(t, values.firstName),
     'mobile.number': required(t, values.mobileNumber),
   };

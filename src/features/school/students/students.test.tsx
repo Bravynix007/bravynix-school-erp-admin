@@ -242,6 +242,16 @@ describe('the list', () => {
     );
   });
 
+  it('tells the add form what the list is narrowed to, to come back to', async () => {
+    window.history.replaceState(null, '', '/school/students?q=as&year=y1');
+    show();
+
+    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
+      'href',
+      '/school/students/new?q=as&year=y1&institution=i1',
+    );
+  });
+
   it('is for Owners and Institution Admins', async () => {
     signedIn.roleCode = 4;
     show();
@@ -326,6 +336,22 @@ describe('the list', () => {
     await userEvent.click(within(pages).getByRole('button', { name: 'Next' }));
 
     await waitFor(() => expect(asked()).toMatchObject({ page: 2 }));
+  });
+
+  it('keeps the keyboard when the next page cannot be read', async () => {
+    api.list.mockImplementation(async (query: { page: number }) => {
+      if (query.page === 2) throw refused(500, 'INTERNAL_ERROR');
+      return page([summary()], 41);
+    });
+    show();
+    await table();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toContainElement(again);
   });
 
   it('goes back to the last page when the one asked for is gone', async () => {

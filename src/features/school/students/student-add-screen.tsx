@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -17,6 +17,7 @@ import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { warningLines } from './errors';
 import { StudentForm } from './student-form';
+import { backToStudentsHref } from './student-href';
 import { newStudent } from './student-values';
 import { useAddStudent } from './use-students';
 
@@ -51,6 +52,7 @@ export function StudentAddScreen() {
 function AddStudent({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
+  const back = backToStudentsHref(useSearchParams().toString());
   const toast = useSchoolToast();
   const years = useAcademicYears(institutionId);
   const options = useSectionOptions(institutionId);
@@ -86,13 +88,13 @@ function AddStudent({ institutionId }: { institutionId: string }) {
       }}
       saving={save.isPending}
       error={save.error}
-      cancelHref="/school/students"
+      cancelHref={back}
       onSave={(values) =>
         oneAtATime((release) =>
           save.mutate(newStudent(values, institutionId), {
             onSuccess: ({ data: student, warnings }) => {
               toast([t('studentAdded', { name: fullName(student) }), ...warningLines(t, warnings)].join(' '));
-              router.replace('/school/students');
+              router.replace(back);
             },
             onError: release,
           }),

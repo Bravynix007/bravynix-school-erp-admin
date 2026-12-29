@@ -30,12 +30,19 @@ export function useStudent(id: string, { readAgain = false } = {}) {
   });
 }
 
-/** STU-02. Everything is read again however it ends: the server may have made a change whose answer was lost. */
+/**
+ * STU-02. Everything is read again however it ends, the classes' counts of students among it: the server may have
+ * made a change whose answer was lost.
+ */
 export function useAddStudent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: NewStudent) => studentsApi.create(body),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
+        queryClient.invalidateQueries({ queryKey: CLASSES_KEY }),
+      ]),
   });
 }
 

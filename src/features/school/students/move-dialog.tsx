@@ -6,6 +6,8 @@ import { ErrorBanner } from '@/components/ui/error-banner';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { ApiError } from '@/lib/api/api-error';
+import { formProblems } from '@/lib/api/field-errors';
+import { halfTypedDates } from '@/lib/dom/half-typed';
 import { reveal } from '@/lib/dom/reveal';
 import { addDays, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
@@ -77,7 +79,9 @@ export function MoveDialog({
     form.edit('classId', 'sectionId', 'effectiveDate');
   };
 
-  const submit = () =>
+  const submit = () => {
+    // A day typed in part has no value, and would move the student today.
+    if (!form.accept(formProblems(halfTypedDates(body.current, t('webDateIncomplete'))))) return;
     attempt(
       (settled) =>
         save.mutate(
@@ -92,6 +96,7 @@ export function MoveDialog({
         toast([t('studentMoved', { name: fullName(student) }), ...warningLines(t, warnings)].join(' '));
       },
     );
+  };
 
   return (
     <FormDialog
@@ -150,6 +155,7 @@ export function MoveDialog({
             <TextField
               label={t('studentMoveFrom')}
               type="date"
+              name="effectiveDate"
               hint={t('studentMoveFromHelper')}
               min={placement.startDate}
               max={latest}
