@@ -429,6 +429,29 @@ const DOCUMENTS = [
   },
 ];
 
+/** ATT-01's taken register: a long name, and a mark of each kind that the summary counts. */
+const ROSTER = {
+  date: '2026-12-01',
+  isHoliday: false,
+  holidayTitle: null,
+  canMark: false,
+  existingSession: {
+    id: 'r1',
+    version: 2,
+    submittedBy: { displayName: 'Chandrashekharaiah'.repeat(3) },
+    submittedAt: '2026-12-01T04:45:00.000Z',
+  },
+  students: ['Asha', 'Venkateshwaramurthy'.repeat(3), 'Chetan', 'Divya', 'Esha'].map((firstName, index) => ({
+    studentId: `st${index + 1}`,
+    studentEnrolmentId: `e${index + 1}`,
+    rollNumber: String(index + 1),
+    firstName,
+    lastName: 'Rao',
+    photoFileId: null,
+    attendanceStatus: index + 1,
+  })),
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -493,6 +516,10 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
   await mockApi(page, 'classes/c6/sections', () => envelope([{ ...SECTIONS[0], id: 's6', classId: 'c6' }]));
+  await mockApi(page, 'attendance/sections?*', () =>
+    envelope([{ classId: 'c11', className: 'Class 11', sections: [{ id: 's1', displayName: 'A' }] }]),
+  );
+  await mockApi(page, 'attendance/roster?*', () => envelope(ROSTER));
   await mockApi(page, 'students?*', () => ({
     ...envelope([STUDENT]),
     meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
@@ -755,6 +782,7 @@ const SCHOOL_PAGES = {
     'staff/edit/?id=m1',
   ],
   classroom: ['my-students', 'my-students/view/?id=st1', 'my-details'],
+  daily: ['attendance'],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -814,6 +842,10 @@ for (const [width, height] of [
           // Cards that read lists of their own are measured once they have them.
           if (path === 'staff/view/?id=m1') {
             await expect(page.getByRole('main').locator('[role="status"][aria-label]')).toHaveCount(0);
+          }
+          // A register is measured with its roll.
+          if (path === 'attendance') {
+            await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
           // The list's filters are as wide as their longest choice, so measure them once the choices are read.
           if (path === 'students' || path.startsWith('students?')) {
@@ -1424,6 +1456,129 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('venkat');
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
+});
+
+test('on a narrow phone, no mark or name hides behind the bar, also after a refusal', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const open = { ...ROSTER, canMark: true, existingSession: null };
+  await page.unroute('http://localhost:3000/v1/attendance/roster?*');
+  await mockApi(page, 'attendance/roster?*', () => envelope(open));
+  await mockApi(page, 'attendance/sessions', () => failure(500, 'INTERNAL_ERROR'), 500);
+
+  await page.goto('/school/attendance/');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Confirm & Submit Attendance' }).click();
+  await expect(main.getByRole('alert')).toBeInViewport();
+
+  // Whatever the keyboard reaches, from the first field to the last button, is clear of the bar at the foot.
+  await main.getByLabel('Class').focus();
+  for (let press = 0; press < 40; press += 1) {
+    await page.keyboard.press('Tab');
+    const hidden = await page.evaluate(() => {
+      const bar = document.querySelector('main .sticky')!;
+      const focused = document.activeElement!;
+      if (focused === document.body || bar.contains(focused) || !focused.closest('main')) return null;
+      const box = focused.getBoundingClientRect();
+      return box.bottom > bar.getBoundingClientRect().top + 1 ? focused.textContent : null;
+    });
+    expect(hidden).toBeNull();
+  }
+});
+
+test('the marks wait while a student is looked at, and Back brings them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const open = {
+    ...ROSTER,
+    canMark: true,
+    existingSession: null,
+    students: ROSTER.students.map((student) => ({ ...student, attendanceStatus: 1 })),
+  };
+  await page.unroute('http://localhost:3000/v1/attendance/roster?*');
+  await mockApi(page, 'attendance/roster?*', () => envelope(open));
+
+  await page.goto('/school/attendance/');
+  const main = page.getByRole('main');
+  const marks = main.getByRole('group', { name: 'Asha Rao' });
+  await marks.getByRole('button', { name: 'Absent' }).click();
+  await main.getByRole('link', { name: 'Asha Rao' }).click();
+  await expect(page).toHaveURL(/students\/view\/\?id=st1/);
+  await page.goBack();
+
+  await expect(marks.getByRole('button', { name: 'Absent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(main.getByText('4 of 5 present').first()).toBeVisible();
+});
+
+test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const open = {
+    ...ROSTER,
+    canMark: true,
+    existingSession: null,
+    students: ROSTER.students.map((student) => ({ ...student, attendanceStatus: 1 })),
+  };
+  let held: object = open;
+  await page.unroute('http://localhost:3000/v1/attendance/roster?*');
+  await mockApi(page, 'attendance/roster?*', () => envelope(held));
+  const sent: { path: string; key: string | undefined; body: unknown }[] = [];
+  const record = (route: Route) =>
+    sent.push({
+      path: new URL(route.request().url()).pathname,
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postDataJSON(),
+    });
+  await mockApi(page, 'attendance/sessions', (route) => {
+    if (route.request().method() === 'POST') {
+      record(route);
+      held = ROSTER;
+    }
+    return envelope({ rosterCount: 5 });
+  });
+  await mockApi(page, 'attendance/sessions/r1/marks', (route) => {
+    if (route.request().method() === 'PATCH') record(route);
+    return envelope({});
+  });
+
+  await page.goto('/school/attendance/');
+  const main = page.getByRole('main');
+  const marks = main.getByRole('group', { name: 'Asha Rao' });
+  await marks.getByRole('button', { name: 'Absent' }).click();
+  await expect(main.getByText('4 of 5 present').first()).toBeVisible();
+  await main.getByRole('button', { name: 'Confirm & Submit Attendance' }).click();
+
+  await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
+  await expect(main.getByText('Taken by')).toBeVisible();
+  await marks.getByRole('button', { name: 'Late' }).click();
+  await main.getByRole('button', { name: 'Save corrections' }).click();
+  await expect(page.getByText('Attendance corrected')).toBeVisible();
+
+  expect(sent).toEqual([
+    {
+      path: '/v1/attendance/sessions',
+      key: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      body: {
+        sectionId: 's1',
+        attendanceDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        rosterCount: 5,
+        exceptions: [{ studentEnrolmentId: 'e1', attendanceStatus: 2 }],
+      },
+    },
+    {
+      path: '/v1/attendance/sessions/r1/marks',
+      key: undefined,
+      body: { version: 2, changes: [{ studentEnrolmentId: 'e1', attendanceStatus: 3 }] },
+    },
+  ]);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test('a teacher opens one of their students, gives a star and takes it back', async ({ page }) => {
