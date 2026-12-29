@@ -10,6 +10,7 @@ import {
 import { uploadDocument, uploadPhoto } from '@/lib/files/upload-picture';
 import { yearsKey } from '../academic-years/use-academic-years';
 import { classesKey, CLASSES_KEY } from '../classes/use-classes';
+import { schoolInstitutionsApi } from '../institutions/institutions-api';
 import { INSTITUTIONS_KEY } from '../institutions/use-institutions';
 import { SUBJECTS_KEY } from '../subjects/use-subjects';
 import { staffApi, type StaffListQuery } from './staff-api';
@@ -220,5 +221,34 @@ export function useDeactivateStaff(id: string) {
         queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
         queryClient.invalidateQueries({ queryKey: CLASSES_KEY }),
       ]),
+  });
+}
+
+/** INS-08 has no way to ask for one person, so its pages are read until they are found or there are no more. */
+async function isAdminOf(institutionId: string, staffMemberId: string): Promise<boolean> {
+  for (let page = 1; ; page += 1) {
+    const { items, meta } = await schoolInstitutionsApi.admins(institutionId, page);
+    if (items.some((one) => one.staffMemberId === staffMemberId)) return true;
+    if (page >= meta.totalPages) return false;
+  }
+}
+
+/** The ones of these Institutions the member is an Admin of. `institutionIds` is `undefined` until they are known. */
+export function useAdminAccess(staffMemberId: string, institutionIds: string[] | undefined) {
+  return useQuery({
+    queryKey: [...STAFF_KEY, 'admin', staffMemberId, institutionIds],
+    queryFn: async () => {
+      const held = await Promise.all(institutionIds!.map((id) => isAdminOf(id, staffMemberId)));
+      return institutionIds!.filter((_, index) => held[index]);
+    },
+    enabled: institutionIds !== undefined,
+  });
+}
+
+/** INS-09 for `grant`, INS-10 otherwise. */
+export function useSetAdminAccess(staffMemberId: string) {
+  return useStaffWrite(async ({ institutionId, grant }: { institutionId: string; grant: boolean }) => {
+    if (grant) await schoolInstitutionsApi.grantAdmin(institutionId, staffMemberId);
+    else await schoolInstitutionsApi.revokeAdmin(institutionId, staffMemberId);
   });
 }

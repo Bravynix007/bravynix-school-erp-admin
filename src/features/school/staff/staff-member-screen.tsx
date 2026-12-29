@@ -23,6 +23,7 @@ import { StaffDetails } from './staff-details';
 import { StaffDocuments } from './staff-documents';
 import { editStaffHref } from './staff-href';
 import { StaffIdentity } from './staff-identity';
+import { StaffAdminAccess } from './staff-admin-access';
 import { StaffAccessCard, StaffDeactivation } from './staff-manage';
 import { StaffTeaching } from './staff-teaching';
 import { StaffPhoto } from './staff-photo';
@@ -133,6 +134,7 @@ function Profile({
         {active && owner ? <StaffInstitutions member={member} /> : null}
         {active ? <StaffClassTeacher member={member} /> : null}
         {active ? <StaffTeaching member={member} /> : null}
+        {active && owner ? <StaffAdminAccess member={member} /> : null}
         <StaffDocuments member={member} manage={active} />
         {/* A deactivated member's access is not changed (STF-06 and STF-07 are 404). */}
         {active ? <StaffAccessCard member={member} /> : null}

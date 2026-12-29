@@ -187,6 +187,22 @@ describe('the calls', () => {
       ['institutions/i1/logo', { method: 'PUT', body: { logoFileId: null } }],
     ]);
   });
+
+  it('reads, adds and takes away an Institution’s Admins', async () => {
+    const data = vi.fn().mockResolvedValue(null);
+    const request = vi.fn().mockResolvedValue({ data: [], meta: { totalItems: 0 } });
+    const calls = createSchoolInstitutionsApi({ data, request } as unknown as ApiClient);
+
+    await calls.admins('a/b', 2);
+    await calls.grantAdmin('i1', 'm1');
+    await calls.revokeAdmin('i1', 'm/1');
+
+    expect(request.mock.calls).toEqual([['institutions/a%2Fb/admins', { query: { page: 2, limit: 100 } }]]);
+    expect(data.mock.calls).toEqual([
+      ['institutions/i1/admins', { method: 'POST', body: { staffMemberId: 'm1' } }],
+      ['institutions/i1/admins/m%2F1', { method: 'DELETE' }],
+    ]);
+  });
 });
 
 describe('the list', () => {

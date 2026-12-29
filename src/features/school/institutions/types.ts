@@ -13,6 +13,12 @@ export interface InstitutionSummary {
   logoUrl: string | null;
 }
 
+/** One row of INS-08: a staff member who is an Admin of the Institution. */
+export interface InstitutionAdmin {
+  institutionId: string;
+  staffMemberId: string;
+}
+
 /** INS-03. */
 export interface Institution extends InstitutionSummary {
   version: number;

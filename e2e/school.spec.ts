@@ -460,6 +460,16 @@ async function schoolApi(page: Page) {
     ]),
   );
   await mockApi(page, 'institutions/i1', () => envelope(institution));
+  // The staff member is an Admin at their home Institution, so that the card shows its longest button.
+  for (const [id, held] of [
+    ['i1', ['m1']],
+    ['i2', []],
+  ] as const) {
+    await mockApi(page, `institutions/${id}/admins?*`, () => ({
+      ...envelope(held.map((staffMemberId) => ({ institutionId: id, staffMemberId }))),
+      meta: { page: 1, limit: 100, totalItems: held.length, totalPages: 1 },
+    }));
+  }
   await mockApi(page, 'academic-years?*', () => envelope(YEARS));
   await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
@@ -779,6 +789,10 @@ for (const [width, height] of [
           await page.getByRole('banner').getByRole('combobox').selectOption(language);
           await expect(page.locator('html')).toHaveAttribute('lang', language);
           await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+          // Cards that read lists of their own are measured once they have them.
+          if (path === 'staff/view/?id=m1') {
+            await expect(page.getByRole('main').locator('[role="status"][aria-label]')).toHaveCount(0);
+          }
           // The list's filters are as wide as their longest choice, so measure them once the choices are read.
           if (path === 'students' || path.startsWith('students?')) {
             await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
@@ -1642,7 +1656,7 @@ test('an Admin keeps documents with a staff member', async ({ page }) => {
   ]);
 });
 
-test('an Owner chooses the subjects and other Institutions of a staff member', async ({ page }) => {
+test('an Owner chooses the subjects, other Institutions and Admin access of a staff member', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 2;
   account.activeContext = owner;
@@ -1675,9 +1689,32 @@ test('an Owner chooses the subjects and other Institutions of a staff member', a
     'aria-disabled',
     'true',
   );
+  // Admin access is offered at the Institution just added, and taken away at the home one.
+  await mockApi(page, 'institutions/i2/admins', (route) => {
+    sent.push(route.request().postDataJSON());
+    return envelope({ institutionId: 'i2', staffMemberId: 'm1' });
+  });
+  await mockApi(page, 'institutions/i1/admins/m1', (route) => {
+    sent.push(route.request().method());
+    return envelope(null);
+  });
+  const college = page.getByRole('listitem', { name: 'Sri Vidya Pre-University College' });
+  await college.getByRole('button', { name: 'Make Admin' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Make Admin' }).click();
+  await expect(page.getByText(/is now an Admin of Sri Vidya Pre-University College/)).toBeVisible();
+  const school = page.getByRole('listitem', { name: institution.name });
+  await school.getByRole('button', { name: 'Take away Admin access' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Take away Admin access' }).click();
+  await expect(page.getByText(/is no longer an Admin of/)).toBeVisible();
 
-  expect(sent).toEqual([{ subjectIds: ['d', 'm'] }, { institutionIds: ['i2'] }]);
+  expect(sent).toEqual([
+    { subjectIds: ['d', 'm'] },
+    { institutionIds: ['i2'] },
+    { staffMemberId: 'm1' },
+    'DELETE',
+  ]);
 });
 
 test('an Admin makes a staff member a class teacher and gives them a section', async ({ page }) => {
