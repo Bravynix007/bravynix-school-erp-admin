@@ -33,3 +33,30 @@ export interface Institution extends InstitutionSummary {
   classesOffered: { id: string; name: string }[];
   logoFileId: string | null;
 }
+
+/** What INS-02 and INS-04 take. An update sends `null` for what was left empty, which clears it. */
+export interface InstitutionProfile {
+  name: string;
+  classesOffered: string[];
+  place?: string | null;
+  boardCode?: number | null;
+  affiliationNumber?: string | null;
+  gstin?: string | null;
+  email?: string | null;
+  telephone?: string | null;
+  phone?: Phone | null;
+  address: {
+    line1: string;
+    line2?: string | null;
+    pincode?: string | null;
+    countryId?: string | null;
+    stateId?: string | null;
+    cityId?: string | null;
+  };
+}
+
+/** INS-02. */
+export type NewInstitution = InstitutionProfile & { code: string };
+
+/** INS-04: the code is never changed. */
+export type InstitutionChange = InstitutionProfile & { version: number };

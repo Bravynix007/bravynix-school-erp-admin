@@ -1,29 +1,29 @@
 'use client';
 
-import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { PageHeader } from '@/components/shell/page-header';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { EntityAvatar } from '@/components/ui/entity-avatar';
+import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
+import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
+import { institutionHref } from './institution-href';
 import type { InstitutionSummary } from './types';
 import { useInstitutions } from './use-institutions';
 
-export const institutionHref = (id: string) => `/school/institutions/view?id=${id}` as Route;
-
 /** School setup → Institutions: the ones the signed-in Owner or Admin works in (INS-01). */
 export function InstitutionsScreen() {
-  return <SetupOnly>{() => <InstitutionList />}</SetupOnly>;
+  return <SetupOnly>{(role) => <InstitutionList owner={role.roleCode === ROLE.societyOwner} />}</SetupOnly>;
 }
 
-function InstitutionList() {
+function InstitutionList({ owner }: { owner: boolean }) {
   const t = useWords();
   const router = useRouter();
   const list = useInstitutions();
@@ -51,7 +51,12 @@ function InstitutionList() {
   ];
   return (
     <>
-      <PageHeader title={t('institutionsTitle')} />
+      <PageHeader
+        title={t('institutionsTitle')}
+        actions={
+          owner ? <LinkButton href="/school/institutions/new">{t('institutionAdd')}</LinkButton> : undefined
+        }
+      />
       {list.isPending ? <CardsSkeleton /> : null}
       {list.isError && !list.data ? (
         <ReadFailed error={list.error} onRetry={() => void list.refetch()} />

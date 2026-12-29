@@ -22,7 +22,8 @@ export function Breadcrumbs({ items, label = 'Breadcrumb' }: { items: Crumb[]; l
                 {item.href && !last ? (
                   <Link
                     href={item.href}
-                    className="rounded-sm underline-offset-2 hover:text-ink hover:underline"
+                    // 24 px high at least, so it can be pressed (WCAG 2.5.8).
+                    className="inline-block rounded-sm py-1 underline-offset-2 hover:text-ink hover:underline"
                   >
                     {item.label}
                   </Link>

@@ -15,7 +15,11 @@ export function SchoolFrame({ me, children }: { me: Me; children: ReactNode }) {
   useAccountLanguage(me.person.preferredLanguage);
   const t = useWords();
   const [menuOpen, setMenuOpen] = useState(false);
-  const nav = { brand: <Brand />, label: t('webMainNavigation'), groups: schoolNavigation(t) };
+  const nav = {
+    brand: <Brand />,
+    label: t('webMainNavigation'),
+    groups: schoolNavigation(t, me.session.activeContext?.roleCode),
+  };
   return (
     <div className="flex min-h-dvh">
       <Sidebar {...nav} />

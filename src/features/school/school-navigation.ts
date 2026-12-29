@@ -1,10 +1,11 @@
-import { IconBell, IconHome, IconUserCircle } from '@tabler/icons-react';
+import { IconBell, IconHome, IconSchool, IconUserCircle } from '@tabler/icons-react';
 import type { NavGroup } from '@/config/navigation';
+import { ROLE } from '@/lib/auth/me';
 import type { Translate } from '@/words/words';
 
-/** The school sidebar. A page is listed once its area is complete (PRD 6.5). */
-export function schoolNavigation(t: Translate): NavGroup[] {
-  return [
+/** The school sidebar of one role. A page is listed once its area is complete (PRD 6.5). */
+export function schoolNavigation(t: Translate, roleCode: number | undefined): NavGroup[] {
+  const groups: NavGroup[] = [
     {
       items: [
         { label: t('homeTitle'), href: '/school/home', icon: IconHome },
@@ -13,4 +14,11 @@ export function schoolNavigation(t: Translate): NavGroup[] {
       ],
     },
   ];
+  if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
+    groups.push({
+      title: t('schoolSetupTitle'),
+      items: [{ label: t('institutionsTitle'), href: '/school/institutions', icon: IconSchool }],
+    });
+  }
+  return groups;
 }
