@@ -7,7 +7,10 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
   hint?: string;
 }
 
-/** The 20 px box sits in a row at least 40 px tall so the whole row is the target (DESIGN.md 16). */
+/**
+ * The 20 px box sits in a row at least 40 px tall so the whole row is the target (DESIGN.md 16). With `aria-disabled`,
+ * for a box that waits and keeps the keyboard, it and its label fade as a switch does.
+ */
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
   { label, hint, id, className, 'aria-describedby': extraDescription, ...rest },
   ref,
@@ -21,10 +24,10 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         id={inputId}
         type="checkbox"
         aria-describedby={joinIds(hint ? `${inputId}-hint` : undefined, extraDescription)}
-        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed"
+        className="peer mt-0.5 size-5 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         {...rest}
       />
-      <div className="min-w-0">
+      <div className="min-w-0 peer-aria-disabled:opacity-60">
         <label htmlFor={inputId} className="cursor-pointer text-body wrap-anywhere text-ink">
           {label}
         </label>
