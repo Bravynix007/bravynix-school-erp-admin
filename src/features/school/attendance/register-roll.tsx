@@ -24,13 +24,39 @@ import { WriteFailed } from '../write-failed';
 import { MarkButtons } from './mark-buttons';
 import { ACTION_ERRORS, MARKS, OUT_OF_DATE, REGISTER_ERRORS } from './marks';
 import type { Mark, Roster, RosterStudent } from './types';
-import { useCorrectRegister, useRoster, useSubmitRegister, useVoidRegister } from './use-attendance';
+import {
+  useCorrectRegister,
+  useKeptMarks,
+  useRoster,
+  useSubmitRegister,
+  useVoidRegister,
+} from './use-attendance';
 import { VoidDialog } from './void-dialog';
 
 /** The marks set over one reading of the roll: a fresh reading starts from what it says. */
 interface Marked {
   over: Roster;
   marks: Record<string, Mark>;
+}
+
+/** What a roll says, to tell whether it is still the one that marks were set over. */
+const saying = (roll: Roster) =>
+  JSON.stringify([
+    roll.existingSession?.id,
+    roll.existingSession?.version,
+    roll.students.map((student) => [student.studentEnrolmentId, student.attendanceStatus]),
+  ]);
+
+/** A sentence with `part` of it, such as a date, kept on one line. */
+function keptWhole(sentence: string, part: string) {
+  const [before, ...after] = sentence.split(part);
+  return (
+    <>
+      {before}
+      <span className="whitespace-nowrap">{part}</span>
+      {after.join(part)}
+    </>
+  );
 }
 
 /** A section's students on a day, with their marks, and what may be done with the day (API design 10.10 to 10.12a). */
@@ -61,18 +87,28 @@ export function RegisterRoll({
   const [asking, setAsking] = useState(false);
   // Where the keyboard goes when a change takes away the button that made it.
   const [whole, keepFocus] = useFocusIfLost<HTMLDivElement>();
+  const { kept, keep } = useKeptMarks(sectionId, day);
+  // Marks kept from before go back on the roll once it is read, if it still says what they were set over.
+  const [returning, setReturning] = useState(kept);
+  if (returning && roster.data) {
+    setReturning(undefined);
+    if (returning.over === saying(roster.data)) setMarked({ over: roster.data, marks: returning.marks });
+  }
 
-  if (roster.isPending) return <CardsSkeleton />;
-  if (roster.isError) {
+  if (roster.isPending || roster.isError) {
     return (
-      <ReadFailed
-        error={roster.error}
-        words={REGISTER_ERRORS}
-        onRetry={() => {
-          keepFocus();
-          void roster.refetch();
-        }}
-      />
+      // The same element as holds the roll, so that the keyboard has somewhere to be while there is none.
+      <div ref={whole} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
+        {roster.isPending ? (
+          <CardsSkeleton />
+        ) : (
+          <ReadFailed
+            error={roster.error}
+            words={REGISTER_ERRORS}
+            onRetry={() => void roster.refetch().then(keepFocus)}
+          />
+        )}
+      </div>
     );
   }
 
@@ -147,10 +183,13 @@ export function RegisterRoll({
       ) : null}
       {taken ? (
         <InlineAlert tone="info">
-          {t('attendanceTakenBy', {
-            name: taken.submittedBy.displayName,
-            time: formatInstant(taken.submittedAt),
-          })}
+          {keptWhole(
+            t('attendanceTakenBy', {
+              name: taken.submittedBy.displayName,
+              time: formatInstant(taken.submittedAt),
+            }),
+            formatInstant(taken.submittedAt),
+          )}
         </InlineAlert>
       ) : null}
       {!shown ? (
@@ -178,6 +217,9 @@ export function RegisterRoll({
                 mark={markOf(student)}
                 editable={editable}
                 busy={busy}
+                onLeave={() => {
+                  if (Object.keys(marks).length > 0) keep({ over: saying(roll), marks });
+                }}
                 onMark={(mark) => {
                   forget();
                   setMarked({ over: roll, marks: { ...marks, [student.studentEnrolmentId]: mark } });
@@ -187,10 +229,15 @@ export function RegisterRoll({
           </ul>
         </>
       ) : null}
+      {editable && refused ? (
+        // Above the bar and not in it, which would cover the marks the keyboard reaches.
+        <div className="*:scroll-mb-32">
+          <WriteFailed error={refused} words={ACTION_ERRORS} />
+        </div>
+      ) : null}
       {editable ? (
         // Stays at the foot of the screen, so that a long roll can be sent from anywhere in it.
-        <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-line bg-canvas py-3">
-          {refused ? <WriteFailed error={refused} words={ACTION_ERRORS} /> : null}
+        <div className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
           <div className="flex flex-wrap gap-2">
             {taken ? (
               <>
@@ -299,6 +346,7 @@ function Student({
   editable,
   busy,
   onMark,
+  onLeave,
 }: {
   student: RosterStudent;
   href: Route;
@@ -306,6 +354,8 @@ function Student({
   editable: boolean;
   busy: boolean;
   onMark: (mark: Mark) => void;
+  /** The name was followed, away from this page. */
+  onLeave: () => void;
 }) {
   const t = useWords();
   const nameId = useId();
@@ -316,7 +366,17 @@ function Student({
       <span className="flex min-w-0 items-center gap-3">
         <PersonAvatar name={name} photoFileId={student.photoFileId} />
         <span className="min-w-0">
-          <Link id={nameId} href={href} className="block font-medium wrap-anywhere hover:underline">
+          <Link
+            id={nameId}
+            href={href}
+            // Kept clear of the bar of actions when the keyboard reaches it.
+            className="block scroll-mb-32 font-medium wrap-anywhere hover:underline"
+            onClick={(event) => {
+              // With a key held it opens beside this page, which stays as it is.
+              const beside = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+              if (!beside) onLeave();
+            }}
+          >
             {name}
           </Link>
           <span className="block text-caption text-ink-secondary">

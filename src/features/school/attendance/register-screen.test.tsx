@@ -104,11 +104,13 @@ beforeEach(() => {
   api.roster.mockImplementation(async () => structuredClone(held));
 });
 
-function show() {
-  const client = new QueryClient({
+/** The page, over what `client` has read before: the same one as a person who comes back to it has. */
+function open(
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return render(
+  }),
+) {
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>
@@ -117,7 +119,10 @@ function show() {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return { client, unmount };
 }
+
+const show = (client?: QueryClient) => open(client).client;
 
 /** The banner that says why something was refused. The toasts have a live region of their own. */
 const banner = async (key: Parameters<typeof inEnglish>[0], at: HTMLElement = document.body) =>
@@ -129,6 +134,14 @@ const button = (name: Parameters<typeof inEnglish>[0]) =>
 const marksOf = async (name: string) => within(await screen.findByRole('group', { name }));
 const press = async (name: string, mark: Parameters<typeof inEnglish>[0]) =>
   userEvent.click((await marksOf(name)).getByRole('button', { name: inEnglish(mark) }));
+/** The line that says who took the register, whose date is a part of its own so that it does not break. */
+const takenBy = () =>
+  screen.getByText(
+    (_, element) =>
+      element?.textContent ===
+        inEnglish('attendanceTakenBy', { name: 'Meera Nair', time: '23-10-2026 10:15' }) &&
+      element.querySelector(':scope > .whitespace-nowrap')?.textContent === '23-10-2026 10:15',
+  );
 const summary = (present: number, total: number) =>
   screen.getByText(inEnglish('attendanceSummaryTitle', { present, total }), { selector: 'p' });
 const dateField = () => screen.getByLabelText(inEnglish('attendanceDate'));
@@ -172,9 +185,7 @@ describe('taking a register', () => {
       },
       expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
-    expect(
-      screen.getByText(inEnglish('attendanceTakenBy', { name: 'Meera Nair', time: '23-10-2026 10:15' })),
-    ).toBeInTheDocument();
+    expect(takenBy()).toBeInTheDocument();
     expect(button('attendanceSaveCorrections')).toHaveAttribute('aria-disabled', 'true');
     // The marks are those of the register, not those set before it was read.
     expect(summary(2, 3)).toBeInTheDocument();
@@ -477,7 +488,7 @@ describe('choosing what to mark', () => {
   });
 
   it.each([
-    ['', 'webDateIncomplete'],
+    ['', 'chooseDate'],
     [addDays(today, 1), 'errorAttendanceFuture'],
     [addDays(today, -400), 'errorAttendanceOutsideYear'],
   ] as const)('shows no roll for the date %j, and says why', async (value, why) => {
@@ -541,5 +552,233 @@ describe('choosing what to mark', () => {
 
     expect(screen.getByText(inEnglish('errorForbidden'))).toBeInTheDocument();
     expect(api.sections).not.toHaveBeenCalled();
+  });
+});
+
+describe('marks not yet sent', () => {
+  const follow = (name: string, init?: MouseEventInit) =>
+    fireEvent.click(screen.getByRole('link', { name }), init);
+  /** Leaves the page and comes back to it, as Back from a student's page does. */
+  async function back(client: QueryClient, unmount: () => void) {
+    unmount();
+    // The roll is dropped a moment after the page goes.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    show(client);
+    await screen.findByRole('group', { name: 'Asha Rao' });
+  }
+  let client: QueryClient;
+  let unmount: () => void;
+
+  async function markBina() {
+    ({ client, unmount } = open());
+    await press('Bina Rao', 'attendanceMarkAbsent');
+  }
+
+  it('are there again after a student’s page, and only once', async () => {
+    await markBina();
+    follow('Asha Rao');
+
+    await back(client, unmount);
+
+    expect(summary(2, 3)).toBeInTheDocument();
+    expect(api.roster).toHaveBeenCalledTimes(2);
+  });
+
+  it('are not kept for a name opened beside the page', async () => {
+    await markBina();
+    follow('Asha Rao', { ctrlKey: true });
+
+    await back(client, unmount);
+
+    expect(summary(3, 3)).toBeInTheDocument();
+  });
+
+  it('are dropped when the roll says something else by then', async () => {
+    await markBina();
+    follow('Asha Rao');
+
+    held = taken();
+    await back(client, unmount);
+
+    expect(summary(2, 3)).toBeInTheDocument();
+    expect(button('attendanceSaveCorrections')).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+describe('what a failure leaves', () => {
+  it('keeps the keyboard on the page when the roll cannot be read after a send, and on Try again', async () => {
+    api.submit.mockImplementation(async () => {
+      api.roster.mockRejectedValue(ApiError.network(null));
+      return { rosterCount: 3 };
+    });
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    await userEvent.click(button('attendanceSubmit'));
+
+    await screen.findByRole('button', { name: inEnglish('retry') });
+    await keptFocus();
+    await userEvent.click(button('retry'));
+    await waitFor(() => expect(api.roster).toHaveBeenCalledTimes(3));
+    await screen.findByRole('button', { name: inEnglish('retry') });
+    await keptFocus();
+  });
+
+  it.each([
+    [404, 'NOT_FOUND'],
+    [422, 'REFERENCE_INACTIVE'],
+  ])('reads the sections again when one has closed (%i %s), and says so', async (status, code) => {
+    api.sections.mockResolvedValue(twoClasses);
+    window.history.replaceState(null, '', '/school/attendance?section=s5b');
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    api.sections.mockResolvedValue([
+      { ...twoClasses[0]!, sections: [{ id: 's5a', displayName: 'A' }] },
+      twoClasses[1]!,
+    ]);
+    api.submit.mockImplementation(async () => {
+      api.roster.mockRejectedValue(refused(status, code));
+      throw refused(status, code);
+    });
+    await userEvent.click(button('attendanceSubmit'));
+
+    expect(await banner('errorAttendanceNotFound')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Asha Rao' })).not.toBeInTheDocument();
+    // Nothing takes its place by itself.
+    expect(screen.getByLabelText(inEnglish('studentClass'))).toHaveValue('');
+    expect(screen.getByText(inEnglish('attendancePickTitle'))).toBeInTheDocument();
+    await keptFocus();
+
+    api.roster.mockImplementation(async () => structuredClone(held));
+    await choose('studentClass', 'Class 5');
+    expect(screen.queryByText(inEnglish('errorAttendanceNotFound'))).not.toBeInTheDocument();
+    expect(window.location.search).toBe('?section=s5a');
+  });
+
+  it('names a section that is not listed, and offers the others', async () => {
+    window.history.replaceState(null, '', '/school/attendance?section=old');
+    show();
+
+    expect(await banner('errorAttendanceNotFound')).toBeInTheDocument();
+    expect(api.roster).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refusal out of the bar of actions, which stays low', async () => {
+    api.submit.mockRejectedValue(ApiError.network(null));
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    await userEvent.click(button('attendanceSubmit'));
+
+    const refusal = await banner('errorNetwork');
+    expect(button('attendanceSubmit').closest('.sticky')).not.toContainElement(refusal as HTMLElement);
+  });
+
+  it.each([
+    [404, 'NOT_FOUND', 'errorAttendanceNotFound'],
+    [422, 'CURRENT_YEAR_REQUIRED', 'errorAttendanceNoYear'],
+    [422, 'DATE_IN_FUTURE', 'errorAttendanceFuture'],
+    [422, 'DATE_OUTSIDE_CURRENT_YEAR', 'errorAttendanceOutsideYear'],
+    [422, 'DATE_IS_HOLIDAY', 'errorAttendanceHoliday'],
+    [422, 'REFERENCE_INACTIVE', 'errorReferenceInactive'],
+  ] as const)('words a refused roll (%i %s)', async (status, code, words) => {
+    api.roster.mockRejectedValue(refused(status, code));
+    show();
+
+    expect(await banner(words)).toBeInTheDocument();
+  });
+
+  it.each([
+    [422, 'STUDENT_NOT_IN_SECTION', 'errorAttendanceNotInSection'],
+    [409, 'VERSION_CONFLICT', 'errorAttendanceVersion'],
+  ] as const)('reads the roll again after %i %s', async (status, code, words) => {
+    held = taken();
+    api.correct.mockRejectedValue(refused(status, code));
+    show();
+
+    await press('Asha Rao', 'attendanceMarkLate');
+    await userEvent.click(button('attendanceSaveCorrections'));
+
+    expect(await banner(words)).toBeInTheDocument();
+    await waitFor(() => expect(api.roster).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the page when the sections cannot be read again', async () => {
+    const client = show();
+    await press('Bina Rao', 'attendanceMarkAbsent');
+
+    api.sections.mockRejectedValue(ApiError.network(null));
+    await client.refetchQueries({ queryKey: ['school', 'attendance', 'sections'] });
+
+    expect(api.sections).toHaveBeenCalledTimes(2);
+    expect(summary(2, 3)).toBeInTheDocument();
+  });
+
+  it('gives way when the Institution is no longer theirs', async () => {
+    api.sections.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+
+    expect(await screen.findByText(inEnglish('errorInstitutionNotFound'))).toBeInTheDocument();
+    await waitFor(() => expect(institutions.list).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('what is read again', () => {
+  it('is the roll of each day that is chosen, also one seen before', async () => {
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    const before = addDays(today, -1);
+
+    fireEvent.change(dateField(), { target: { value: before } });
+    await waitFor(() => expect(api.roster).toHaveBeenLastCalledWith('s5a', before));
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    fireEvent.change(dateField(), { target: { value: today } });
+
+    await waitFor(() => expect(api.roster).toHaveBeenCalledTimes(3));
+    expect(api.roster).toHaveBeenLastCalledWith('s5a', today);
+  });
+
+  it('is the sections of each Institution', async () => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('institutionTitle')), 'i2');
+
+    await waitFor(() => expect(api.sections).toHaveBeenLastCalledWith('i2'));
+    expect(api.sections).toHaveBeenCalledTimes(2);
+  });
+
+  it('is what Home says of the registers, after a send', async () => {
+    api.submit.mockResolvedValue({ rosterCount: 3 });
+    const client = show();
+    const home = ['school', 'home', 'i1'];
+    client.setQueryData(home, {});
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    await userEvent.click(button('attendanceSubmit'));
+
+    await waitFor(() => expect(client.getQueryState(home)?.isInvalidated).toBe(true));
+  });
+
+  it.each([
+    ['four', 'late', false],
+    ['five', 'later', true],
+  ])('takes a reason of %s letters for a void: %s', async (_, reason, taken_) => {
+    held = taken();
+    api.voidRegister.mockResolvedValue(undefined);
+    show();
+
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('attendanceVoid') }));
+    await userEvent.type(screen.getByRole('textbox'), reason);
+    await userEvent.click(button('attendanceVoidConfirm'));
+
+    if (taken_) await waitFor(() => expect(api.voidRegister).toHaveBeenCalledWith('r1', 4, reason));
+    else expect(screen.getByText(inEnglish('attendanceVoidReasonShort'))).toBeInTheDocument();
+    expect(api.voidRegister).toHaveBeenCalledTimes(taken_ ? 1 : 0);
   });
 });

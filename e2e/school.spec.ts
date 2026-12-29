@@ -1443,6 +1443,63 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
 });
 
+test('on a narrow phone, no mark or name hides behind the bar, also after a refusal', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const open = { ...ROSTER, canMark: true, existingSession: null };
+  await page.unroute('http://localhost:3000/v1/attendance/roster?*');
+  await mockApi(page, 'attendance/roster?*', () => envelope(open));
+  await mockApi(page, 'attendance/sessions', () => failure(500, 'INTERNAL_ERROR'), 500);
+
+  await page.goto('/school/attendance/');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Confirm & Submit Attendance' }).click();
+  await expect(main.getByRole('alert')).toBeInViewport();
+
+  // Whatever the keyboard reaches, from the first field to the last button, is clear of the bar at the foot.
+  await main.getByLabel('Class').focus();
+  for (let press = 0; press < 40; press += 1) {
+    await page.keyboard.press('Tab');
+    const hidden = await page.evaluate(() => {
+      const bar = document.querySelector('main .sticky')!;
+      const focused = document.activeElement!;
+      if (focused === document.body || bar.contains(focused) || !focused.closest('main')) return null;
+      const box = focused.getBoundingClientRect();
+      return box.bottom > bar.getBoundingClientRect().top + 1 ? focused.textContent : null;
+    });
+    expect(hidden).toBeNull();
+  }
+});
+
+test('the marks wait while a student is looked at, and Back brings them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const open = {
+    ...ROSTER,
+    canMark: true,
+    existingSession: null,
+    students: ROSTER.students.map((student) => ({ ...student, attendanceStatus: 1 })),
+  };
+  await page.unroute('http://localhost:3000/v1/attendance/roster?*');
+  await mockApi(page, 'attendance/roster?*', () => envelope(open));
+
+  await page.goto('/school/attendance/');
+  const main = page.getByRole('main');
+  const marks = main.getByRole('group', { name: 'Asha Rao' });
+  await marks.getByRole('button', { name: 'Absent' }).click();
+  await main.getByRole('link', { name: 'Asha Rao' }).click();
+  await expect(page).toHaveURL(/students\/view\/\?id=st1/);
+  await page.goBack();
+
+  await expect(marks.getByRole('button', { name: 'Absent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(main.getByText('4 of 5 present').first()).toBeVisible();
+});
+
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
