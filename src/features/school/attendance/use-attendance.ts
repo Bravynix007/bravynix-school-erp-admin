@@ -94,7 +94,8 @@ export const useRegisterBusy = () => useIsMutating({ mutationKey: WRITE_KEY }) >
 
 /**
  * A change to a register. The roll is read again once it goes through, or when the refusal says the roll on screen was
- * out of date; the write counts as on its way until then.
+ * out of date; the write counts as on its way until then. A refusal that says the section is gone reads the list of
+ * them too: the roll of a closed section is still answered, so reading it would not say.
  */
 function useRegisterWrite<V, R>(sectionId: string, date: string, write: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
@@ -109,10 +110,12 @@ function useRegisterWrite<V, R>(sectionId: string, date: string, write: (variabl
     mutationKey: WRITE_KEY,
     mutationFn: write,
     onSuccess: readAgain,
-    onError: (error) =>
-      (error instanceof ApiError && OUT_OF_DATE.has(error.code)) || sectionGone(error)
-        ? readAgain()
-        : undefined,
+    onError: (error) => {
+      if (sectionGone(error)) {
+        return Promise.all([readAgain(), queryClient.invalidateQueries({ queryKey: SECTIONS_KEY })]);
+      }
+      return error instanceof ApiError && OUT_OF_DATE.has(error.code) ? readAgain() : undefined;
+    },
   });
 }
 

@@ -641,7 +641,10 @@ describe('marks not yet sent', () => {
     await markBina();
     follow('Asha Rao');
 
-    held = taken();
+    // A register was taken meanwhile, with another student Late: Bina's mark is not laid over it.
+    held = taken({
+      students: [student(1, 'Asha'), student(2, 'Bina'), student(3, 'Chetan', { attendanceStatus: 3 })],
+    });
     await back(client, unmount);
 
     expect(summary(2, 3)).toBeInTheDocument();
@@ -669,12 +672,16 @@ describe('what a failure leaves', () => {
   });
 
   it.each([
-    [404, 'NOT_FOUND'],
-    [422, 'REFERENCE_INACTIVE'],
-  ])('reads the sections again when one has closed (%i %s), and says so', async (status, code) => {
+    // A section that was removed: its roll is no longer answered either.
+    [404, 'NOT_FOUND', () => api.roster.mockRejectedValue(refused(404, 'NOT_FOUND'))],
+    // A section that was closed: the server still answers its roll, as one that cannot be marked.
+    [422, 'REFERENCE_INACTIVE', () => (held = roll({ canMark: false }))],
+  ])('reads the sections again when one has closed (%i %s), and says so', async (status, code, after) => {
     api.sections.mockResolvedValue(twoClasses);
-    window.history.replaceState(null, '', '/school/attendance?section=s5b');
     show();
+    await screen.findByLabelText(inEnglish('studentClass'));
+    await choose('studentClass', 'Class 5');
+    await choose('studentSection', 'B');
     await screen.findByRole('group', { name: 'Asha Rao' });
 
     api.sections.mockResolvedValue([
@@ -682,20 +689,22 @@ describe('what a failure leaves', () => {
       twoClasses[1]!,
     ]);
     api.submit.mockImplementation(async () => {
-      api.roster.mockRejectedValue(refused(status, code));
+      after();
       throw refused(status, code);
     });
     await userEvent.click(button('attendanceSubmit'));
 
     expect(await banner('errorAttendanceNotFound')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Asha Rao' })).not.toBeInTheDocument();
-    // Nothing takes its place by itself.
-    expect(screen.getByLabelText(inEnglish('studentClass'))).toHaveValue('');
+    // Nothing takes its place by itself: the one section left in the chosen class is not opened.
+    expect(screen.getByLabelText(inEnglish('studentSection'))).toHaveValue('');
     expect(screen.getByText(inEnglish('attendancePickTitle'))).toBeInTheDocument();
     await keptFocus();
 
+    held = roll();
     api.roster.mockImplementation(async () => structuredClone(held));
-    await choose('studentClass', 'Class 5');
+    await choose('studentSection', 'A');
+    expect(await screen.findByRole('group', { name: 'Asha Rao' })).toBeInTheDocument();
     expect(screen.queryByText(inEnglish('errorAttendanceNotFound'))).not.toBeInTheDocument();
     expect(window.location.search).toBe('?section=s5a');
   });
