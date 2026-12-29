@@ -19,6 +19,7 @@ export function SaveRefused({
   words,
   message,
   stale = STALE,
+  backLabel,
   onBackToList,
 }: {
   error: unknown;
@@ -29,6 +30,8 @@ export function SaveRefused({
   message?: string;
   /** The codes that say the record is not as it was picked. */
   stale?: ReadonlySet<string>;
+  /** In place of "Back to the list", where the way out leads elsewhere. */
+  backLabel?: string;
   /** For a record picked from a list, where a stale one is picked again. */
   onBackToList?: () => void;
 }) {
@@ -42,7 +45,7 @@ export function SaveRefused({
       action={
         onBackToList && error instanceof ApiError && stale.has(error.code) ? (
           <Button variant="secondary" size="sm" onClick={onBackToList}>
-            {t('backToList')}
+            {backLabel ?? t('backToList')}
           </Button>
         ) : undefined
       }

@@ -27,6 +27,7 @@ export function PictureSection({
   hideHeading = false,
   note,
   shape = 'square',
+  preview,
   editing,
   error,
 }: {
@@ -39,6 +40,8 @@ export function PictureSection({
   note: ReactNode;
   /** A logo is square, a person's photo round. */
   shape?: 'square' | 'circle';
+  /** In place of the small round or square one, for a picture that is shown large. */
+  preview?: ReactNode;
   /** Absent where the picture cannot be changed. */
   editing?: PictureEditing;
   /** The last change that failed. */
@@ -60,7 +63,11 @@ export function PictureSection({
         {heading}
       </h2>
       <div className="flex flex-wrap items-center gap-4">
-        <EntityAvatar name={name} imageUrl={imageUrl} shape={shape} size="lg" decorative />
+        {preview === undefined ? (
+          <EntityAvatar name={name} imageUrl={imageUrl} shape={shape} size="lg" decorative />
+        ) : (
+          preview
+        )}
         <p className="min-w-0 grow basis-48 text-caption text-ink-secondary">{note}</p>
         {editing ? (
           <div className="flex flex-wrap items-center gap-2">

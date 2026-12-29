@@ -16,6 +16,10 @@ import { formatSchoolDate } from '@/lib/format/date';
 import type { Translate, WordKey } from '@/words/words';
 import type { Audience, EventScope, HolidayType, SchoolEvent } from './types';
 
+export const AUDIENCES: readonly Audience[] = [1, 2, 3];
+export const EVENT_SCOPES: readonly EventScope[] = [1, 2];
+export const HOLIDAY_TYPES: readonly HolidayType[] = [1, 2, 3, 4];
+
 export const AUDIENCE_WORDS: Record<Audience, WordKey> = {
   1: 'eventAudienceEveryone',
   2: 'eventAudienceStudents',
@@ -46,6 +50,21 @@ const PRESET_ICONS: Record<string, Icon> = {
   science: IconFlask,
   sports: IconBallFootball,
   trip: IconBus,
+};
+
+export const PRESET_CODES: readonly string[] = Object.keys(PRESET_ICONS);
+
+export const PRESET_WORDS: Record<string, WordKey> = {
+  assembly: 'eventPictureAssembly',
+  celebration: 'eventPictureCelebration',
+  cultural: 'eventPictureCultural',
+  exam: 'eventPictureExam',
+  festival: 'eventPictureFestival',
+  holiday: 'eventPictureHoliday',
+  meeting: 'eventPictureMeeting',
+  science: 'eventPictureScience',
+  sports: 'eventPictureSports',
+  trip: 'eventPictureTrip',
 };
 
 /** The picture of an event that has none of its own: the preset it was given, else a calendar. */
