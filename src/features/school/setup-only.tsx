@@ -28,6 +28,13 @@ export function SetupOnly({
   return <RoleOnly roles={roles}>{children}</RoleOnly>;
 }
 
+/** Pages of the daily work of a school: its Owners, Institution Admins and Teachers or Staff (PRD 6.1). */
+export function StaffOnly({ children }: { children: (role: RoleContext) => ReactNode }) {
+  return (
+    <RoleOnly roles={[ROLE.societyOwner, ROLE.institutionAdmin, ROLE.teacherStaff]}>{children}</RoleOnly>
+  );
+}
+
 /** Pages a teacher has for the students of their own sections (PRD 6.1). */
 export function TeacherOnly({ children }: { children: (role: RoleContext) => ReactNode }) {
   return <RoleOnly roles={[ROLE.teacherStaff]}>{children}</RoleOnly>;
