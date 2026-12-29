@@ -31,5 +31,6 @@
   "webPageOf": "पेज {page} / {total}",
   "webDateIncomplete": "तारीख पूरी भरें, या फ़ील्ड खाली करें।",
   "webStaffCount": "{count, plural, =1{{count} स्टाफ़ सदस्य} other{{count} स्टाफ़ सदस्य}}",
-  "webStaffBlocked": "वे ब्लॉक हैं। पहले उन्हें अनब्लॉक करें।"
+  "webStaffBlocked": "वे ब्लॉक हैं। पहले उन्हें अनब्लॉक करें।",
+  "webClose": "बंद करें"
 }

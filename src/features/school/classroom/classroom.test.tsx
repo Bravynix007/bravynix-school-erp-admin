@@ -245,6 +245,10 @@ describe('a student in my sections', () => {
     expect(screen.queryByRole('link', { name: 'Edit student' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Student photo')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'My students' })).toHaveAttribute('href', '/school/my-students');
+    expect(screen.getByRole('link', { name: 'Attendance' })).toHaveAttribute(
+      'href',
+      '/school/my-students/attendance?id=st1',
+    );
     expect(api.getInClassroom).toHaveBeenCalledWith('st1');
   });
 

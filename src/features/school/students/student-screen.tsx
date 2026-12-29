@@ -1,5 +1,6 @@
 'use client';
 
+import { IconCalendarCheck } from '@tabler/icons-react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
@@ -19,10 +20,11 @@ import { fullName } from '../display-name';
 import { useAddressText } from '../masters/use-masters';
 import { PersonAvatar } from '../person-avatar';
 import { ReadFailed } from '../read-failed';
+import { RecordLink } from '../record-link';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
-import { editStudentHref } from './student-href';
 import { StudentGuardians } from './student-guardians';
+import { editStudentHref, studentAttendanceHref } from './student-href';
 import { StudentIdentity } from './student-identity';
 import { StudentManage } from './student-manage';
 import { StudentPhoto } from './student-photo';
@@ -157,6 +159,11 @@ function Profile({
             <KeyValueList items={personal} />
           </DetailCard>
         ) : null}
+        <RecordLink
+          href={studentAttendanceHref(student.id)}
+          icon={IconCalendarCheck}
+          label={t('attendanceTitle')}
+        />
         <DetailCard title={t('personFormContact')}>
           {contact.length > 0 ? (
             <KeyValueList items={contact} />

@@ -1,14 +1,15 @@
 'use client';
 
 import type { Route } from 'next';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { ROLE } from '@/lib/auth/me';
-import { todayIst } from '@/lib/format/date';
+import { addDays, todayIst } from '@/lib/format/date';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
@@ -36,24 +37,41 @@ export function RegisterScreen() {
         return (
           <>
             <PageHeader title={t('attendanceTitle')} />
-            <InstitutionScope societyId={societyId}>
-              {(institution) => (
-                // The section and day are read from the address, which a static export only has in the browser.
-                <Suspense fallback={<CardsSkeleton />}>
+            {/* The Institution, section and day are read from the address, which a static export only has in the
+                browser. */}
+            <Suspense fallback={<CardsSkeleton />}>
+              <AtInstitution societyId={societyId}>
+                {(institutionId) => (
                   <Register
-                    institutionId={institution.id}
-                    mayMark={admin || institution.id === homeInstitutionId}
+                    institutionId={institutionId}
+                    mayMark={admin || institutionId === homeInstitutionId}
                     mayVoid={admin}
                     // A Teacher has a page of their own for a student of the school.
                     studentHref={admin ? studentHref : classroomStudentHref}
                   />
-                </Suspense>
-              )}
-            </InstitutionScope>
+                )}
+              </AtInstitution>
+            </Suspense>
           </>
         );
       }}
     </StaffOnly>
+  );
+}
+
+/** The registers of one Institution: the one a link names, else the one the person is working in. */
+function AtInstitution({
+  societyId,
+  children,
+}: {
+  societyId: string | null;
+  children: (institutionId: string) => ReactNode;
+}) {
+  const asked = useSearchParams().get('institution');
+  return (
+    <InstitutionScope societyId={societyId} asked={asked}>
+      {(institution) => children(institution.id)}
+    </InstitutionScope>
   );
 }
 
@@ -99,13 +117,27 @@ function yearBefore(day: string): string {
   return new Date(Date.UTC(year! - 1, month! - 1, date!)).toISOString().slice(0, 10);
 }
 
+/** Whether the text is a day of the calendar, `YYYY-MM-DD`. */
+function isDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+}
+
 /** The class, section and day, and the register they name. */
 function Day({ classes, ...rights }: Rights & { classes: AttendanceClass[] }) {
   const t = useWords();
   const busy = useRegisterBusy();
   const today = todayIst();
-  const first = yearBefore(today);
-  const [day, setDay] = useUrlState('date', today, (value) => value >= first && value <= today);
+  // A link to correct a day of an earlier year names one the date field would not otherwise reach.
+  const named = useSearchParams().get('date');
+  const [first] = useState(() => {
+    const floor = yearBefore(today);
+    return named && isDay(named) && named < floor ? named : floor;
+  });
+  const [day, setDay] = useUrlState(
+    'date',
+    today,
+    (value) => isDay(value) && value >= first && value <= today,
+  );
   const [sectionId, setSectionId] = useUrlState('section', '');
   const [picked, setPicked] = useState('');
   const holding = classes.find((one) => one.sections.some((section) => section.id === sectionId));

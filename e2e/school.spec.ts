@@ -452,6 +452,43 @@ const ROSTER = {
   })),
 };
 
+/** October 2026 of a student: a day of each kind, and a holiday with a long name. */
+const OCTOBER = {
+  month: '2026-10',
+  summary: {
+    presentDays: 14,
+    absentDays: 2,
+    lateDays: 1,
+    halfDays: 1,
+    leaveDays: 1,
+    holidays: 2,
+    notMarkedDays: 6,
+    attendancePercentage: 81.6,
+  },
+  yearToDate: { attendancePercentage: 92.4 },
+  days: Array.from({ length: 31 }, (_, index) => {
+    const kinds = ['present', 'absent', 'late', 'half_day', 'leave', 'holiday', 'not_marked', 'not_enrolled'];
+    return {
+      date: `2026-10-${String(index + 1).padStart(2, '0')}`,
+      dayStatus: kinds[index % kinds.length],
+      isWeekend: index % 7 === 3,
+      holidayTitle:
+        index % kinds.length === 5 ? 'Mahatma Gandhi Jayanti and the founders of the school' : null,
+    };
+  }),
+};
+
+const OCTOBER_DAY = {
+  date: '2026-10-05',
+  dayStatus: 'leave',
+  isWeekend: false,
+  holidayTitle: null,
+  section: { id: 's1', name: 'A', className: 'Class 11' },
+  markedBy: { displayName: 'Meera Nair' },
+  markedAt: '2026-10-05T04:45:00.000Z',
+  lastCorrectedAt: null,
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -520,6 +557,8 @@ async function schoolApi(page: Page) {
     envelope([{ classId: 'c11', className: 'Class 11', sections: [{ id: 's1', displayName: 'A' }] }]),
   );
   await mockApi(page, 'attendance/roster?*', () => envelope(ROSTER));
+  await mockApi(page, 'students/st1/attendance?*', () => envelope(OCTOBER));
+  await mockApi(page, 'students/st1/attendance/days/*', () => envelope(OCTOBER_DAY));
   await mockApi(page, 'students?*', () => ({
     ...envelope([STUDENT]),
     meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
@@ -692,6 +731,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
   await expect(page).toHaveURL(/\/school\/home\/$/);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
     'Home',
+    'Attendance',
     'Notifications',
     'Profile',
     'Institutions',
@@ -770,6 +810,7 @@ const SCHOOL_PAGES = {
     // The longest class and section chosen, in the lists and in the chips that say what is applied.
     'students?class=c11&section=s1',
     'students/view/?id=st1',
+    'students/attendance/?id=st1&month=2026-10',
     'students/new?institution=i1',
     'students/import?institution=i1',
     'students/edit/?id=st1',
@@ -781,7 +822,12 @@ const SCHOOL_PAGES = {
     'staff/import?institution=i1',
     'staff/edit/?id=m1',
   ],
-  classroom: ['my-students', 'my-students/view/?id=st1', 'my-details'],
+  classroom: [
+    'my-students',
+    'my-students/view/?id=st1',
+    'my-students/attendance/?id=st1&month=2026-10',
+    'my-details',
+  ],
   daily: ['attendance'],
 };
 
@@ -847,6 +893,10 @@ for (const [width, height] of [
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
+          // A month is measured with its days.
+          if (path.includes('/attendance/?')) {
+            await expect(page.getByRole('main').getByRole('listitem').getByRole('button')).toHaveCount(31);
+          }
           // The list's filters are as wide as their longest choice, so measure them once the choices are read.
           if (path === 'students' || path.startsWith('students?')) {
             await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
@@ -858,7 +908,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(12);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(13);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -1581,6 +1631,35 @@ test('a teacher takes the register of a section, then corrects a mark', async ({
   expect(await axeViolations(page)).toEqual([]);
 });
 
+test('an Admin reads a student’s month and goes from a day to its register', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T03:45:00Z'));
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+
+  await page.goto('/school/students/view/?id=st1');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Attendance' }).click();
+  await expect(main.getByRole('heading', { level: 2, name: 'December 2026' })).toBeVisible();
+  for (let month = 0; month < 2; month += 1) {
+    await main.getByRole('button', { name: 'Previous month' }).click();
+  }
+  await expect(main.getByText('81.6%')).toBeVisible();
+  await expect(main.getByText('Absent: 2 days')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await main.getByRole('button', { name: '05-10-2026, Leave' }).click();
+  const day = page.getByRole('dialog', { name: 'Day' });
+  await expect(day.getByText('Meera Nair')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await day.getByRole('link', { name: 'Correct this register' }).click();
+
+  await expect(page).toHaveURL(/school\/attendance\/\?institution=i1&section=s1&date=2026-10-05/);
+  await expect(main.getByLabel('Date')).toHaveValue('2026-10-05');
+  await expect(main.getByRole('group', { name: 'Asha Rao' })).toBeVisible();
+});
+
 test('a teacher opens one of their students, gives a star and takes it back', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -1636,11 +1715,15 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // Nothing of the family: a teacher's view ends at who the student is.
   await expect(page.getByText('12 Temple Road')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Give star' })).not.toBeFocused();
-  // The card of who they are keeps the cards' usual distance from their stars.
+  // The card of who they are, their attendance and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
+  const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
-  const above = (await facts.boundingBox())!;
-  expect((await stars.boundingBox())!.y - (above.y + above.height)).toBe(16);
+  const boxes = [await facts.boundingBox(), await attendance.boundingBox(), await stars.boundingBox()];
+  for (const [index, box] of boxes.slice(1).entries()) {
+    const above = boxes[index]!;
+    expect(box!.y - (above.y + above.height)).toBe(16);
+  }
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('textbox', { name: /^Why the student earned it/ }).fill('Helped a classmate');

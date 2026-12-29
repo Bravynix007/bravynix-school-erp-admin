@@ -171,7 +171,10 @@ describe('taking a register', () => {
       held = taken();
       return { rosterCount: 3 };
     });
-    show();
+    const client = show();
+    // A student's calendar that was read before.
+    const month = ['school', 'attendance', 'student', 'st2', '2026-10'];
+    client.setQueryData(month, {});
 
     await press('Bina Rao', 'attendanceMarkAbsent');
     await press('Chetan Rao', 'attendanceMarkHalfDay');
@@ -187,6 +190,7 @@ describe('taking a register', () => {
     await userEvent.click(button('attendanceSubmit'));
 
     expect(await screen.findByText(inEnglish('attendanceSubmitted', { count: 3 }))).toBeInTheDocument();
+    expect(client.getQueryState(month)?.isInvalidated).toBe(true);
     expect(api.submit).toHaveBeenCalledExactlyOnceWith(
       {
         sectionId: 's5a',
@@ -551,6 +555,46 @@ describe('choosing what to mark', () => {
     expect(api.roster).toHaveBeenCalledExactlyOnceWith('s5a', today);
   });
 
+  it('opens a day of an earlier year that a link names', async () => {
+    const day = addDays(today, -400);
+    window.history.replaceState(null, '', `/school/attendance?section=s5a&date=${day}`);
+    show();
+
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    expect(api.roster).toHaveBeenCalledExactlyOnceWith('s5a', day);
+    expect(dateField()).toHaveValue(day);
+    expect(screen.queryByText(inEnglish('errorAttendanceOutsideYear'))).not.toBeInTheDocument();
+  });
+
+  it.each(['2026-02-30', 'yesterday'])(
+    'takes today for %j in the address, which is no day',
+    async (value) => {
+      window.history.replaceState(null, '', `/school/attendance?date=${value}`);
+      show();
+
+      await screen.findByRole('group', { name: 'Asha Rao' });
+      expect(api.roster).toHaveBeenCalledExactlyOnceWith('s5a', today);
+    },
+  );
+
+  it.each([
+    ['i1', 'i1'],
+    ['gone', 'i2'],
+  ])('opens at the Institution a link names (%s), and keeps the one chosen', async (named, opened) => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    // Not the first of the list, which an unreachable one must not be taken for.
+    window.sessionStorage.setItem('school.institution.s1', 'i2');
+    window.history.replaceState(null, '', `/school/attendance?institution=${named}&section=s5a`);
+    show();
+
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    expect(api.sections).toHaveBeenCalledExactlyOnceWith(opened);
+    expect(window.sessionStorage.getItem('school.institution.s1')).toBe('i2');
+  });
+
   it.each([
     ['', 'chooseDate'],
     [addDays(today, 1), 'errorAttendanceFuture'],
@@ -661,7 +705,10 @@ describe('marks not yet sent', () => {
     await markBina();
     follow('Asha Rao');
 
-    held = taken();
+    // A register was taken meanwhile, with another student Late: Bina's mark is not laid over it.
+    held = taken({
+      students: [student(1, 'Asha'), student(2, 'Bina'), student(3, 'Chetan', { attendanceStatus: 3 })],
+    });
     await back(client, unmount);
 
     expect(summary(2, 3)).toBeInTheDocument();
@@ -689,12 +736,16 @@ describe('what a failure leaves', () => {
   });
 
   it.each([
-    [404, 'NOT_FOUND'],
-    [422, 'REFERENCE_INACTIVE'],
-  ])('reads the sections again when one has closed (%i %s), and says so', async (status, code) => {
+    // A section that was removed: its roll is no longer answered either.
+    [404, 'NOT_FOUND', () => api.roster.mockRejectedValue(refused(404, 'NOT_FOUND'))],
+    // A section that was closed: the server still answers its roll, as one that cannot be marked.
+    [422, 'REFERENCE_INACTIVE', () => (held = roll({ canMark: false }))],
+  ])('reads the sections again when one has closed (%i %s), and says so', async (status, code, after) => {
     api.sections.mockResolvedValue(twoClasses);
-    window.history.replaceState(null, '', '/school/attendance?section=s5b');
     show();
+    await screen.findByLabelText(inEnglish('studentClass'));
+    await choose('studentClass', 'Class 5');
+    await choose('studentSection', 'B');
     await screen.findByRole('group', { name: 'Asha Rao' });
 
     api.sections.mockResolvedValue([
@@ -702,20 +753,22 @@ describe('what a failure leaves', () => {
       twoClasses[1]!,
     ]);
     api.submit.mockImplementation(async () => {
-      api.roster.mockRejectedValue(refused(status, code));
+      after();
       throw refused(status, code);
     });
     await userEvent.click(button('attendanceSubmit'));
 
     expect(await banner('errorAttendanceNotFound')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Asha Rao' })).not.toBeInTheDocument();
-    // Nothing takes its place by itself.
-    expect(screen.getByLabelText(inEnglish('studentClass'))).toHaveValue('');
+    // Nothing takes its place by itself: the one section left in the chosen class is not opened.
+    expect(screen.getByLabelText(inEnglish('studentSection'))).toHaveValue('');
     expect(screen.getByText(inEnglish('attendancePickTitle'))).toBeInTheDocument();
     await keptFocus();
 
+    held = roll();
     api.roster.mockImplementation(async () => structuredClone(held));
-    await choose('studentClass', 'Class 5');
+    await choose('studentSection', 'A');
+    expect(await screen.findByRole('group', { name: 'Asha Rao' })).toBeInTheDocument();
     expect(screen.queryByText(inEnglish('errorAttendanceNotFound'))).not.toBeInTheDocument();
     expect(window.location.search).toBe('?section=s5a');
   });

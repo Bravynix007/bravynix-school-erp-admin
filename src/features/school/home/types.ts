@@ -1,3 +1,5 @@
+import type { DayStatus } from '../attendance/types';
+
 /** HOME-01 as the server sends it (API design 10.27), with the other reads the Home page makes. */
 
 /** Whose Home to read: an Institution for an Owner, an Admin or a teacher, a child for a parent. */
@@ -50,11 +52,9 @@ export interface ClassAttendance {
   rosterCount: number;
   presentCount: number;
   isSubmitted: boolean;
+  /** Whether the person may take the register today. */
+  canMark: boolean;
 }
-
-/** A day of ATT-07. A status this version does not know is shown as not marked. */
-export type DayStatus =
-  'present' | 'absent' | 'late' | 'half_day' | 'leave' | 'holiday' | 'not_marked' | 'not_enrolled';
 
 /** The card of a parent's child. */
 export interface ChildAttendance {

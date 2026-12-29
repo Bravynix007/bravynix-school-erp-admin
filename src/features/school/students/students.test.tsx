@@ -580,6 +580,10 @@ describe('one student', () => {
       'href',
       '/school/students/edit?id=st1',
     );
+    expect(screen.getByRole('link', { name: 'Attendance' })).toHaveAttribute(
+      'href',
+      '/school/students/attendance?id=st1',
+    );
   });
 
   it('says when a student is deactivated, blocked and without contact details', async () => {

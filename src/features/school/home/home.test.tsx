@@ -135,6 +135,7 @@ const teacherCards: HomeCards = {
     rosterCount: 40,
     presentCount: 37,
     isSubmitted: true,
+    canMark: true,
   },
   recentDiaryEntries: [
     {
@@ -327,6 +328,20 @@ describe('the Home of a teacher', () => {
     homeApi.home.mockResolvedValue(answer({ ...teacherCards, attendanceCard: { ...card, ...change } }));
     renderHome(me(teacher));
     expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('offers to take the register to one who may, which is %s', async (canMark, offered) => {
+    const card = teacherCards.attendanceCard as Extract<HomeCards['attendanceCard'], { section: object }>;
+    homeApi.home.mockResolvedValue(answer({ ...teacherCards, attendanceCard: { ...card, canMark } }));
+    renderHome(me(teacher));
+    await screen.findByRole('heading', { name: 'My class' });
+
+    const links = screen.queryAllByRole('link', { name: 'Mark attendance' });
+    expect(links).toHaveLength(offered);
+    for (const link of links) expect(link).toHaveAttribute('href', '/school/attendance');
   });
 });
 

@@ -31,5 +31,6 @@
   "webPageOf": "Page {page} of {total}",
   "webDateIncomplete": "Complete the date, or clear the field.",
   "webStaffCount": "{count, plural, =1{{count} staff member} other{{count} staff}}",
-  "webStaffBlocked": "They are blocked. Unblock them first."
+  "webStaffBlocked": "They are blocked. Unblock them first.",
+  "webClose": "Close"
 }

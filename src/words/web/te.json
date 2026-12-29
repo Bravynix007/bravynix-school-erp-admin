@@ -31,5 +31,6 @@
   "webPageOf": "పేజీ {page} / {total}",
   "webDateIncomplete": "తేదీని పూర్తి చేయండి, లేదా ఫీల్డ్‌ను ఖాళీ చేయండి.",
   "webStaffCount": "{count, plural, =1{{count} సిబ్బంది} other{{count} సిబ్బంది}}",
-  "webStaffBlocked": "వారు బ్లాక్ అయ్యారు. ముందు వారిని అన్‌బ్లాక్ చేయండి."
+  "webStaffBlocked": "వారు బ్లాక్ అయ్యారు. ముందు వారిని అన్‌బ్లాక్ చేయండి.",
+  "webClose": "మూసివేయండి"
 }

@@ -13,11 +13,12 @@ import { SessionProvider } from '@/lib/auth/session';
 import { SESSION_CHANNEL } from '@/lib/auth/session-channel';
 import { tokenStore } from '@/lib/auth/token-store';
 import { noteSignIn, pickLanguage, readLanguage, setLanguage } from '@/words/language';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { ChooseRole } from './choose-role';
 import { ProfileScreen } from './profile-screen';
 import { SchoolFrame } from './school-frame';
 import { RequireSchoolUser } from './school-guard';
+import { schoolNavigation } from './school-navigation';
 
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({
@@ -182,6 +183,16 @@ describe('pages for one kind of person', () => {
 });
 
 describe('the school frame and Profile', () => {
+  it.each([
+    ['an Owner', 2, true],
+    ['an Institution Admin', 3, true],
+    ['a teacher', 4, true],
+    ['a parent', 5, false],
+  ])('lists Attendance for %s: %s', (_who, roleCode, listed) => {
+    const pages = schoolNavigation(inEnglish, roleCode).flatMap((group) => group.items);
+    expect(pages.some((page) => page.href === '/school/attendance')).toBe(listed);
+  });
+
   const withRecord: RoleContext = { ...teacher, staffMemberId: 'm1' };
 
   it.each([
@@ -208,6 +219,7 @@ describe('the school frame and Profile', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Home',
+      'Attendance',
       'Notifications',
       'Profile',
       'Institutions',

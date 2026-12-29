@@ -10,6 +10,9 @@ import type { Mark, MarkChange, NewRegister } from './types';
 /** Every write of a register, so that the pickers can wait while one is on its way. */
 const WRITE_KEY = ['school', 'attendance', 'write'] as const;
 
+/** Every student's months and days, which a change to any register may have changed. */
+const STUDENT_KEY = ['school', 'attendance', 'student'] as const;
+
 const SECTIONS_KEY = ['school', 'attendance', 'sections'] as const;
 
 /** Under it, the marks of each roll that are not yet sent. */
@@ -70,28 +73,49 @@ export function useKeptMarks(sectionId: string, date: string) {
   return { kept, keep };
 }
 
+/** ATT-07: a month (`YYYY-MM`) of a student. */
+export function useStudentMonth(studentId: string, month: string) {
+  return useQuery({
+    queryKey: [...STUDENT_KEY, studentId, month],
+    queryFn: () => attendanceApi.month(studentId, month),
+  });
+}
+
+/** ATT-08: a day of a student, read each time it is opened. */
+export function useStudentDay(studentId: string, date: string) {
+  return useQuery({
+    queryKey: [...STUDENT_KEY, studentId, date],
+    queryFn: () => attendanceApi.day(studentId, date),
+    gcTime: 0,
+  });
+}
+
 export const useRegisterBusy = () => useIsMutating({ mutationKey: WRITE_KEY }) > 0;
 
 /**
  * A change to a register. The roll is read again once it goes through, or when the refusal says the roll on screen was
- * out of date; the write counts as on its way until then.
+ * out of date; the write counts as on its way until then. A refusal that says the section is gone reads the list of
+ * them too: the roll of a closed section is still answered, so reading it would not say.
  */
 function useRegisterWrite<V, R>(sectionId: string, date: string, write: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
   const readAgain = () =>
     Promise.all([
       queryClient.refetchQueries({ queryKey: rosterKey(sectionId, date), exact: true }),
-      // The home cards count what has been marked.
+      // The home cards and the students' calendars count what has been marked.
       queryClient.invalidateQueries({ queryKey: ['school', 'home'] }),
+      queryClient.invalidateQueries({ queryKey: STUDENT_KEY }),
     ]);
   return useMutation({
     mutationKey: WRITE_KEY,
     mutationFn: write,
     onSuccess: readAgain,
-    onError: (error) =>
-      (error instanceof ApiError && OUT_OF_DATE.has(error.code)) || sectionGone(error)
-        ? readAgain()
-        : undefined,
+    onError: (error) => {
+      if (sectionGone(error)) {
+        return Promise.all([readAgain(), queryClient.invalidateQueries({ queryKey: SECTIONS_KEY })]);
+      }
+      return error instanceof ApiError && OUT_OF_DATE.has(error.code) ? readAgain() : undefined;
+    },
   });
 }
 
