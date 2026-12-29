@@ -381,6 +381,19 @@ describe('a staff profile', () => {
     expect(within(dialog()).queryByText("You can't do this to your own record.")).not.toBeInTheDocument();
   });
 
+  it('keeps the keyboard when the dialog is closed over a member who turns out to be deactivated', async () => {
+    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+    await opened();
+    await press('Deactivate');
+    api.get.mockResolvedValue(member({ status: 0 }));
+    await confirm('Deactivate');
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    // The button that opened the dialog is gone from the page behind it.
+    await confirm('Cancel');
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('offers nothing to change of a deactivated one, and keeps the keyboard when the buttons go', async () => {
     const view = show('one');
     await opened();

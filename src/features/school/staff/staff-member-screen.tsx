@@ -104,7 +104,7 @@ function Profile({
         <StaffDetails member={member} />
         {/* A deactivated member's access is not changed (STF-06 and STF-07 are 404). */}
         {active ? <StaffAccessCard member={member} /> : null}
-        <StaffDeactivation member={member} />
+        <StaffDeactivation member={member} onClosed={keepFocus} />
       </div>
     </>
   );

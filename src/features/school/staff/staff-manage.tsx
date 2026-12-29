@@ -49,7 +49,7 @@ export function StaffAccessCard({ member }: { member: StaffMember }) {
  * STF-05, with what it takes away said before it is done. It stays on the page once they are deactivated, though its
  * button goes: the profile is read again before the change is reported done.
  */
-export function StaffDeactivation({ member }: { member: StaffMember }) {
+export function StaffDeactivation({ member, onClosed }: { member: StaffMember; onClosed: () => void }) {
   const t = useWords();
   const router = useRouter();
   const toast = useSchoolToast();
@@ -80,7 +80,11 @@ export function StaffDeactivation({ member }: { member: StaffMember }) {
         pending={deactivate.isPending}
         error={deactivate.error}
         words={STAFF_ERRORS}
-        onCancel={() => setAsking(false)}
+        onCancel={() => {
+          setAsking(false);
+          // The button that opened it may be gone.
+          onClosed();
+        }}
         onConfirm={() =>
           attempt(
             (settled) => deactivate.mutate(undefined, settled),
