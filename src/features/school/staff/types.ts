@@ -48,3 +48,12 @@ export interface StaffMember extends StaffSummary, PersonRecord {
   status: number;
   version: number;
 }
+
+/** A file kept with a staff member's record (STF-14). */
+export interface StaffDocument {
+  id: string;
+  title: string;
+  file: { id: string; contentType: string; sizeBytes: number; fileName: string | null };
+  /** An instant. */
+  createdAt: string;
+}

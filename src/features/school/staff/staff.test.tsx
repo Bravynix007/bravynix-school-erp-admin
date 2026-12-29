@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -14,7 +14,7 @@ import { createStaffApi } from './staff-api';
 import { member, summary } from '@/test/staff';
 import { StaffMemberScreen } from './staff-member-screen';
 import { StaffScreen } from './staff-screen';
-import type { StaffSummary } from './types';
+import type { StaffDocument, StaffSummary } from './types';
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -24,6 +24,9 @@ const api = vi.hoisted(() => ({
   setPhoto: vi.fn(),
   setAadhaar: vi.fn(),
   revealAadhaar: vi.fn(),
+  documents: vi.fn(),
+  attachDocument: vi.fn(),
+  removeDocument: vi.fn(),
 }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
 
@@ -34,10 +37,15 @@ const masters = vi.hoisted(() => vi.fn());
 vi.mock('../masters/masters-api', () => ({ schoolMastersApi: { list: masters } }));
 
 const upload = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/files/upload-picture', () => ({ uploadPhoto: upload }));
+const uploadDocument = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/upload-picture', () => ({ uploadPhoto: upload, uploadDocument }));
+const fileLink = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/files/use-file-link', () => ({
+  fileLink,
   useFileLink: (fileId: string | null) => (fileId ? `https://store.test/${fileId}` : undefined),
 }));
+const openDownload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/open-download', () => ({ openDownload }));
 
 vi.mock('@/lib/api/client', async (original) => ({
   ...(await original<typeof ClientModule>()),
@@ -125,6 +133,7 @@ beforeEach(() => {
   });
   api.list.mockResolvedValue(page([summary()]));
   api.get.mockResolvedValue(member());
+  api.documents.mockResolvedValue([]);
 });
 
 describe('the staff list', () => {
@@ -631,6 +640,325 @@ describe('the staff member’s Aadhaar number', () => {
   });
 });
 
+const appointment: StaffDocument = {
+  id: 'doc1',
+  title: 'Appointment letter',
+  file: { id: 'f1', contentType: 'application/pdf', sizeBytes: 2048, fileName: 'letter.pdf' },
+  // Early on the 2nd in India, still the 1st in UTC.
+  createdAt: '2026-06-01T20:00:00Z',
+};
+const photocopy: StaffDocument = {
+  id: 'doc2',
+  title: 'Degree',
+  file: { id: 'f2', contentType: 'image/jpeg', sizeBytes: 1024, fileName: null },
+  createdAt: '2026-05-10T06:00:00Z',
+};
+const pdf = () => new File(['x'], 'letter.pdf', { type: 'application/pdf' });
+const listed = () => screen.findByRole('heading', { level: 3, name: 'Appointment letter' });
+const choose = (file: File = pdf()) => userEvent.upload(screen.getByLabelText('Choose a file'), file);
+const title = () => screen.getByRole('textbox', { name: /Title/ });
+const attach = () => press('Add document');
+
+describe('the documents of a staff member', () => {
+  it('lists them with their file and the day in India they were added', async () => {
+    api.documents.mockResolvedValue([appointment, photocopy]);
+    show('one');
+    await listed();
+    expect(api.documents).toHaveBeenCalledWith('m1');
+    expect(screen.getByText(/letter\.pdf · 2 KB/)).toBeInTheDocument();
+    expect(screen.getByText('Added 02-06-2026')).toBeInTheDocument();
+    expect(screen.getByText('1 KB')).toBeInTheDocument();
+    // A picture can be looked at here; a PDF only saved.
+    expect(screen.getByRole('button', { name: 'View Degree' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'View Appointment letter' })).not.toBeInTheDocument();
+  });
+
+  it('says when there are none, and reads them again after a failure', async () => {
+    api.documents.mockRejectedValueOnce(refused(500, 'INTERNAL'));
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No documents yet.')).toBeInTheDocument();
+    // The button that was pressed is gone: the keyboard is on the list.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('saves one through a link asked for then, and says why when it cannot', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    fileLink.mockRejectedValueOnce(refused(404, 'NOT_FOUND'));
+    fileLink.mockResolvedValue({ url: 'https://store.test/signed' });
+    show('one');
+    await listed();
+    await press('Download Appointment letter');
+    expect(await screen.findByText(/could not be found\. It may have been removed\./)).toBeInTheDocument();
+    expect(openDownload).not.toHaveBeenCalled();
+    await press('Download Appointment letter');
+    await waitFor(() => expect(openDownload).toHaveBeenCalledWith('https://store.test/signed'));
+    expect(fileLink).toHaveBeenLastCalledWith('f1');
+  });
+
+  it('shows a picture in a window, and says so when it cannot be drawn', async () => {
+    api.documents.mockResolvedValue([photocopy]);
+    fileLink.mockRejectedValueOnce(refused(500, 'INTERNAL'));
+    fileLink.mockResolvedValue({ url: 'https://store.test/degree' });
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'View Degree' }));
+    await userEvent.click(await within(dialog()).findByRole('button', { name: 'Try again' }));
+    const picture = await within(dialog()).findByRole('img', { name: 'Degree' });
+    await waitFor(() => expect(dialog()).toContainElement(document.activeElement as HTMLElement));
+    expect(picture).toHaveAttribute('src', 'https://store.test/degree');
+    fireEvent.error(picture);
+    expect(within(dialog()).getByText("This file can't be shown here")).toBeInTheDocument();
+    await confirm('Close');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('sends the chosen file at once, and adds the document with its title', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    api.attachDocument.mockResolvedValue(appointment);
+    show('one');
+    await screen.findByText('No documents yet.');
+    await attach();
+    expect(screen.getAllByText('This field is required.')).toHaveLength(2);
+    expect(api.attachDocument).not.toHaveBeenCalled();
+
+    await choose();
+    expect(uploadDocument).toHaveBeenCalledWith({ purpose: 6, institutionId: 'i1' }, expect.any(File));
+    expect(screen.getByText(/letter\.pdf/)).toBeInTheDocument();
+    await userEvent.type(title(), '  Appointment letter ');
+    expect(screen.queryByText('This field is required.')).not.toBeInTheDocument();
+    api.documents.mockResolvedValue([appointment]);
+    await attach();
+    // As typed, without the spaces around it.
+    expect(
+      await screen.findByText('Appointment letter added', { normalizer: (text) => text }),
+    ).toBeInTheDocument();
+    expect(api.attachDocument).toHaveBeenCalledWith('m1', { title: 'Appointment letter', fileId: 'f9' });
+    expect(await listed()).toBeInTheDocument();
+    // The form is empty for the next one.
+    expect(title()).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Choose a file' })).toBeInTheDocument();
+  });
+
+  it('waits for the file to arrive before it adds anything', async () => {
+    uploadDocument.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await choose();
+    await attach();
+    const add = screen.getByRole('button', { name: 'Add document' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Change file' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('button', { name: 'Remove file' })).not.toBeInTheDocument();
+    // Submitted some other way, it still waits.
+    fireEvent.submit(add.closest('form')!);
+    expect(api.attachDocument).not.toHaveBeenCalled();
+    expect(screen.queryByText('This field is required.')).not.toBeInTheDocument();
+  });
+
+  it('asks for a title that is more than spaces, of at most 150 characters', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    show('one');
+    await screen.findByText('No documents yet.');
+    expect(title()).toHaveAttribute('maxlength', '150');
+    await userEvent.type(title(), '   ');
+    await choose();
+    await attach();
+
+    expect(title()).toHaveAccessibleDescription('This field is required.');
+    expect(api.attachDocument).not.toHaveBeenCalled();
+  });
+
+  it('lets a chosen file go before it is added', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    show('one');
+    await screen.findByText('No documents yet.');
+    await choose();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove file' }));
+
+    await waitFor(() => expect(screen.queryByText(/letter\.pdf/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Choose a file' })).toBeInTheDocument();
+  });
+
+  it('keeps the file as it is while the document is being added', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    api.attachDocument.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await choose();
+    await attach();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove file' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Change file' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('puts the keyboard on the file button when no file is chosen, with why tied to it', async () => {
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await attach();
+
+    const chooser = screen.getByRole('button', { name: 'Choose a file' });
+    await waitFor(() => expect(chooser).toHaveFocus());
+    expect(chooser).toHaveAccessibleDescription('This field is required.');
+    expect(chooser).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('says in the app’s words that the file cannot be attached, under it', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    api.attachDocument.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'Some fields are not valid.', null, [
+        { field: 'fileId', code: 'INVALID_VALUE', message: 'This file cannot be used here.' },
+      ]),
+    );
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await choose();
+    await attach();
+
+    const chooser = screen.getByRole('button', { name: 'Change file' });
+    await waitFor(() => expect(chooser).toHaveAccessibleDescription(inEnglish('errorDocumentInvalid')));
+    expect(screen.queryByText('Some fields are not valid.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the form after a refusal, and says why', async () => {
+    uploadDocument.mockResolvedValue('f9');
+    api.attachDocument.mockRejectedValue(refused(409, 'DUPLICATE'));
+    show('one');
+    await screen.findByText('No documents yet.');
+    await userEvent.type(title(), 'Letter');
+    await choose();
+    await attach();
+    expect(await screen.findByText('This file is attached already.')).toBeInTheDocument();
+    expect(title()).toHaveValue('Letter');
+    // Another file takes the refusal away.
+    await choose(new File(['y'], 'other.pdf', { type: 'application/pdf' }));
+    expect(screen.queryByText('This file is attached already.')).not.toBeInTheDocument();
+  });
+
+  it('keeps what was listed, with a warning, when reading it again fails', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    const { reread } = show('one');
+    await listed();
+    api.documents.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(await listed()).toBeInTheDocument();
+  });
+
+  it('says in the words for documents that they cannot be found', async () => {
+    api.documents.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+
+    expect(await screen.findByText(inEnglish('errorDocumentNotFound'))).toBeInTheDocument();
+  });
+
+  it('says the same over a picture whose link cannot be had', async () => {
+    api.documents.mockResolvedValue([photocopy]);
+    fileLink.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'View Degree' }));
+
+    expect(await within(dialog()).findByText(inEnglish('errorDocumentNotFound'))).toBeInTheDocument();
+  });
+
+  it('shows any picture, and keeps the link of each apart', async () => {
+    const scan = { ...photocopy, id: 'doc3', title: 'Scan', file: { ...photocopy.file, id: 'f3' } };
+    api.documents.mockResolvedValue([{ ...scan, file: { ...scan.file, contentType: 'image/png' } }]);
+    fileLink.mockResolvedValue({ url: 'https://store.test/scan' });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    show('one', { queryClient });
+    await userEvent.click(await screen.findByRole('button', { name: 'View Scan' }));
+    await within(dialog()).findByRole('img', { name: 'Scan' });
+
+    expect(queryClient.getQueryData(['school', 'document-picture', 'f3'])).toEqual({
+      url: 'https://store.test/scan',
+    });
+  });
+
+  it('asks for one link at a time', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    fileLink.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await listed();
+    const download = screen.getByRole('button', { name: 'Download Appointment letter' });
+
+    // Both presses arrive before the screen has drawn the first.
+    await act(async () => {
+      download.click();
+      download.click();
+    });
+
+    expect(fileLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show one member’s documents for the next', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = show('one', { queryClient });
+    await listed();
+    first.unmount();
+    api.documents.mockReturnValue(new Promise(() => {}));
+    api.get.mockResolvedValue(member({ id: 'm2' }));
+
+    show('one', { id: 'm2', queryClient });
+    await opened();
+
+    expect(screen.queryByRole('heading', { name: 'Appointment letter' })).not.toBeInTheDocument();
+  });
+
+  it('removes one after asking, and leaves the keyboard on the list', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    api.removeDocument.mockRejectedValueOnce(refused(500, 'INTERNAL'));
+    api.removeDocument.mockResolvedValue({ id: 'doc1', status: 0 });
+    show('one');
+    await listed();
+    await press('Remove');
+    expect(within(dialog()).getByText('Remove Appointment letter?')).toBeInTheDocument();
+    await confirm('Remove');
+    expect(await within(dialog()).findByRole('alert')).toBeInTheDocument();
+    // What was refused is not said again when asked afresh.
+    await confirm('Cancel');
+    await press('Remove');
+    expect(within(dialog()).queryByRole('alert')).not.toBeInTheDocument();
+    api.documents.mockResolvedValue([]);
+    await confirm('Remove');
+    expect(await screen.findByText('Appointment letter removed')).toBeInTheDocument();
+    expect(api.removeDocument).toHaveBeenLastCalledWith('doc1');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('No documents yet.')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says in the words for documents why one was not removed', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    api.removeDocument.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+    await listed();
+    await press('Remove');
+    await confirm('Remove');
+
+    expect(await within(dialog()).findByText(inEnglish('errorDocumentNotFound'))).toBeInTheDocument();
+  });
+
+  it('are only to be read once the member is deactivated', async () => {
+    window.history.replaceState(null, '', '/school/staff/view?id=m1');
+    api.get.mockResolvedValue(member({ status: 0 }));
+    api.documents.mockResolvedValue([appointment]);
+    show('one');
+    await listed();
+    expect(screen.getByRole('button', { name: 'Download Appointment letter' })).toBeInTheDocument();
+    for (const name of ['Remove', 'Add document', 'Choose a file']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+});
+
 describe('a teacher’s own record', () => {
   beforeEach(() => {
     signedIn.role = teacher;
@@ -648,6 +976,16 @@ describe('a teacher’s own record', () => {
     }
     expect(screen.queryByText(/Aadhaar/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/school/profile');
+  });
+
+  it('shows their documents to read', async () => {
+    api.documents.mockResolvedValue([appointment]);
+    show('own');
+    await listed();
+    expect(screen.getByRole('button', { name: 'Download Appointment letter' })).toBeInTheDocument();
+    for (const name of ['Remove', 'Add document']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('says why it could not be read, and reads it again', async () => {
@@ -736,5 +1074,14 @@ describe('the staff API', () => {
     });
     await client.setPhoto('m1', null);
     expect(data).toHaveBeenLastCalledWith('staff/m1/photo', { method: 'PUT', body: { photoFileId: null } });
+    await client.documents('m1');
+    expect(data).toHaveBeenLastCalledWith('staff/m1/documents');
+    await client.attachDocument('m1', { title: 'Letter', fileId: 'f1' });
+    expect(data).toHaveBeenLastCalledWith('staff/m1/documents', {
+      method: 'POST',
+      body: { title: 'Letter', fileId: 'f1' },
+    });
+    await client.removeDocument('doc/1');
+    expect(data).toHaveBeenLastCalledWith('documents/doc%2F1', { method: 'DELETE' });
   });
 });

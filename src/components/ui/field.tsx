@@ -83,7 +83,16 @@ export function FieldGroup({
 const describedById = (controlId: string, error?: string, hint?: string) =>
   error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined;
 
-function FieldMessage({ controlId, error, hint }: { controlId: string; error?: string; hint?: string }) {
+/** The error, or else the hint, under a control; the control names it with `aria-describedby`. */
+export function FieldMessage({
+  controlId,
+  error,
+  hint,
+}: {
+  controlId: string;
+  error?: string;
+  hint?: string;
+}) {
   if (error) {
     return (
       <p id={`${controlId}-error`} role="alert" className="flex items-center gap-1 text-caption text-error">
