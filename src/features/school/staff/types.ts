@@ -68,3 +68,19 @@ export interface StaffDocument {
   /** An instant. */
   createdAt: string;
 }
+
+/** ASG-01 and ASG-02: a subject a teacher takes in a section, in one academic year. */
+export interface TeachingAssignment {
+  id: string;
+  academicYearId: string;
+  section: { id: string; className: string; displayName: string };
+  subject: { id: string; name: string };
+}
+
+/** The body of ASG-02. */
+export interface NewTeaching {
+  staffMemberId: string;
+  academicYearId: string;
+  sectionId: string;
+  subjectId: string;
+}

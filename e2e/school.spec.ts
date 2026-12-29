@@ -333,6 +333,12 @@ const STARS = {
 };
 
 /** STF-03 with every part given, as long as the record allows where nothing breaks it. */
+const TEACHING = {
+  id: 't1',
+  academicYearId: 'y26',
+  section: { id: 's1', className: 'Class 11', displayName: 'Saraswathi'.repeat(3) },
+  subject: { id: 'm', name: 'Mathematics'.repeat(10).slice(0, 100) },
+};
 const STAFF = {
   id: 'm1',
   homeInstitutionId: 'i1',
@@ -474,6 +480,10 @@ async function schoolApi(page: Page) {
   }));
   await mockApi(page, 'staff/m1', () => envelope(STAFF));
   await mockApi(page, 'staff/m1/documents', () => envelope(DOCUMENTS));
+  await mockApi(page, 'teaching-assignments?*', () => ({
+    ...envelope([TEACHING]),
+    meta: { page: 1, limit: 100, totalItems: 1, totalPages: 1 },
+  }));
   await mockApi(page, 'masters/designations', () =>
     envelope([{ id: 'd1', name: 'SeniorAssistantTeacher'.repeat(3) }]),
   );
@@ -1668,6 +1678,60 @@ test('an Owner chooses the subjects and other Institutions of a staff member', a
   expect(await axeViolations(page)).toEqual([]);
 
   expect(sent).toEqual([{ subjectIds: ['d', 'm'] }, { institutionIds: ['i2'] }]);
+});
+
+test('an Admin makes a staff member a class teacher and gives them a section', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let classTeachers: unknown[] = [];
+  let taught = [TEACHING];
+  await mockApi(page, 'staff/m1', () => envelope({ ...STAFF, classTeachers }));
+  await mockApi(page, 'staff/m1/class-teacher', (route) => {
+    const body = route.request().postDataJSON() as { academicYearId: string; sectionId: string };
+    sent.push(body);
+    classTeachers = [body];
+    return envelope(body);
+  });
+  await mockApi(page, 'teaching-assignments?*', () => ({
+    ...envelope(taught),
+    meta: { page: 1, limit: 100, totalItems: taught.length, totalPages: 1 },
+  }));
+  await mockApi(page, 'teaching-assignments', (route) => {
+    sent.push(route.request().postDataJSON());
+    const made = { ...TEACHING, id: 't2', subject: { id: 'd', name: 'Drawing' } };
+    taught = [...taught, made];
+    return envelope(made);
+  });
+  await mockApi(page, 'teaching-assignments/t2', (route) => {
+    sent.push(route.request().method());
+    taught = [TEACHING];
+    return envelope(null);
+  });
+
+  await page.goto('/school/staff/view/?id=m1');
+  const lead = page.getByRole('form', { name: 'Class teacher' });
+  await lead.getByLabel('Section').selectOption('s1');
+  await lead.getByRole('button', { name: 'Save class teacher' }).click();
+  await expect(page.getByText('Class teacher saved')).toBeVisible();
+
+  const give = page.getByRole('form', { name: 'Assign' });
+  await give.getByLabel('Section').selectOption('s1');
+  await give.getByLabel('Subject').selectOption('d');
+  await give.getByRole('button', { name: 'Assign' }).click();
+  await page.getByRole('button', { name: /^End Drawing,/ }).click();
+  const dialog = page.getByRole('dialog');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'End assignment' }).click();
+  await expect(page.getByRole('button', { name: /^End Drawing,/ })).toHaveCount(0);
+
+  expect(sent).toEqual([
+    { academicYearId: 'y26', sectionId: 's1' },
+    { staffMemberId: 'm1', academicYearId: 'y26', sectionId: 's1', subjectId: 'd' },
+    'DELETE',
+  ]);
 });
 
 test('a teacher reads their own record from their profile', async ({ page }) => {

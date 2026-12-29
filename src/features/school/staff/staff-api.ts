@@ -1,7 +1,14 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { getPage } from '@/lib/api/lists';
 import type { NewStaff, StaffChange } from './staff-values';
-import type { StaffDocument, StaffMember, StaffSummary } from './types';
+import type {
+  ClassTeacher,
+  NewTeaching,
+  StaffDocument,
+  StaffMember,
+  StaffSummary,
+  TeachingAssignment,
+} from './types';
 
 export interface StaffListQuery {
   institutionId: string;
@@ -11,7 +18,10 @@ export interface StaffListQuery {
   q: string;
 }
 
-/** STF-01 to STF-08, STF-10 to STF-12, STF-14 to STF-16 and DOC-03. */
+/** The most entries one page of a list holds (API design 13.1). */
+const PAGE = 100;
+
+/** STF-01 to STF-12, STF-14 to STF-16, DOC-03 and ASG-01 to ASG-03. */
 export function createStaffApi(client: ApiClient = api) {
   const one = (id: string) => `staff/${encodeURIComponent(id)}`;
   return {
@@ -39,6 +49,22 @@ export function createStaffApi(client: ApiClient = api) {
       client.data<StaffMember>(`${one(id)}/subjects`, { method: 'PUT', body: { subjectIds } }),
     setInstitutions: (id: string, institutionIds: string[]) =>
       client.data<StaffMember>(`${one(id)}/institutions`, { method: 'PUT', body: { institutionIds } }),
+    setClassTeacher: (id: string, body: { academicYearId: string; sectionId: string | null }) =>
+      client.data<ClassTeacher | null>(`${one(id)}/class-teacher`, { method: 'PUT', body }),
+    /** All a member teaches in a year: the list is read a page at a time. */
+    async teaching(query: { institutionId: string; academicYearId: string; staffMemberId: string }) {
+      const all: TeachingAssignment[] = [];
+      for (let page = 1; ; page += 1) {
+        const list = { ...query, page, limit: PAGE };
+        const { items, meta } = await getPage<TeachingAssignment>('teaching-assignments', list, client);
+        all.push(...items);
+        if (page >= meta.totalPages) return all;
+      }
+    },
+    assignTeaching: (body: NewTeaching) =>
+      client.data<TeachingAssignment>('teaching-assignments', { method: 'POST', body }),
+    endTeaching: (assignmentId: string) =>
+      client.data<unknown>(`teaching-assignments/${encodeURIComponent(assignmentId)}`, { method: 'DELETE' }),
     setPhoto: (id: string, photoFileId: string | null) =>
       client.data<StaffMember>(`${one(id)}/photo`, { method: 'PUT', body: { photoFileId } }),
   };

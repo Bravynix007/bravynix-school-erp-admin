@@ -18,11 +18,13 @@ import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { STAFF_ERRORS } from './errors';
 import { StaffInstitutions, StaffSubjects } from './staff-choices';
+import { StaffClassTeacher } from './staff-class-teacher';
 import { StaffDetails } from './staff-details';
 import { StaffDocuments } from './staff-documents';
 import { editStaffHref } from './staff-href';
 import { StaffIdentity } from './staff-identity';
 import { StaffAccessCard, StaffDeactivation } from './staff-manage';
+import { StaffTeaching } from './staff-teaching';
 import { StaffPhoto } from './staff-photo';
 import type { StaffMember } from './types';
 import { useStaffMember } from './use-staff';
@@ -129,6 +131,8 @@ function Profile({
         {/* A deactivated member can be given nothing (STF-08 and STF-10 are 404). */}
         {active ? <StaffSubjects member={member} /> : null}
         {active && owner ? <StaffInstitutions member={member} /> : null}
+        {active ? <StaffClassTeacher member={member} /> : null}
+        {active ? <StaffTeaching member={member} /> : null}
         <StaffDocuments member={member} manage={active} />
         {/* A deactivated member's access is not changed (STF-06 and STF-07 are 404). */}
         {active ? <StaffAccessCard member={member} /> : null}

@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   removeDocument: vi.fn(),
   setSubjects: vi.fn(),
   setInstitutions: vi.fn(),
+  teaching: vi.fn(),
 }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
 
@@ -37,6 +38,11 @@ vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: inst
 
 const subjects = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../subjects/subjects-api', () => ({ subjectsApi: subjects }));
+
+// The class teacher and the teaching cards are tested on their own; here they find no academic years.
+const years = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../academic-years/academic-years-api', () => ({ academicYearsApi: years }));
+vi.mock('../classes/classes-api', () => ({ classesApi: { list: () => Promise.resolve([]) } }));
 
 const masters = vi.hoisted(() => vi.fn());
 vi.mock('../masters/masters-api', () => ({ schoolMastersApi: { list: masters } }));
@@ -141,6 +147,7 @@ beforeEach(() => {
   api.get.mockResolvedValue(member());
   api.documents.mockResolvedValue([]);
   subjects.list.mockResolvedValue([]);
+  years.list.mockResolvedValue([]);
 });
 
 describe('the staff list', () => {
@@ -456,6 +463,15 @@ describe('a staff profile', () => {
     expect(await screen.findByText('Meera Nair deactivated')).toBeInTheDocument();
     expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('m1');
     expect(router.push).toHaveBeenCalledWith('/school/staff');
+  });
+
+  it('has no class teacher or teaching for a deactivated member', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('one');
+    await opened();
+
+    expect(screen.queryByRole('heading', { name: inEnglish('staffClassTeacherTitle') })).toBeNull();
+    expect(screen.queryByRole('heading', { name: inEnglish('staffTeachingTitle') })).toBeNull();
   });
 
   it('says why the caller’s own record is not deactivated', async () => {
@@ -1097,8 +1113,9 @@ describe('the subjects they can teach', () => {
 
     await reread();
 
-    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Drawing' })).toBeChecked();
+    const card = screen.getByRole('heading', { name: 'Subjects they can teach' }).parentElement!;
+    expect(within(card).getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(within(card).getByRole('checkbox', { name: 'Drawing' })).toBeChecked();
   });
 
   it('leave the staff list to be read again after a save', async () => {

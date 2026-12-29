@@ -4,19 +4,15 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
-import { DetailCard } from '../details';
 import type { ErrorWords } from '../errors';
 import { useInstitutions } from '../institutions/use-institutions';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
 import { useSubjects } from '../subjects/use-subjects';
 import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
 import { STAFF_ERRORS } from './errors';
+import { ReadCard } from './read-card';
 import type { StaffMember } from './types';
 import { useSetStaffInstitutions, useSetStaffSubjects } from './use-staff';
 
@@ -100,8 +96,6 @@ function ChoiceCard({
   const [draft, setDraft] = useState<string[] | null>(null);
   const ticked = draft ?? held;
   const full = ticked.length >= MAX_CHOICES;
-  // A Try again that works goes away, and the keyboard with it.
-  const [panel, rescue] = useFocusIfLost<HTMLDivElement>();
 
   const toggle = (id: string) => {
     const next = ticked.includes(id) ? ticked.filter((other) => other !== id) : [...ticked, id];
@@ -121,17 +115,23 @@ function ChoiceCard({
     );
   };
 
-  let body;
-  if (choices) {
-    const offered = [
-      ...choices,
-      // Ticked, or held and just unticked, but no longer offered.
-      ...[...new Set([...held, ...ticked])]
-        .filter((id) => !choices.some((choice) => choice.id === id))
-        .map((id) => ({ id, name: t('masterEntryKept') })),
-    ];
-    body =
-      offered.length === 0 ? (
+  const read = {
+    ready: choices !== undefined,
+    error: list.isError ? list.error : null,
+    stale: list.isError,
+    retry: () => void list.refetch(),
+  };
+  const offered = [
+    ...(choices ?? []),
+    // Ticked, or held and just unticked, but no longer offered.
+    ...[...new Set([...held, ...ticked])]
+      .filter((id) => !choices?.some((choice) => choice.id === id))
+      .map((id) => ({ id, name: t('masterEntryKept') })),
+  ];
+
+  return (
+    <ReadCard title={title} helper={helper} read={read}>
+      {offered.length === 0 ? (
         <p className="text-body">{empty}</p>
       ) : (
         <form noValidate onSubmit={submit} aria-label={title} className="flex flex-col items-start gap-3">
@@ -157,31 +157,7 @@ function ChoiceCard({
             {saveLabel}
           </Button>
         </form>
-      );
-  } else if (list.isError) {
-    body = (
-      <ReadFailed
-        error={list.error}
-        onRetry={() => {
-          void list.refetch().then(rescue);
-        }}
-      />
-    );
-  } else {
-    body = (
-      <div role="status" aria-label={t('loading')}>
-        <Skeleton className="h-16 w-full" />
-      </div>
-    );
-  }
-
-  return (
-    <DetailCard title={title}>
-      <div ref={panel} tabIndex={-1} className="flex flex-col gap-3 rounded-md">
-        <p className="text-caption text-ink-secondary">{helper}</p>
-        {choices && list.isError ? <RefreshFailed /> : null}
-        {body}
-      </div>
-    </DetailCard>
+      )}
+    </ReadCard>
   );
 }
