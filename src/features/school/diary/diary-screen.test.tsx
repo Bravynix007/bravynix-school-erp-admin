@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
+import type * as DateModule from '@/lib/format/date';
 import type * as MeModule from '@/lib/auth/me';
 import { addDays, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { inEnglish, WordsProvider } from '@/words/words';
@@ -35,6 +36,13 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(nextSearch.kept ?? window.location.search),
 }));
+
+// One day for the whole file: else a run that crosses midnight in India draws another day than the one expected.
+vi.mock('@/lib/format/date', async (original) => {
+  const dates = await original<typeof DateModule>();
+  const day = dates.todayIst();
+  return { ...dates, todayIst: (now?: Date) => (now ? dates.todayIst(now) : day) };
+});
 
 /** 2 an Owner, 3 an Institution Admin, 4 a Teacher, 5 a Parent. */
 const signedIn = vi.hoisted(() => ({
