@@ -7,7 +7,7 @@ import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { StaffForm } from './staff-form';
@@ -53,7 +53,7 @@ function AddStaff({ institutionId }: { institutionId: string }) {
   if (!categories.data || !designations.data) {
     const failed = [categories, designations].find((list) => list.isError);
     return failed ? (
-      <ReadFailed error={failed.error} onRetry={() => void failed.refetch()} />
+      <ReadFailed error={failed.error} onRetry={() => void retryFailed([categories, designations])} />
     ) : (
       <CardsSkeleton />
     );

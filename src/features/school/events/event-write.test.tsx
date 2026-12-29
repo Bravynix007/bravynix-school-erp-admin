@@ -308,6 +308,79 @@ describe('adding an event', () => {
     await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
+  it.each([
+    ['/school/events/add', EventAddScreen],
+    // A holiday for students of an event of the whole Society waits for both.
+    ['/school/events/edit?id=ev1', EventEditScreen],
+  ])('reads both lists again at one press when neither could be read on %s', async (path, Screen) => {
+    api.get.mockResolvedValue(event({ scope: 1, institutionId: null }));
+    institutions.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    allClasses.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    signedIn.roleCode = 2;
+    open(path, Screen);
+
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    expect(await screen.findByRole('button', { name: inEnglish('formSave') })).toBeInTheDocument();
+    expect(institutions.list).toHaveBeenCalledTimes(2);
+    expect(allClasses).toHaveBeenCalledTimes(2);
+  });
+
+  /** A holiday for Class 1 alone, which is taken away as it is saved. */
+  const refusedForClassOne = async (left = CLASSES.slice(1)) => {
+    api.create.mockRejectedValueOnce(
+      refused(422, 'REFERENCE_INACTIVE', [
+        { field: 'holidayPredefinedClassIds[0]', code: 'REFERENCE_INACTIVE', message: 'inactive' },
+      ]),
+    );
+    await openAdd();
+    await fill();
+    await tick('eventIsHoliday');
+    await choose('eventHolidayType', '1');
+    await tick('eventHolidayForStudents');
+    await tick({ label: 'Class 1' });
+    allClasses.mockResolvedValue(left);
+    await save();
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Class 1' })).not.toBeInTheDocument());
+  };
+  const classesGroup = () => screen.getByRole('group', { name: inEnglish('eventHolidayClasses') });
+  const sentTwice = () => api.create.mock.calls[1]![0] as Record<string, unknown>;
+
+  it('does not make it every class’s when the only class ticked is gone', async () => {
+    await refusedForClassOne();
+    await save();
+
+    expect(within(classesGroup()).getByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    expect(api.create).toHaveBeenCalledOnce();
+
+    await tick({ label: 'Class 2' });
+    await save();
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(sentTwice()).toMatchObject({ holidayPredefinedClassIds: ['pc2'] });
+  });
+
+  it('lets it be every class’s once a class is ticked and unticked', async () => {
+    await refusedForClassOne();
+    await tick({ label: 'Class 2' });
+    await tick({ label: 'Class 2' });
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(sentTwice()).toMatchObject({ holidayPredefinedClassIds: [] });
+  });
+
+  it('can still be saved when no class is left to tick, by choosing whom it is for again', async () => {
+    await refusedForClassOne([]);
+    await save();
+    expect(within(classesGroup()).getByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+
+    await tick('eventHolidayForStudents');
+    await tick('eventHolidayForStudents');
+    expect(within(classesGroup()).queryByText(inEnglish('errorReferenceInactive'))).not.toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(sentTwice()).toMatchObject({ holidayPredefinedClassIds: [] });
+  });
+
   it('moves an end that falls before a later start, and refuses one set before it', async () => {
     await openAdd();
     const later = addDays(today, 3);
@@ -781,6 +854,25 @@ describe('changing an event', () => {
     await save();
     await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
     expect(api.update.mock.calls[0]![1]).toMatchObject({ holidayPredefinedClassIds: ['pc1'] });
+  });
+
+  it('does not make it every class’s when the class ticked for a stored one is gone', async () => {
+    api.update.mockRejectedValueOnce(
+      refused(422, 'REFERENCE_INACTIVE', [
+        { field: 'holidayPredefinedClassIds[0]', code: 'REFERENCE_INACTIVE', message: 'inactive' },
+      ]),
+    );
+    await openEdit({ ...stored, holidayPredefinedClassIds: ['pc2'] });
+    await tick({ label: 'Class 2' });
+    await tick({ label: 'Class 1' });
+    allClasses.mockResolvedValue(CLASSES.slice(1));
+    await save();
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Class 1' })).not.toBeInTheDocument());
+    await save();
+
+    const group = screen.getByRole('group', { name: inEnglish('eventHolidayClasses') });
+    expect(within(group).getByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    expect(api.update).toHaveBeenCalledOnce();
   });
 
   it('takes the stored picture off, and sends a new one through the event’s Institution', async () => {

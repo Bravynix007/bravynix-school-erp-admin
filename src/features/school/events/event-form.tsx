@@ -23,6 +23,7 @@ import { EventPictureField } from './event-picture-field';
 import { EventScopeFields } from './event-scope-fields';
 import { AUDIENCE_WORDS, AUDIENCES, HOLIDAY_TYPE_WORDS, HOLIDAY_TYPES } from './event-text';
 import {
+  classTicksGone,
   eventDayRange,
   eventFields,
   eventProblems,
@@ -104,8 +105,11 @@ export function EventForm({
     change({ startDate, ...(past && { endDate: startDate }) }, 'startDate', 'endDate');
   };
 
+  const ticksGone = classTicksGone(values, classes, existing);
+
   const tickClass = (id: string, on: boolean, field: string) => {
-    const classIds = new Set(values.classIds);
+    // Ticks of classes no longer offered go once the classes are chosen again.
+    const classIds = new Set(ticksGone ? [] : values.classIds);
     if (on) classIds.add(id);
     else classIds.delete(id);
     change({ classIds }, field);
@@ -119,6 +123,7 @@ export function EventForm({
       institutionId: !existing && values.scope === 2 ? institutionId : null,
       days,
       halves: halfTypedDates(body.current, t('webDateIncomplete')),
+      ticksGone,
     });
     if (!form.accept(problems)) return;
     onSave(
@@ -279,7 +284,13 @@ export function EventForm({
                       aria-describedby={describedBy}
                       checked={values.forStudents}
                       onChange={(event) =>
-                        change({ forStudents: event.target.checked }, 'holidayForStudents', 'holidayForStaff')
+                        change(
+                          // With no class left to tick, this is how the classes are chosen again.
+                          { forStudents: event.target.checked, ...(ticksGone && { classIds: new Set() }) },
+                          'holidayForStudents',
+                          'holidayForStaff',
+                          ...(ticksGone ? [classesField] : []),
+                        )
                       }
                     />
                     <Checkbox
