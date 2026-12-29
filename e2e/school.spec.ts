@@ -904,7 +904,7 @@ test('a teacher writes a note, pins it, changes it and deletes it', async ({ pag
   // What is missing takes the keyboard.
   await expect(page.getByRole('textbox', { name: /^Note/ })).toBeFocused();
   await page.getByLabel('Title (optional)').fill('Trip');
-  await page.getByRole('textbox', { name: /^Note/ }).fill('Collect consent forms');
+  await page.getByRole('textbox', { name: /^Note/ }).fill('Collect consent forms\nBy Friday');
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Save' }).click();
 
@@ -917,6 +917,8 @@ test('a teacher writes a note, pins it, changes it and deletes it', async ({ pag
     .click({ position: { x: 20, y: 60 } });
   await expect(page).toHaveTitle('Note · Bravynix ERP');
   await expect(page.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
+  // The lines are kept.
+  expect(await page.getByText('Collect consent forms').innerText()).toBe('Collect consent forms\nBy Friday');
   await page.getByRole('button', { name: 'Pin note' }).press('Enter');
   // The button keeps the keyboard, under its new name.
   await expect(page.getByRole('button', { name: 'Unpin note' })).toBeFocused();
@@ -933,9 +935,9 @@ test('a teacher writes a note, pins it, changes it and deletes it', async ({ pag
   await expect(page).toHaveURL(/\/school\/notes\/$/);
   await expect(page.getByRole('heading', { name: 'No notes yet' })).toBeVisible();
   expect(sent).toEqual([
-    { method: 'POST', body: { title: 'Trip', content: 'Collect consent forms' } },
+    { method: 'POST', body: { title: 'Trip', content: 'Collect consent forms\nBy Friday' } },
     { method: 'PATCH', body: { isPinned: true } },
-    { method: 'PATCH', body: { title: null, content: 'Collect consent forms' } },
+    { method: 'PATCH', body: { title: null, content: 'Collect consent forms\nBy Friday' } },
     { method: 'DELETE', body: null },
   ]);
 });

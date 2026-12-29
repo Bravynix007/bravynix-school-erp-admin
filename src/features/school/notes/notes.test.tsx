@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -53,12 +53,14 @@ beforeEach(() => {
   api.remove.mockResolvedValue({ id: 'n1' });
 });
 
-function open(path: string, Screen: () => React.ReactNode) {
-  window.history.replaceState(null, '', path);
-  const client = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
   });
-  render(
+
+function show(path: string, Screen: () => React.ReactNode, client: QueryClient) {
+  window.history.replaceState(null, '', path);
+  return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>
@@ -67,8 +69,15 @@ function open(path: string, Screen: () => React.ReactNode) {
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return client;
 }
+
+const open = (path: string, Screen: () => React.ReactNode) => {
+  const client = newClient();
+  show(path, Screen, client);
+  return client;
+};
+
+const LIST_KEY = ['school', 'notes', 'list'];
 
 type Word = Parameters<typeof inEnglish>[0];
 const button = (name: Word) => screen.getByRole('button', { name: inEnglish(name) });
@@ -237,6 +246,58 @@ describe('one note', () => {
     await userEvent.click(button('notePin'));
     expect(await screen.findByText(inEnglish('errorNoteNotFound'))).toBeInTheDocument();
     expect(screen.queryByText(/Bring the marks register/)).not.toBeInTheDocument();
+    // The keyboard was on the pin, which went with the note.
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('says a refused pin in the note’s own words while the note can still be read', async () => {
+    await openNote();
+    api.update.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await userEvent.click(button('notePin'));
+    expect(await screen.findByText(inEnglish('errorNoteNotFound'))).toBeInTheDocument();
+    expect(button('notePin')).toBeInTheDocument();
+  });
+
+  it('keeps the note, and says so, when it cannot be read again', async () => {
+    const client = await openNote();
+    api.list.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await client.invalidateQueries();
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByText(/Bring the marks register/)).toBeInTheDocument();
+  });
+
+  it('shows the note the address names, not the one read before it', async () => {
+    const client = newClient();
+    api.list.mockResolvedValue([note(), UNTITLED]);
+    show('/school/notes/view?id=n1', NoteScreen, client).unmount();
+    show('/school/notes/view?id=n2', NoteScreen, client);
+    expect(await screen.findByText('Chalk for class 4')).toBeInTheDocument();
+    expect(screen.queryByText(/Bring the marks register/)).not.toBeInTheDocument();
+  });
+
+  it('has the list read again once the note is pinned, and once it is deleted', async () => {
+    const client = await openNote();
+    const list = () => client.getQueryState(LIST_KEY)?.isInvalidated;
+    client.setQueryData(LIST_KEY, []);
+    await userEvent.click(button('notePin'));
+    await waitFor(() => expect(list()).toBe(true));
+
+    client.setQueryData(LIST_KEY, []);
+    await confirmDelete();
+    await waitFor(() => expect(list()).toBe(true));
+  });
+
+  it('does not show a deleted note from memory when its address is opened again', async () => {
+    const client = newClient();
+    const page = show('/school/notes/view?id=n1', NoteScreen, client);
+    await screen.findByRole('button', { name: inEnglish('noteDelete') });
+    await confirmDelete();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    page.unmount();
+
+    api.list.mockResolvedValue([]);
+    show('/school/notes/view?id=n1', NoteScreen, client);
+    expect(await screen.findByText(inEnglish('errorNoteNotFound'))).toBeInTheDocument();
   });
 
   it('asks before deleting, and goes back to the list', async () => {
@@ -272,6 +333,17 @@ describe('one note', () => {
 
     await userEvent.click(dialog.getByRole('button', { name: inEnglish('noteDeleteConfirm') }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/school/notes'));
+  });
+
+  it('starts the question clean after a refusal that was given up on', async () => {
+    await openNote();
+    api.remove.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await confirmDelete();
+    const dialog = () => within(screen.getByRole('dialog'));
+    await dialog().findByText(FAILED);
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+    await userEvent.click(button('noteDelete'));
+    expect(dialog().queryByText(FAILED)).not.toBeInTheDocument();
   });
 });
 
@@ -313,6 +385,21 @@ describe('adding a note', () => {
     openAdd();
     expect(field('noteFieldTitle')).toHaveAttribute('maxLength', '255');
     expect(contentField()).toHaveAttribute('maxLength', '10000');
+  });
+
+  it.each([
+    ['title', () => field('noteFieldTitle')],
+    ['content', () => contentField()],
+  ])('says a refusal of the %s once, until it is typed in', async (name, refusedField) => {
+    openAdd();
+    await userEvent.type(contentField(), 'Chalk');
+    api.create.mockRejectedValue(fieldRefused(name, 'Too long.'));
+    await save();
+    await waitFor(() => expect(refusedField()).toHaveAccessibleDescription('Too long.'));
+    expect(screen.queryByText('refused')).not.toBeInTheDocument();
+
+    await userEvent.type(refusedField(), 's');
+    expect(refusedField()).not.toHaveAccessibleDescription();
   });
 
   it('says under a field what the server refused there, and above the buttons what it names elsewhere', async () => {
@@ -366,7 +453,30 @@ describe('editing a note', () => {
     await openEdit();
     await userEvent.type(contentField(), ' Today.');
     api.update.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    api.list.mockResolvedValue([]);
     await save();
     expect(await screen.findByText(inEnglish('errorNoteNotFound'))).toBeInTheDocument();
+    // Time enough for a second read, had the refusal asked for one.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(contentField()).toHaveValue('Bring the marks register.\nCall the bus driver. Today.');
+  });
+
+  it('can be sent again after a refusal', async () => {
+    await openEdit();
+    api.update.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await save();
+    await screen.findByText(FAILED);
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(api.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts from a fresh read, although the note was read a moment ago', async () => {
+    const client = newClient();
+    client.setQueryData(['school', 'notes', 'one', 'n1'], note({ content: 'Old words' }));
+    show('/school/notes/edit?id=n1', NoteEditScreen, client);
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    expect(contentField()).toHaveValue('Bring the marks register.\nCall the bus driver.');
   });
 });

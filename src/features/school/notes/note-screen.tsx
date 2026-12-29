@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { LinkButton } from '@/components/ui/link-button';
 import { ApiError } from '@/lib/api/api-error';
 import { formatInstant } from '@/lib/format/date';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite, useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -35,11 +35,11 @@ function NoteById({ id }: { id: string }) {
   const t = useWords();
   const query = useNote(id);
   const pin = usePinNote(id);
-  // Try again goes once the note is read.
-  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
   // A note that was deleted is not shown from what was read before.
   const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
   const note = gone ? undefined : query.data;
+  // The keyboard stays on the page when the buttons go, as for a note found gone, and when Try again does.
+  const [page, rescue] = useFocusWhenGone<HTMLDivElement>(note !== undefined);
   const title = note?.title ?? t('noteTitle');
   return (
     <div ref={page} tabIndex={-1} className="rounded-md">
