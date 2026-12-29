@@ -134,6 +134,14 @@ export function RegisterRoll({
     correct.reset();
     voiding.reset();
   };
+  // A press changes nothing while a write is under way, even one that lands before its buttons are disabled:
+  // forgetting the last answer then would drop the running write's, which would hold every later one.
+  const whenIdle = (change: () => void) =>
+    attempt<void>(({ onSuccess }) => {
+      forget();
+      change();
+      onSuccess();
+    });
   const done = (message: string) => {
     keepFocus();
     toast(message);
@@ -148,7 +156,6 @@ export function RegisterRoll({
   });
 
   const send = () => {
-    forget();
     const body = {
       sectionId,
       attendanceDate: day,
@@ -163,15 +170,20 @@ export function RegisterRoll({
     // The same send, after an answer that was lost, finds the first one done; a new reading or mark is another.
     const key = keyForSend(`${roster.dataUpdatedAt}:${JSON.stringify(body)}`);
     attempt<{ rosterCount: number }>(
-      (settled) => submit.mutate({ body, key }, rescuing(settled)),
+      (settled) => {
+        forget();
+        submit.mutate({ body, key }, rescuing(settled));
+      },
       ({ rosterCount }) => done(t('attendanceSubmitted', { count: rosterCount })),
     );
   };
 
   const save = () => {
-    forget();
     attempt(
-      (settled) => correct.mutate({ id: taken!.id, version: taken!.version, changes }, rescuing(settled)),
+      (settled) => {
+        forget();
+        correct.mutate({ id: taken!.id, version: taken!.version, changes }, rescuing(settled));
+      },
       () => done(t('attendanceCorrected')),
     );
   };
@@ -220,10 +232,11 @@ export function RegisterRoll({
                 onLeave={() => {
                   if (Object.keys(marks).length > 0) keep({ over: saying(roll), marks });
                 }}
-                onMark={(mark) => {
-                  forget();
-                  setMarked({ over: roll, marks: { ...marks, [student.studentEnrolmentId]: mark } });
-                }}
+                onMark={(mark) =>
+                  whenIdle(() =>
+                    setMarked({ over: roll, marks: { ...marks, [student.studentEnrolmentId]: mark } }),
+                  )
+                }
               />
             ))}
           </ul>
@@ -252,10 +265,7 @@ export function RegisterRoll({
                   <Button
                     variant="secondary"
                     aria-disabled={busy || undefined}
-                    onClick={() => {
-                      forget();
-                      setAsking(true);
-                    }}
+                    onClick={() => whenIdle(() => setAsking(true))}
                   >
                     {t('attendanceVoid')}
                   </Button>
