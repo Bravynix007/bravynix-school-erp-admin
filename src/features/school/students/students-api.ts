@@ -1,6 +1,6 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { getPage } from '@/lib/api/lists';
-import type { NewStudent, StudentChange } from './student-values';
+import type { GuardianChange, NewGuardian, NewStudent, StudentChange } from './student-values';
 import type {
   ClassCorrection,
   ClassroomStudent,
@@ -23,9 +23,10 @@ export interface StudentListQuery extends StudentFilter {
   q: string;
 }
 
-/** STU-01 to STU-12 and PRM-01. */
+/** STU-01 to STU-12, PRM-01 and GDN-02 to GDN-04. */
 export function createStudentsApi(client: ApiClient = api) {
   const one = (id: string) => `students/${encodeURIComponent(id)}`;
+  const guardian = (id: string) => `guardians/${encodeURIComponent(id)}`;
   /** A write whose answer comes with the second looks the server asked for. */
   async function written<T>(
     path: string,
@@ -74,6 +75,11 @@ export function createStudentsApi(client: ApiClient = api) {
       written<PromotionResult>('promotions', 'POST', promotion, idempotencyKey),
     deactivate: (id: string, reason: LeavingReason) =>
       client.data<unknown>(one(id), { method: 'DELETE', query: { reason } }),
+    addGuardian: (studentId: string, body: NewGuardian) =>
+      client.data<unknown>(`${one(studentId)}/guardians`, { method: 'POST', body }),
+    updateGuardian: (guardianId: string, body: GuardianChange) =>
+      client.data<unknown>(guardian(guardianId), { method: 'PATCH', body }),
+    removeGuardian: (guardianId: string) => client.data<unknown>(guardian(guardianId), { method: 'DELETE' }),
   };
 }
 
