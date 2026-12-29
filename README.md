@@ -14,7 +14,7 @@ The BravyNix School ERP **website**: the **Super Admin console** and the schools
   My details, and of the daily work the attendance register, a student's attendance calendar, the Diary, the
   Timetable (a teacher's own week, and the week of a section for those who arrange it) and Events and holidays
   (for Owners and Institution Admins: add, edit and delete, and for Owners move between the Society and an
-  Institution).
+  Institution), and for every role My Notes.
 
 One sign-in page serves everyone: email and a 6-digit code, and for a Super Admin the authenticator code too.
 

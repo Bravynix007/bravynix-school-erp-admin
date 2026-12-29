@@ -191,6 +191,26 @@ const upcomingEvents = [
     isHoliday: true,
   },
 ];
+/** Two notes as long as their words may be, with nowhere to break them; one is pinned and has no title. */
+const NOTES = [
+  {
+    id: 'n2',
+    title: null,
+    content: 'Chalkanddusters'.repeat(40),
+    isPinned: true,
+    createdAt: '2027-01-02T04:30:00.000Z',
+    updatedAt: '2027-01-03T04:30:00.000Z',
+  },
+  {
+    id: 'n1',
+    title: 'Parentteachermeeting'.repeat(13).slice(0, 255),
+    content: 'Bring the marks register.\nCall the bus driver.\n' + 'Registerofmarks'.repeat(30),
+    isPinned: false,
+    createdAt: '2027-01-01T04:30:00.000Z',
+    updatedAt: '2027-01-02T04:30:00.000Z',
+  },
+];
+
 /** An event and a holiday of a month, as long as their words may be, with nowhere to break them. */
 const EVENTS = [
   {
@@ -690,6 +710,7 @@ async function schoolApi(page: Page) {
     envelope(route.request().url().includes('holidays=true') ? EVENTS.slice(1) : EVENTS),
   );
   for (const event of EVENTS) await mockApi(page, `events/${event.id}`, () => envelope(event));
+  await mockApi(page, 'notes', () => envelope(NOTES));
   const inbox = { notices: [...NOTICES], categories: [] as object[] };
   const unread = () => inbox.notices.filter((notice) => !notice.isRead).length;
   await mockApi(page, 'notifications?*', (route) => {
@@ -843,6 +864,80 @@ test('the events of a month are reached from Home, narrowed to the holidays and 
   await expect(page).toHaveURL(/\/school\/events\/\?month=2027-01$/);
 });
 
+test('a teacher writes a note, pins it, changes it and deletes it', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { method: string; body: unknown }[] = [];
+  let held: (typeof NOTES)[number][] = [];
+  const written = (body: object) => ({ ...NOTES[1]!, id: 'n9', ...body });
+  await mockApi(page, 'notes', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as object;
+      sent.push({ method: 'POST', body });
+      held = [written(body)];
+      return envelope(held[0]);
+    }
+    return envelope(held);
+  });
+  await mockApi(page, 'notes/n9', (route) => {
+    const method = route.request().method();
+    const body = method === 'PATCH' ? (route.request().postDataJSON() as object) : null;
+    sent.push({ method, body });
+    if (method === 'DELETE') {
+      held = [];
+      return envelope({ id: 'n9' });
+    }
+    held = [{ ...held[0]!, ...body }];
+    return envelope(held[0]);
+  });
+
+  await page.goto('/school/notes/');
+  await expect(page.getByRole('heading', { name: 'No notes yet' })).toBeVisible();
+  await page.getByRole('link', { name: 'Add note' }).click();
+  await expect(page).toHaveTitle('New note · Bravynix ERP');
+  await page.getByRole('button', { name: 'Save' }).click();
+  // What is missing takes the keyboard.
+  await expect(page.getByRole('textbox', { name: /^Note/ })).toBeFocused();
+  await page.getByLabel('Title (optional)').fill('Trip');
+  await page.getByRole('textbox', { name: /^Note/ }).fill('Collect consent forms');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page).toHaveURL(/\/school\/notes\/$/);
+  expect(await axeViolations(page)).toEqual([]);
+  // The whole row opens the note.
+  await page
+    .getByRole('main')
+    .getByRole('listitem')
+    .click({ position: { x: 20, y: 60 } });
+  await expect(page).toHaveTitle('Note · Bravynix ERP');
+  await expect(page.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pin note' }).press('Enter');
+  // The button keeps the keyboard, under its new name.
+  await expect(page.getByRole('button', { name: 'Unpin note' })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('link', { name: 'Edit note' }).click();
+  await expect(page).toHaveTitle('Edit note · Bravynix ERP');
+  await page.getByLabel('Title (optional)').fill('');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Note' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(/\/school\/notes\/$/);
+  await expect(page.getByRole('heading', { name: 'No notes yet' })).toBeVisible();
+  expect(sent).toEqual([
+    { method: 'POST', body: { title: 'Trip', content: 'Collect consent forms' } },
+    { method: 'PATCH', body: { isPinned: true } },
+    { method: 'PATCH', body: { title: null, content: 'Collect consent forms' } },
+    { method: 'DELETE', body: null },
+  ]);
+});
+
 test('an Admin adds a holiday, changes it and deletes it', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-01-05T09:00:00+05:30'));
   const account = await schoolApi(page);
@@ -961,6 +1056,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Attendance',
     'Diary',
     'Events',
+    'My Notes',
     'Notifications',
     'Profile',
     'Institutions',
@@ -1069,6 +1165,7 @@ const SCHOOL_PAGES = {
     'events/edit/?id=e1',
     'events/edit/?id=e2',
   ],
+  own: ['notes', 'notes/view/?id=n1', 'notes/add', 'notes/edit/?id=n1'],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -1151,6 +1248,16 @@ for (const [width, height] of [
           if (path === 'events/edit/?id=e2') {
             await expect(page.getByRole('main').locator('fieldset')).toHaveCount(2);
           }
+          // Notes are measured with what they say.
+          if (path === 'notes') {
+            await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
+          }
+          if (path.startsWith('notes/view')) {
+            await expect(page.getByRole('main').getByRole('button')).toHaveCount(2);
+          }
+          if (path.startsWith('notes/edit')) {
+            await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(2);
+          }
           // A diary is measured with its entry.
           if (path.startsWith('diary')) {
             await expect(page.getByRole('main').getByRole('article')).toBeVisible();
@@ -1170,7 +1277,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(15);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(16);
         expect(await axeViolations(page)).toEqual([]);
       }
     });

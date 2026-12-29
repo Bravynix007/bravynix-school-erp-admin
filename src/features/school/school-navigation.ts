@@ -10,6 +10,7 @@ import {
   IconReceipt,
   IconClock,
   IconHome,
+  IconNote,
   IconNotebook,
   IconSchool,
   IconUserCircle,
@@ -33,6 +34,8 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
     { label: t('diaryTitle'), href: '/school/diary', icon: IconNotebook },
     { label: t('eventsTitle'), href: '/school/events', icon: IconCalendarStar },
   ] as const;
+  // The person's own, in every role (PRD 7.10).
+  const own = [{ label: t('notesTitle'), href: '/school/notes', icon: IconNote }] as const;
   if (roleCode === ROLE.teacherStaff) {
     everyone.splice(
       1,
@@ -41,9 +44,12 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       // A teacher's own week. An Owner or an Admin opens a section's, under its class.
       { label: t('timetableTitle'), href: '/school/timetable', icon: IconCalendarWeek },
       ...daily,
+      ...own,
     );
   } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
-    everyone.splice(1, 0, ...daily);
+    everyone.splice(1, 0, ...daily, ...own);
+  } else {
+    everyone.splice(1, 0, ...own);
   }
   const groups: NavGroup[] = [{ items: everyone }];
   if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {

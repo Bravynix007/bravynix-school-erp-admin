@@ -196,6 +196,8 @@ describe('the school frame and Profile', () => {
       ),
     ).toBe(roleCode === 4);
     const pages = schoolNavigation(inEnglish, roleCode).flatMap((group) => group.items);
+    // Notes are the person's own, in every role.
+    expect(pages.some((page) => page.href === '/school/notes')).toBe(true);
     for (const href of ['/school/attendance', '/school/diary']) {
       expect(pages.some((page) => page.href === href)).toBe(listed);
     }
@@ -230,6 +232,7 @@ describe('the school frame and Profile', () => {
       'Attendance',
       'Diary',
       'Events',
+      'My Notes',
       'Notifications',
       'Profile',
       'Institutions',
