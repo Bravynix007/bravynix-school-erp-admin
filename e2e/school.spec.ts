@@ -559,6 +559,32 @@ const spareBesideLastBox = (page: Page) =>
       return card.getBoundingClientRect().right - box.getBoundingClientRect().right;
     });
 
+// The school pages by area, so that each test stays within its time in the slowest browser.
+const SCHOOL_PAGES = {
+  account: ['home', 'notifications', 'notifications/settings', 'profile'],
+  setup: [
+    'institutions',
+    'institutions/view/?id=i1',
+    'institutions/new',
+    'institutions/edit/?id=i1',
+    'academic-years',
+    'period-timings',
+    'subjects',
+    'grade-bands',
+    'fee-receipt',
+    'classes',
+    'classes/sections?institution=i1&class=c11',
+  ],
+  students: [
+    'students',
+    // The longest class and section chosen, in the lists and in the chips that say what is applied.
+    'students?class=c11&section=s1',
+    'students/view/?id=st1',
+    'students/new?institution=i1',
+    'students/edit/?id=st1',
+  ],
+};
+
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
 for (const [width, height] of [
   [320, 800],
@@ -568,9 +594,7 @@ for (const [width, height] of [
   [1024, 800],
   [1280, 800],
 ] as const) {
-  test(`sign-in and the school pages fit a ${width} by ${height} screen in all four languages`, async ({
-    page,
-  }) => {
+  test(`sign-in fits a ${width} by ${height} screen in all four languages`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/login/');
     for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -598,55 +622,38 @@ for (const [width, height] of [
       expect(await overflow(page), `code step ${language} at ${width}`).toBeLessThanOrEqual(0);
       expect(await spareBesideLastBox(page), `code boxes ${language} at ${width}`).toBeGreaterThanOrEqual(0);
     }
-
-    const account = await schoolApi(page);
-    // An Owner, who sees every school page. The menu below is read as theirs too.
-    account.userType = 2;
-    account.activeContext = owner;
-    await page.unroute('http://localhost:3000/v1/auth/refresh');
-    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
-    for (const path of [
-      'home',
-      'notifications',
-      'notifications/settings',
-      'profile',
-      'institutions',
-      'institutions/view/?id=i1',
-      'institutions/new',
-      'institutions/edit/?id=i1',
-      'academic-years',
-      'period-timings',
-      'subjects',
-      'grade-bands',
-      'fee-receipt',
-      'classes',
-      'classes/sections?institution=i1&class=c11',
-      'students',
-      // The longest class and section chosen, in the lists and in the chips that say what is applied.
-      'students?class=c11&section=s1',
-      'students/view/?id=st1',
-      'students/new?institution=i1',
-      'students/edit/?id=st1',
-    ]) {
-      await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
-      for (const language of ['en', 'hi', 'kn', 'te']) {
-        await page.getByRole('banner').getByRole('combobox').selectOption(language);
-        await expect(page.locator('html')).toHaveAttribute('lang', language);
-        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
-        // The list's filters are as wide as their longest choice, so measure them once the choices are read.
-        if (path === 'students' || path.startsWith('students?')) {
-          await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
-        }
-        expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
-        expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
-      }
-    }
-    if (width < 1024) {
-      await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
-      expect(await axeViolations(page)).toEqual([]);
-    }
   });
+
+  for (const [area, paths] of Object.entries(SCHOOL_PAGES)) {
+    test(`the ${area} pages fit a ${width} by ${height} screen in all four languages`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      // An Owner, who sees every school page. The menu below is read as theirs too.
+      const account = await schoolApi(page);
+      account.userType = 2;
+      account.activeContext = owner;
+      await page.unroute('http://localhost:3000/v1/auth/refresh');
+      await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+      for (const path of paths) {
+        await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
+        for (const language of ['en', 'hi', 'kn', 'te']) {
+          await page.getByRole('banner').getByRole('combobox').selectOption(language);
+          await expect(page.locator('html')).toHaveAttribute('lang', language);
+          await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+          // The list's filters are as wide as their longest choice, so measure them once the choices are read.
+          if (path === 'students' || path.startsWith('students?')) {
+            await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
+          }
+          expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
+          expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
+        }
+      }
+      if (area === 'account' && width < 1024) {
+        await page.getByRole('banner').getByRole('button').first().click();
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
+        expect(await axeViolations(page)).toEqual([]);
+      }
+    });
+  }
 }
 
 const TEACHER_HOME = {
@@ -1306,6 +1313,7 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
   const born = page.getByLabel(/^Date of birth/);
   await born.focus();
   await page.keyboard.press('Backspace');
+  await expect.poll(() => born.evaluate((field: HTMLInputElement) => field.validity.badInput)).toBe(true);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(born).toHaveAccessibleDescription('Complete the date, or clear the field.');
   await born.fill('2015-04-09');

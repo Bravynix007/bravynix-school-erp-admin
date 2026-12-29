@@ -4,6 +4,7 @@ import type { Route } from 'next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PictureSection } from '@/components/shell/picture-section';
 import { Button } from '@/components/ui/button';
+import { DateField } from '@/components/ui/date-field';
 import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
@@ -247,10 +248,9 @@ export function StudentForm({
 
       <FormSection title={t('studentFormAdmission')}>
         <TextField label={t('studentAdmissionNo')} inputClassName="font-mono" {...bound('admissionNo')} />
-        <TextField
+        <DateField
           label={t('studentAdmissionDate')}
           hint={t('studentAdmissionDateHelper')}
-          type="date"
           name="admissionDate"
           min="2000-01-01"
           max="2100-12-31"
