@@ -1,7 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useServerErrors } from '@/components/shell/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,6 +16,7 @@ import type { MasterEntry } from '../masters/masters-api';
 import { PlaceFields } from '../masters/place-fields';
 import { useMasterEntries } from '../masters/use-masters';
 import { BOARD_CODES, boardName } from './board';
+import { FormSection } from '../form-section';
 import { WriteFailed } from '../write-failed';
 import { INSTITUTION_ERRORS } from './errors';
 import { valuesOf, type InstitutionValues } from './institution-values';
@@ -116,7 +117,7 @@ export function InstitutionForm({
         />
       ) : null}
 
-      <Section title={t('institutionFormBasics')}>
+      <FormSection title={t('institutionFormBasics')}>
         <TextField label={t('institutionName')} requiredMark className="sm:col-span-2" {...field('name')} />
         <TextField
           label={t('institutionCode')}
@@ -141,9 +142,9 @@ export function InstitutionForm({
           {...field('affiliationNumber')}
         />
         <TextField label={t('institutionGstin')} inputClassName="font-mono uppercase" {...field('gstin')} />
-      </Section>
+      </FormSection>
 
-      <Section title={t('institutionClassesOffered')}>
+      <FormSection title={t('institutionClassesOffered')}>
         <fieldset className="min-w-0 sm:col-span-2">
           <legend className="sr-only">{t('institutionClassesOffered')}</legend>
           {categories.length === 0 ? (
@@ -176,9 +177,9 @@ export function InstitutionForm({
             </p>
           ) : null}
         </fieldset>
-      </Section>
+      </FormSection>
 
-      <Section title={t('addressSection')}>
+      <FormSection title={t('addressSection')}>
         <TextField
           label={t('addressLine1')}
           requiredMark
@@ -208,9 +209,9 @@ export function InstitutionForm({
           inputClassName="font-mono"
           {...field('pincode', 'address.pincode')}
         />
-      </Section>
+      </FormSection>
 
-      <Section title={t('institutionContact')}>
+      <FormSection title={t('institutionContact')}>
         <TextField label={t('profileEmail')} type="email" className="sm:col-span-2" {...field('email')} />
         <TextField
           label={t('phoneCountryCode')}
@@ -227,7 +228,7 @@ export function InstitutionForm({
           onChange={(event) => change({ phoneNumber: event.target.value }, 'phone.number', 'phone')}
         />
         <TextField label={t('institutionTelephone')} type="tel" {...field('telephone')} />
-      </Section>
+      </FormSection>
 
       <div className="flex flex-wrap justify-end gap-3">
         <LinkButton href={cancelHref} variant="secondary">
@@ -238,14 +239,5 @@ export function InstitutionForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-6">
-      <h2 className="mb-4 text-h3 font-semibold">{title}</h2>
-      <div className="grid gap-5 sm:grid-cols-2">{children}</div>
-    </div>
   );
 }

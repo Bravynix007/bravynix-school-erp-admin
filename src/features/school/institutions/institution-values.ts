@@ -1,3 +1,4 @@
+import { DIAL_CODE, setOnly, typedPhone, typedText } from '../person-values';
 import type { Institution, InstitutionChange, InstitutionProfile, NewInstitution } from './types';
 
 /** The Institution form as typed: strings, empty where nothing is given. */
@@ -22,9 +23,6 @@ export interface InstitutionValues {
   classesOffered: string[];
 }
 
-/** India, which a new phone number starts with. */
-const DIAL_CODE = '91';
-
 export function valuesOf(institution?: Institution): InstitutionValues {
   const address = institution?.address;
   return {
@@ -48,26 +46,24 @@ export function valuesOf(institution?: Institution): InstitutionValues {
   };
 }
 
-const text = (typed: string) => typed.trim() || null;
-
 /** What the form holds, as the API names it, with `null` for what was left empty. */
 function profileOf(values: InstitutionValues): InstitutionProfile {
-  // People type a number with spaces, and its code with a plus. A code alone is no number.
-  const number = values.phoneNumber.replace(/\s/g, '');
+  const phone = typedPhone(values.phoneCountryCode, values.phoneNumber);
   return {
     name: values.name.trim(),
     classesOffered: values.classesOffered,
-    place: text(values.place),
+    place: typedText(values.place),
     boardCode: values.boardCode ? Number(values.boardCode) : null,
-    affiliationNumber: text(values.affiliationNumber),
-    gstin: text(values.gstin)?.toUpperCase() ?? null,
-    email: text(values.email),
-    telephone: text(values.telephone),
-    phone: number ? { countryCode: values.phoneCountryCode.replace(/[\s+]/g, ''), number } : null,
+    affiliationNumber: typedText(values.affiliationNumber),
+    gstin: typedText(values.gstin)?.toUpperCase() ?? null,
+    email: typedText(values.email),
+    telephone: typedText(values.telephone),
+    // A code alone is no number.
+    phone: phone.number ? phone : null,
     address: {
       line1: values.line1.trim(),
-      line2: text(values.line2),
-      pincode: text(values.pincode),
+      line2: typedText(values.line2),
+      pincode: typedText(values.pincode),
       countryId: values.countryId ?? null,
       stateId: values.stateId,
       cityId: values.cityId,
@@ -75,13 +71,10 @@ function profileOf(values: InstitutionValues): InstitutionProfile {
   };
 }
 
-const set = <T extends object>(fields: T): T =>
-  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)) as T;
-
 /** INS-02: what is set is sent; what is empty is left out. */
 export function newInstitution(values: InstitutionValues): NewInstitution {
   const profile = profileOf(values);
-  return { ...set(profile), address: set(profile.address), code: values.code.trim() };
+  return { ...setOnly(profile), address: setOnly(profile.address), code: values.code.trim() };
 }
 
 /** INS-04: every field the form holds, so that emptying one clears it. */

@@ -118,6 +118,7 @@ function student(overrides: Partial<Student> = {}): Student {
     ],
     identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
     status: 1,
+    version: 4,
     ...overrides,
   };
 }
@@ -215,6 +216,15 @@ describe('the list', () => {
     await userEvent.click(screen.getByRole('button', { name: /Asha Rao/ }));
 
     expect(router.push).toHaveBeenCalledWith('/school/students/view?id=st1');
+  });
+
+  it('offers to add a student to the Institution on screen', async () => {
+    show();
+
+    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
+      'href',
+      '/school/students/new?institution=i1',
+    );
   });
 
   it('is for Owners and Institution Admins', async () => {
@@ -398,6 +408,10 @@ describe('one student', () => {
     expect(screen.queryByText('Deactivated')).toBeNull();
     expect(screen.queryByText('Blocked')).toBeNull();
     expect(screen.getByRole('link', { name: 'Students' })).toHaveAttribute('href', '/school/students');
+    expect(screen.getByRole('link', { name: 'Edit student' })).toHaveAttribute(
+      'href',
+      '/school/students/edit?id=st1',
+    );
   });
 
   it('says when a student is deactivated, blocked and without contact details', async () => {
@@ -422,6 +436,7 @@ describe('one student', () => {
     show('one');
 
     expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit student' })).toBeNull();
     expect(screen.getByText('Blocked')).toBeInTheDocument();
     expect(screen.getByText(/No contact details are recorded/)).toBeInTheDocument();
     expect(screen.queryByText(/Roll/)).toBeNull();

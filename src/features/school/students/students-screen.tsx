@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
+import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { Pagination } from '@/components/ui/pagination';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -21,7 +22,7 @@ import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
-import { studentHref } from './student-href';
+import { newStudentHref, studentHref } from './student-href';
 import type { StudentSummary } from './types';
 import { useStudentList } from './use-students';
 
@@ -146,6 +147,11 @@ function Students({ institutionId }: { institutionId: string }) {
   const filtered = Object.values(filter).some((value) => value !== '');
   return (
     <>
+      {list.data ? (
+        <div>
+          <LinkButton href={newStudentHref(institutionId)}>{t('studentsAddTitle')}</LinkButton>
+        </div>
+      ) : null}
       <FilterBar
         searchLabel={t('studentsSearchHint')}
         searchPlaceholder={t('studentsSearchHint')}

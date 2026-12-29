@@ -301,6 +301,7 @@ const PROFILE = {
   ],
   identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
   status: 1,
+  version: 1,
 };
 
 async function schoolApi(page: Page) {
@@ -622,6 +623,8 @@ for (const [width, height] of [
       'classes/sections?institution=i1&class=c11',
       'students',
       'students/view/?id=st1',
+      'students/new?institution=i1',
+      'students/edit/?id=st1',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -1231,6 +1234,78 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('venkat');
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
+});
+
+test('an Admin adds a student with a photo, then edits them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  await mockApi(page, 'students', (route) => {
+    sent.push(route.request().postDataJSON());
+    return { ...envelope(PROFILE), meta: { warnings: ['AADHAAR_EXISTS_IN_SOCIETY'] } };
+  });
+  await mockApi(page, 'students/st1', (route) => {
+    if (route.request().method() === 'PATCH') sent.push(route.request().postDataJSON());
+    return envelope(PROFILE);
+  });
+  await mockApi(page, 'files/uploads', () =>
+    envelope({
+      fileId: 'f7',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f7',
+        method: 'PUT',
+        fields: {},
+        headers: {},
+      },
+    }),
+  );
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f7', (route) =>
+    route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  );
+  await mockApi(page, 'files/f7/confirm', () => envelope({ id: 'f7' }));
+
+  await page.goto('/school/students/');
+  await page.getByRole('link', { name: 'Add student' }).click();
+  await expect(page).toHaveTitle('Add student · Bravynix ERP');
+  await page
+    .getByLabel('Student photo')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
+  await page
+    .getByLabel(/^First name/)
+    .first()
+    .fill('Asha');
+  await page
+    .getByLabel(/^Mobile/)
+    .first()
+    .fill('9000000001');
+  await page.getByRole('combobox', { name: /^Class/ }).selectOption('c6');
+  await page.getByRole('combobox', { name: /^Section/ }).selectOption('s6');
+  await page.getByLabel(/^Roll number/).fill('12');
+  const guardian = page.getByRole('group', { name: 'Guardian 1' });
+  await guardian.getByLabel(/^First name/).fill('Meena');
+  await guardian.getByRole('combobox', { name: /^Relation/ }).selectOption('2');
+  await guardian.getByLabel(/^Mobile/).fill('9000000003');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/added Another Institution of the Society holds/)).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Students' })).toBeVisible();
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('link', { name: 'Edit student' }).click();
+  await expect(page).toHaveTitle('Edit student · Bravynix ERP');
+  await page.getByLabel(/^Nationality/).fill('Nepali');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/ saved$/)).toBeVisible();
+  await expect(page).toHaveURL(/students\/view\/\?id=st1/);
+
+  expect(sent).toMatchObject([
+    { institutionId: 'i1', firstName: 'Asha', photoFileId: 'f7', enrolment: { sectionId: 's6' } },
+    { version: 1, nationality: 'Nepali' },
+  ]);
 });
 
 test('an Admin previews the fee receipt and saves what it shows', async ({ page }) => {
