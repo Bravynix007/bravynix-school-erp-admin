@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
+import { DateField } from '@/components/ui/date-field';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
@@ -152,9 +153,8 @@ export function MoveDialog({
           {correcting ? (
             <p className="text-caption text-ink-secondary">{t('studentMoveCorrectHelper')}</p>
           ) : (
-            <TextField
+            <DateField
               label={t('studentMoveFrom')}
-              type="date"
               name="effectiveDate"
               hint={t('studentMoveFromHelper')}
               min={placement.startDate}
