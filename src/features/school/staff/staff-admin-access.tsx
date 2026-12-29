@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { StatusChip } from '@/components/ui/status-chip';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { fullName } from '../display-name';
@@ -53,6 +54,8 @@ export function StaffAdminAccess({ member }: { member: StaffMember }) {
   // What was asked, held so that the question keeps its words while the record behind it changes.
   const [asked, setAsked] = useState<Change | null>(null);
   const [open, setOpen] = useState(false);
+  // What was asked can take the row away, such as an Institution the member is no longer at, and the keyboard with it.
+  const [card, rescue] = useFocusIfLost<HTMLDivElement>();
   const name = fullName(member);
   // The Institution a change is on its way to, or was refused at.
   const last = change.variables?.institutionId;
@@ -73,6 +76,10 @@ export function StaffAdminAccess({ member }: { member: StaffMember }) {
 
   const confirm = () => {
     const { institution, grant } = asked!;
+    const close = () => {
+      setOpen(false);
+      rescue();
+    };
     attempt(
       // Refused or done, the question is over: a refusal is said on the card, over how things now are.
       (settled) =>
@@ -81,80 +88,82 @@ export function StaffAdminAccess({ member }: { member: StaffMember }) {
           {
             onSuccess: settled.onSuccess,
             onError: () => {
-              setOpen(false);
+              close();
               settled.onError();
             },
           },
         ),
       () => {
-        setOpen(false);
+        close();
         toast(t(grant ? 'staffAdminGranted' : 'staffAdminRevoked', { name, institution: institution.name }));
       },
     );
   };
 
   return (
-    <ReadCard title={t('staffAdminTitle')} helper={t('staffAdminHelper')} read={read}>
-      {at?.length === 0 ? (
-        <p className="text-body">{t('staffAdminEmpty')}</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-line">
-          {at?.map((institution) => {
-            const admin = held.data?.includes(institution.id) === true;
-            const nameId = `${id}-${institution.id}`;
-            return (
-              <li
-                key={institution.id}
-                aria-labelledby={nameId}
-                className="flex flex-col items-start gap-2 py-3 first:pt-0 last:pb-0"
-              >
-                <p id={nameId} className="text-label font-medium wrap-anywhere">
-                  {institution.name}
-                </p>
-                {admin ? (
-                  <StatusChip tone="info" label={t('staffAdminIs')} />
-                ) : (
-                  <p className="text-caption text-ink-secondary">{t('staffAdminIsNot')}</p>
-                )}
-                {last === institution.id ? refusal : null}
-                <Button
-                  variant="secondary"
-                  wrap
-                  aria-describedby={nameId}
-                  // One change at a time: a second would be asked on top of an answer not yet read.
-                  aria-disabled={change.isPending && last !== institution.id}
-                  loading={change.isPending && last === institution.id}
-                  onClick={() => {
-                    change.reset();
-                    setAsked({ institution, grant: !admin });
-                    setOpen(true);
-                  }}
+    <div ref={card} tabIndex={-1} className="rounded-md">
+      <ReadCard title={t('staffAdminTitle')} helper={t('staffAdminHelper')} read={read}>
+        {at?.length === 0 ? (
+          <p className="text-body">{t('staffAdminEmpty')}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {at?.map((institution) => {
+              const admin = held.data?.includes(institution.id) === true;
+              const nameId = `${id}-${institution.id}`;
+              return (
+                <li
+                  key={institution.id}
+                  aria-labelledby={nameId}
+                  className="flex flex-col items-start gap-2 py-3 first:pt-0 last:pb-0"
                 >
-                  {t(admin ? 'staffAdminRevokeAction' : 'staffAdminGrantAction')}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {/* An Institution they are no longer at has no row, so what was refused there is said here. */}
-      {listed ? null : refusal}
-      {asked ? (
-        <ConfirmDialog
-          open={open}
-          tone={asked.grant ? 'primary' : 'danger'}
-          title={t(asked.grant ? 'staffAdminGrantTitle' : 'staffAdminRevokeTitle', {
-            name,
-            institution: asked.institution.name,
-          })}
-          consequence={t(asked.grant ? 'staffAdminGrantMessage' : 'staffAdminRevokeMessage')}
-          confirmLabel={t(asked.grant ? 'staffAdminGrantAction' : 'staffAdminRevokeAction')}
-          cancelLabel={t('cancel')}
-          loading={change.isPending}
-          onCancel={() => setOpen(false)}
-          onConfirm={confirm}
-        />
-      ) : null}
-    </ReadCard>
+                  <p id={nameId} className="text-label font-medium wrap-anywhere">
+                    {institution.name}
+                  </p>
+                  {admin ? (
+                    <StatusChip tone="info" label={t('staffAdminIs')} />
+                  ) : (
+                    <p className="text-caption text-ink-secondary">{t('staffAdminIsNot')}</p>
+                  )}
+                  {last === institution.id ? refusal : null}
+                  <Button
+                    variant="secondary"
+                    wrap
+                    aria-describedby={nameId}
+                    // One change at a time: a second would be asked on top of an answer not yet read.
+                    aria-disabled={change.isPending && last !== institution.id}
+                    loading={change.isPending && last === institution.id}
+                    onClick={() => {
+                      change.reset();
+                      setAsked({ institution, grant: !admin });
+                      setOpen(true);
+                    }}
+                  >
+                    {t(admin ? 'staffAdminRevokeAction' : 'staffAdminGrantAction')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {/* An Institution they are no longer at has no row, so what was refused there is said here. */}
+        {listed ? null : refusal}
+        {asked ? (
+          <ConfirmDialog
+            open={open}
+            tone={asked.grant ? 'primary' : 'danger'}
+            title={t(asked.grant ? 'staffAdminGrantTitle' : 'staffAdminRevokeTitle', {
+              name,
+              institution: asked.institution.name,
+            })}
+            consequence={t(asked.grant ? 'staffAdminGrantMessage' : 'staffAdminRevokeMessage')}
+            confirmLabel={t(asked.grant ? 'staffAdminGrantAction' : 'staffAdminRevokeAction')}
+            cancelLabel={t('cancel')}
+            loading={change.isPending}
+            onCancel={() => setOpen(false)}
+            onConfirm={confirm}
+          />
+        ) : null}
+      </ReadCard>
+    </div>
   );
 }
