@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type * as MeModule from '@/lib/auth/me';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { createImportsApi } from '../imports/imports-api';
 import type { ImportRun, RowMistake } from '../imports/types';
 import { StudentImportScreen } from './student-import-screen';
@@ -481,6 +481,55 @@ describe('a start the server does not take', () => {
     await press('Add 10 students');
     expect(await banner()).toHaveTextContent('This academic year is not active.');
     expect(screen.getByRole('button', { name: 'Add 10 students' })).toBeEnabled();
+  });
+
+  it('says that the file is not ready, until another is chosen', async () => {
+    api.start.mockRejectedValue(refused(409, 'FILE_NOT_READY'));
+    await chosen();
+    await press('Check file');
+    expect(await banner()).toHaveTextContent(inEnglish('errorImportFileNotReady'));
+
+    await choose(csv('corrected.csv'));
+    await waitFor(() => expect(checkButton()).toBeEnabled());
+    expect(noBanner()).toEqual([]);
+  });
+
+  it('names the second run as adding, not checking', async () => {
+    api.get.mockResolvedValueOnce(run());
+    api.get.mockResolvedValue(run({ checkOnly: false, runStatus: 1 }));
+    await chosen();
+    await press('Check file');
+    await card('All 10 rows are ready');
+
+    await press('Add 10 students');
+
+    expect(await card(inEnglish('importAddingStudentsTitle'))).toBeInTheDocument();
+  });
+
+  it('keeps the form when the years cannot be read again', async () => {
+    await chosen();
+    years.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+
+    // What a read settles to is told to the screen on the next tick.
+    await act(async () => {
+      await queryClient.invalidateQueries();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+
+    expect(year().value).toBe('y1');
+    expect(checkButton()).toBeEnabled();
+  });
+
+  it.each(['UPLOAD_NOT_FOUND', 'UPLOAD_FAILED'])('offers to send the file again after %s', async (code) => {
+    upload.mockRejectedValueOnce(refused(422, code));
+    show();
+    await screen.findByRole('button', { name: 'Check file' });
+    await choose(csv());
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(checkButton()).toBeEnabled());
+    expect(upload).toHaveBeenCalledTimes(2);
   });
 
   it('sends one start for a double click', async () => {

@@ -8,7 +8,7 @@ import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
 import type { RoleContext } from '@/lib/auth/auth-api';
 import type * as MeModule from '@/lib/auth/me';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { OwnRecordScreen } from './own-record-screen';
 import { createStaffApi } from './staff-api';
 import { member, summary } from '@/test/staff';
@@ -66,10 +66,15 @@ const page = (items: StaffSummary[]) => ({
 
 const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
 
-function show(screenOf: 'list' | 'one' | 'own' = 'list') {
-  if (screenOf === 'one') window.history.replaceState(null, '', '/school/staff/view?id=m1');
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+function show(
+  screenOf: 'list' | 'one' | 'own' = 'list',
+  {
+    id = 'm1',
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  }: { id?: string; queryClient?: QueryClient } = {},
+) {
+  if (screenOf === 'one') window.history.replaceState(null, '', `/school/staff/view?id=${id}`);
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>
@@ -84,7 +89,15 @@ function show(screenOf: 'list' | 'one' | 'own' = 'list') {
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { reread: () => act(() => queryClient.invalidateQueries()) };
+  return {
+    unmount: view.unmount,
+    // What a read settles to is told to the screen on the next tick.
+    reread: () =>
+      act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve));
+      }),
+  };
 }
 
 const table = () => screen.findByRole('table', { name: 'Teachers / Staff' });
@@ -252,6 +265,50 @@ describe('a staff profile', () => {
     expect(
       await screen.findByText('This staff member could not be found. They may have been deactivated.'),
     ).toBeInTheDocument();
+  });
+
+  it('offers to change a photo there is, and says nothing of uploading while it is taken off', async () => {
+    api.get.mockResolvedValue(member({ photoFileId: 'f1' }));
+    api.setPhoto.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await opened();
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeInTheDocument();
+
+    await press('Remove photo');
+
+    await waitFor(() => expect(api.setPhoto).toHaveBeenCalledWith('m1', null));
+    expect(screen.queryByText('Uploading photo')).not.toBeInTheDocument();
+  });
+
+  it('marks the primary contact and no other', async () => {
+    show('one');
+    await opened();
+    const contact = (name: RegExp) => screen.getByRole('heading', { level: 3, name }).closest('li')!;
+    expect(contact(/^Arun/)).toHaveTextContent('Primary');
+    expect(contact(/^Latha/)).not.toHaveTextContent('Primary');
+  });
+
+  it('keeps the record, with a warning, when reading it again fails', async () => {
+    const { reread } = show('one');
+    await opened();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+  });
+
+  it('does not show one member while the next is read', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = show('one', { queryClient });
+    await opened();
+    first.unmount();
+    api.get.mockReturnValue(new Promise(() => {}));
+
+    show('one', { id: 'm2', queryClient });
+
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
   });
 
   it('blocks their access after asking, and offers to restore it', async () => {

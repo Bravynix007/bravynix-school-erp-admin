@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -7,7 +7,7 @@ import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
 import { member } from '@/test/staff';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { StaffAddScreen } from './staff-add-screen';
 import { createStaffApi } from './staff-api';
 import { StaffEditScreen } from './staff-edit-screen';
@@ -44,9 +44,11 @@ const refused = (status: number, code: string, fields: [string, string][] = []) 
     fields.map(([field, message]) => ({ field, code: 'INVALID_VALUE', message })),
   );
 
-function show(screenOf: 'add' | 'edit') {
+function show(
+  screenOf: 'add' | 'edit',
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   if (screenOf === 'edit') window.history.replaceState(null, '', '/school/staff/edit?id=m1');
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
@@ -126,7 +128,7 @@ describe('adding staff', () => {
     await userEvent.selectOptions(field(/^Employment type/), '2');
     await type(/^Joining date/, '2020-06-01');
     await press('Add education');
-    await type(/^Degree/, 'B.Ed', row('Education 1'));
+    await type(/^Degree/, ' B.Ed ', row('Education 1'));
     await type(/^Specialization/, 'Mathematics', row('Education 1'));
     await type(/^Year of passing/, '2a0-1 2', row('Education 1'));
     await press('Add emergency contact');
@@ -398,6 +400,103 @@ describe('editing staff', () => {
       await screen.findByText('This staff member could not be found. They may have been deactivated.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the edit page and its reads', () => {
+  const pending = () => new Promise<never>(() => {});
+  const listOf = (type: string) => masters.getMockImplementation()!({ type });
+  const without = (held: string) => {
+    const lists = masters.getMockImplementation()!;
+    masters.mockImplementation((list: { type: string }) => (list.type === held ? pending() : lists(list)));
+  };
+
+  it.each(['class-categories', 'designations'])('waits for the %s before it shows the form', async (type) => {
+    without(type);
+    show('edit');
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it.each(['class-categories', 'designations'])(
+    'reads the %s again when they could not be read',
+    async (type) => {
+      const entries = await listOf(type);
+      const lists = masters.getMockImplementation()!;
+      let failures = 1;
+      masters.mockImplementation(async (list: { type: string }) => {
+        if (list.type !== type) return lists(list);
+        if (failures-- > 0) throw refused(500, 'INTERNAL');
+        return entries;
+      });
+      show('edit');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+    },
+  );
+
+  it('starts from a fresh read, though the record was just read', async () => {
+    // As the app holds what it reads: fresh for a while.
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    queryClient.setQueryData(['school', 'staff', 'one', 'm1'], member({ firstName: 'Earlier' }));
+
+    show('edit', queryClient);
+
+    await screen.findByRole('button', { name: 'Save' });
+    expect(field(/^First name/)).toHaveValue('Meera');
+  });
+
+  it('has the list read again after an edit', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = ['school', 'staff', 'list', 'another'];
+    queryClient.setQueryData(list, []);
+    show('edit', queryClient);
+    await screen.findByRole('button', { name: 'Save' });
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(false);
+
+    await save();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await waitFor(() => expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true));
+  });
+
+  it('says a refused state under it', async () => {
+    api.update.mockRejectedValue(
+      refused(400, 'VALIDATION_FAILED', [['address.stateId', 'Choose a state of the country.']]),
+    );
+    await opened('edit');
+
+    await save();
+
+    await waitFor(() =>
+      expect(field(/^State/)).toHaveAccessibleDescription('Choose a state of the country.'),
+    );
+    // Said there alone, not above the buttons too.
+    expect(screen.queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+  });
+
+  it('shows the state chosen as loading until the states arrive', async () => {
+    without('states');
+    await opened('edit');
+
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: /^State/ })).toHaveDisplayValue(
+      inEnglish('loading'),
+    );
+  });
+
+  it('saves a member who has no email', async () => {
+    api.get.mockResolvedValue(member({ person: { id: 'p9', email: '' } }));
+    await opened('edit');
+
+    await save();
+
+    await saved();
   });
 });
 
