@@ -4,6 +4,7 @@ import {
   IconCalendarEvent,
   IconChalkboard,
   IconChartBar,
+  IconReceipt,
   IconClock,
   IconHome,
   IconSchool,
@@ -33,6 +34,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
         { label: t('timeSlotsTitle'), href: '/school/period-timings', icon: IconClock },
         { label: t('subjectsTitle'), href: '/school/subjects', icon: IconBook },
         { label: t('gradeBandsTitle'), href: '/school/grade-bands', icon: IconChartBar },
+        { label: t('feeReceiptTitle'), href: '/school/fee-receipt', icon: IconReceipt },
         { label: t('classesTitle'), href: '/school/classes', icon: IconChalkboard },
       ],
     });
