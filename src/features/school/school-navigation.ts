@@ -1,4 +1,11 @@
-import { IconBell, IconCalendarEvent, IconHome, IconSchool, IconUserCircle } from '@tabler/icons-react';
+import {
+  IconBell,
+  IconCalendarEvent,
+  IconClock,
+  IconHome,
+  IconSchool,
+  IconUserCircle,
+} from '@tabler/icons-react';
 import type { NavGroup } from '@/config/navigation';
 import { ROLE } from '@/lib/auth/me';
 import type { Translate } from '@/words/words';
@@ -20,6 +27,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       items: [
         { label: t('institutionsTitle'), href: '/school/institutions', icon: IconSchool },
         { label: t('academicYearsTitle'), href: '/school/academic-years', icon: IconCalendarEvent },
+        { label: t('timeSlotsTitle'), href: '/school/period-timings', icon: IconClock },
       ],
     });
   }

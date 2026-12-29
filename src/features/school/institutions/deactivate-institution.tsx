@@ -3,11 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
+import { DeactivateDialog } from '../deactivate-dialog';
 import { useSchoolToast } from '../toast';
-import { WriteFailed } from '../write-failed';
 import { INSTITUTION_ERRORS } from './errors';
 import type { Institution } from './types';
 import { useDeactivateInstitution } from './use-institutions';
@@ -43,19 +42,17 @@ export function DeactivateInstitution({ institution }: { institution: Institutio
       >
         {t('institutionDeactivate')}
       </Button>
-      <ConfirmDialog
+      <DeactivateDialog
         open={asking}
-        tone="danger"
         title={t('institutionDeactivateTitle', { name: institution.name })}
         consequence={t('institutionDeactivateMessage')}
         confirmLabel={t('institutionDeactivate')}
-        cancelLabel={t('cancel')}
-        loading={deactivate.isPending}
+        pending={deactivate.isPending}
+        error={deactivate.error}
+        words={INSTITUTION_ERRORS}
         onConfirm={confirm}
         onCancel={() => setAsking(false)}
-      >
-        {deactivate.isError ? <WriteFailed error={deactivate.error} words={INSTITUTION_ERRORS} /> : null}
-      </ConfirmDialog>
+      />
     </>
   );
 }

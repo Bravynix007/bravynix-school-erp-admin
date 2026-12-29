@@ -16,5 +16,7 @@
   "webChildFeesOnly": "{child} ಶಾಲೆ ಬಿಟ್ಟಿದ್ದಾರೆ. ಶುಲ್ಕವನ್ನು ಫೋನ್ ಆ್ಯಪ್‌ನಲ್ಲಿ ನೋಡಬಹುದು.",
   "webBreadcrumb": "ಬ್ರೆಡ್‌ಕ್ರಂಬ್",
   "webDates": "ದಿನಾಂಕಗಳು",
-  "webActions": "ಕ್ರಿಯೆಗಳು"
+  "webActions": "ಕ್ರಿಯೆಗಳು",
+  "webPeriod": "ಅವಧಿ",
+  "webTime": "ಸಮಯ"
 }
