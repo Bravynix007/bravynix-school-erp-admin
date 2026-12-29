@@ -1,15 +1,18 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { DateField } from '@/components/ui/date-field';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
+import { ApiError } from '@/lib/api/api-error';
 import { formProblems } from '@/lib/api/field-errors';
 import { halfTypedDates } from '@/lib/dom/half-typed';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import type { AcademicYear } from '../academic-years/types';
+import { yearsKey } from '../academic-years/use-academic-years';
 import { SaveRefused } from '../save-refused';
 import { useSchoolToast } from '../toast';
 import { useSchoolForm } from '../use-school-form';
@@ -47,6 +50,18 @@ export function ExamDialog({
     endDate: exam?.endDate ?? '',
   }));
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, examFieldWords);
+  const queryClient = useQueryClient();
+
+  /**
+   * A year refused as deactivated is read again, so that it stops being offered. Only once the dialog is closed: read
+   * at once, a year picked above would fall out and take the dialog and its words with it.
+   */
+  const close = () => {
+    if (save.error instanceof ApiError && save.error.code === 'REFERENCE_INACTIVE') {
+      void queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) });
+    }
+    onClose();
+  };
 
   const field = (key: keyof typeof fields) => ({
     name: key,
@@ -98,7 +113,7 @@ export function ExamDialog({
       submitLabel={t('examSave')}
       dismissLabel={t('cancel')}
       write={{ pending: save.isPending, error: null }}
-      onClose={onClose}
+      onClose={close}
       onSubmit={submit}
     >
       <div ref={body} className="flex flex-col gap-4">
@@ -112,7 +127,7 @@ export function ExamDialog({
         <DateField label={t('examStart')} {...days} {...field('startDate')} />
         <DateField label={t('examEnd')} {...days} {...field('endDate')} />
       </div>
-      <SaveRefused error={form.error} fields={FIELDS} words={EXAM_ERRORS} onBackToList={onClose} />
+      <SaveRefused error={form.error} fields={FIELDS} words={EXAM_ERRORS} onBackToList={close} />
     </FormDialog>
   );
 }

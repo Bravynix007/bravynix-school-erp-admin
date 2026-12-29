@@ -278,6 +278,24 @@ describe('adding an exam', () => {
     expect(await dialog().findByText(inEnglish('errorExamYearInactive'))).toBeInTheDocument();
   });
 
+  it('stops offering a year refused as deactivated, once the dialog is closed', async () => {
+    api.create.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    window.history.replaceState(null, '', '/school/exams?year=y1');
+    await openAdd();
+    await fill({ start: '2025-12-01', end: '2025-12-05' });
+    years.mockResolvedValue([NOW]);
+    await save();
+    expect(await dialog().findByText(inEnglish('errorExamYearInactive'))).toBeInTheDocument();
+    // Still on the year that was picked, with what was typed.
+    expect(field('examName')).toHaveValue('Term 2');
+    expect(years).toHaveBeenCalledOnce();
+
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+    await waitFor(() => expect(yearSelect()).toHaveValue('y2'));
+    expect(within(yearSelect()).queryByRole('option', { name: '2025-26' })).not.toBeInTheDocument();
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('i1', undefined));
+  });
+
   it('adds one exam on a double press', async () => {
     api.create.mockReturnValue(new Promise(() => {}));
     await openAdd();
