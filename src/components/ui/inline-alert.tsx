@@ -24,10 +24,11 @@ export function InlineAlert({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex items-center gap-3 rounded-md px-4 py-3 text-body', style.box)}
+      className={cn('flex flex-wrap items-center gap-3 rounded-md px-4 py-3 text-body', style.box)}
     >
       {style.icon}
-      <div className="flex-1 text-ink">{children}</div>
+      {/* The words ask for some width, so that with little room the action goes below them instead of squeezing them. */}
+      <div className="min-w-0 grow basis-40 wrap-anywhere text-ink">{children}</div>
       {action}
     </div>
   );

@@ -44,7 +44,8 @@ export function ErrorBanner({
       ) : (
         <IconAlertTriangle size={18} aria-hidden="true" className="shrink-0" />
       )}
-      <div className="min-w-0 flex-1 text-ink">
+      {/* The words ask for some width, so that with little room the action goes below them instead of squeezing them. */}
+      <div className="min-w-0 grow basis-40 text-ink">
         <p>{message}</p>
         {code || requestId ? (
           <p className="mt-1 flex flex-wrap items-center gap-2 text-caption text-ink-secondary">

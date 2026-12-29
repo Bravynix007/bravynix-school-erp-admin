@@ -14,7 +14,7 @@ import { fullName } from '../display-name';
 import { relationName } from '../person-names';
 import { useSchoolToast } from '../toast';
 import { GUARDIAN_ERRORS } from './errors';
-import { GuardianDialog } from './guardian-dialog';
+import { GuardianDialog, type Reloaded } from './guardian-dialog';
 import { MAX_GUARDIANS } from './student-values';
 import type { Guardian, Student } from './types';
 import { useRemoveGuardian } from './use-students';
@@ -50,14 +50,15 @@ export function StudentGuardians({
     // The button that opened it may be gone.
     onClosed();
   };
-  /** Starts the change again from what is stored now; false when that could not be read. */
-  const reload = async (id: string) => {
+  /** Starts the change again from what is stored now. */
+  const reload = async (id: string): Promise<Reloaded> => {
     const read = await readAgain();
-    if (!read.isSuccess) return false;
-    const guardian = read.data.guardians.find((one) => one.id === id);
-    if (guardian) setOpen({ dialog: 'edit', guardian });
-    else close();
-    return true;
+    if (!read.isSuccess) return 'unread';
+    // The guardians of a deactivated student are not changed.
+    const guardian = read.data.status === 1 ? read.data.guardians.find((one) => one.id === id) : undefined;
+    if (!guardian) return 'gone';
+    setOpen({ dialog: 'edit', guardian });
+    return 'read';
   };
   return (
     <DetailCard title={t('studentFormGuardians')}>

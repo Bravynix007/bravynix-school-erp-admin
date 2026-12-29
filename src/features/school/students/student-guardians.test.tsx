@@ -494,17 +494,29 @@ describe('changing a guardian', () => {
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toBeEnabled());
   });
 
-  it('closes on Reload when someone else removed them', async () => {
+  it.each([
+    ['someone else removed them', () => student([guardian()])],
+    ['the student was deactivated', () => ({ ...student([guardian(), ravi]), status: 0 as const })],
+  ])('says on Reload that there is nothing to change when %s', async (_, now) => {
     api.updateGuardian.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
     await show();
     await press('Edit Ravi Rao');
-    api.get.mockResolvedValue(student([guardian()]));
+    api.get.mockResolvedValue(now());
     await press('Save', dialog());
 
     await userEvent.click(await within(dialog()).findByRole('button', { name: 'Reload' }));
 
+    expect(
+      await within(dialog()).findByText('This guardian or student is no longer available.'),
+    ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: 'Reload' })).toBeNull();
+    expect(within(dialog()).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+    // Reload had the keyboard, which stays in the dialog.
+    await waitFor(() => expect(dialog()).toContainElement(document.activeElement as HTMLElement));
+    await press('Save', dialog());
+    expect(api.updateGuardian).toHaveBeenCalledOnce();
+    await press('Cancel', dialog());
     await dialogGone();
-    expect(screen.queryByRole('heading', { level: 3, name: 'Ravi Rao' })).toBeNull();
   });
 });
 

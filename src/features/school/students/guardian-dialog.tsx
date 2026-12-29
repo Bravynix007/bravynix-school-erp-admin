@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formProblems, onlyFields } from '@/lib/api/field-errors';
 import { ApiError } from '@/lib/api/api-error';
 import { reveal } from '@/lib/dom/reveal';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { fullName } from '../display-name';
@@ -41,6 +42,12 @@ const FIELDS = new Set([
   'occupation',
 ]);
 
+/** What Reload found: the guardian as they are now, that there is none to change any more, or nothing at all. */
+export type Reloaded = 'read' | 'gone' | 'unread';
+
+/** What a change of a guardian who is gone would be answered with. */
+const GONE = new ApiError(404, 'NOT_FOUND', 'Not found', '');
+
 /** Adds a guardian to a student (GDN-02), or changes the one `held` (GDN-03). */
 export function GuardianDialog({
   studentId,
@@ -52,8 +59,8 @@ export function GuardianDialog({
   /** The guardian as they were when the change was asked for; none when one is added. */
   held?: Guardian;
   onClose: () => void;
-  /** Starts again from the record as it is now, after someone else saved first; false when it could not be read. */
-  onReload: () => Promise<boolean>;
+  /** Starts again from the record as it is now, after someone else saved first. */
+  onReload: () => Promise<Reloaded>;
 }) {
   const t = useWords();
   const toast = useSchoolToast();
@@ -64,7 +71,9 @@ export function GuardianDialog({
   const [values, setValues] = useState(() => (held ? guardianValues(held) : newGuardian(0)));
   const [asking, setAsking] = useState(false);
   const [reading, setReading] = useState(false);
-  const [unread, setUnread] = useState(false);
+  const [reloaded, setReloaded] = useState<Reloaded>();
+  // Where the keyboard goes when Reload, which had it, is no longer offered.
+  const [refusal, keepFocus] = useFocusIfLost<HTMLDivElement>();
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, GUARDIAN_ERRORS);
   const edit = (patch: Partial<GuardianValues>, ...fields: string[]) => {
     setValues((now) => ({ ...now, ...patch }));
@@ -89,14 +98,17 @@ export function GuardianDialog({
     );
 
   const reload = async () => {
-    setUnread(false);
+    setReloaded(undefined);
     setReading(true);
-    const read = await onReload();
+    const found = await onReload();
     setReading(false);
-    setUnread(!read);
+    setReloaded(found);
+    if (found === 'gone') keepFocus();
   };
 
-  const conflict = form.error instanceof ApiError && form.error.code === 'VERSION_CONFLICT';
+  const gone = reloaded === 'gone';
+  const error = gone ? GONE : form.error;
+  const conflict = error instanceof ApiError && error.code === 'VERSION_CONFLICT';
   return (
     <>
       <FormDialog
@@ -105,6 +117,7 @@ export function GuardianDialog({
         dismissLabel={t('cancel')}
         // Nothing is sent or closed while the record is read again: what is held is out of date.
         write={{ pending: save.isPending || reading, error: null }}
+        submitDisabled={gone}
         onClose={onClose}
         onSubmit={() => {
           if (!form.accept(formProblems(guardianProblems(t, values)))) return;
@@ -121,20 +134,22 @@ export function GuardianDialog({
             onEmergency={(isEmergencyContact) => edit({ isEmergencyContact })}
           />
         </div>
-        {form.error && !onlyFields(form.error, FIELDS) ? (
-          <WriteFailed
-            error={form.error}
-            words={GUARDIAN_ERRORS}
-            action={
-              conflict ? (
-                <Button variant="secondary" size="sm" loading={reading} onClick={() => void reload()}>
-                  {t('institutionReload')}
-                </Button>
-              ) : undefined
-            }
-          />
+        {error && !onlyFields(error, FIELDS) ? (
+          <div ref={refusal} tabIndex={-1} className="rounded-md">
+            <WriteFailed
+              error={error}
+              words={GUARDIAN_ERRORS}
+              action={
+                conflict ? (
+                  <Button variant="secondary" size="sm" loading={reading} onClick={() => void reload()}>
+                    {t('institutionReload')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
         ) : null}
-        {unread ? (
+        {reloaded === 'unread' ? (
           <div ref={reveal}>
             <RefreshFailed />
           </div>

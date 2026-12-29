@@ -1990,6 +1990,32 @@ test('an Admin adds a guardian, moves their login and removes them', async ({ pa
   ]);
 });
 
+test('on a narrow phone, Reload goes under the words that say someone else saved first', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'guardians/g1', () => failure(409, 'VERSION_CONFLICT'), 409);
+  await page.goto('/school/students/view/?id=st1');
+  // Telugu has the longest words here.
+  await page.getByRole('banner').getByRole('combobox').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  await page
+    .getByRole('main')
+    .locator(`button[aria-label$="${'Meena'.repeat(10)}"]`)
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('button[type="submit"]').click();
+  const banner = dialog.getByRole('alert');
+  const words = await banner.locator('p').first().boundingBox();
+  const reload = await banner.getByRole('button').boundingBox();
+  expect(reload!.y).toBeGreaterThanOrEqual(words!.y + words!.height);
+  // The words have the width of the box, not a sliver beside the button.
+  expect(words!.width).toBeGreaterThan(150);
+  expect(await banner.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('an Admin changes a student’s access, place and numbers, then deactivates them', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
