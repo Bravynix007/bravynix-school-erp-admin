@@ -7,6 +7,7 @@ import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formProblems } from '@/lib/api/field-errors';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
 import { addDays, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
@@ -31,12 +32,14 @@ const OUT_OF_DATE = new Set(['VERSION_CONFLICT', 'NOT_FOUND']);
 
 /** Adds an entry to a section's diary (DIA-02), or changes `entry` (DIA-03). */
 export function EntryDialog({
+  institutionId,
   sectionId,
   day,
   entry,
   onClose,
   onSaved,
 }: {
+  institutionId: string;
   sectionId: string;
   /** The day of the diary on screen, `YYYY-MM-DD`, which a new entry starts on. */
   day: string;
@@ -46,7 +49,7 @@ export function EntryDialog({
 }) {
   const t = useWords();
   const toast = useSchoolToast();
-  const subjects = useDiarySubjects(sectionId);
+  const subjects = useDiarySubjects(institutionId, sectionId);
   const save = useSaveEntry(sectionId);
   const attempt = useGuardedWrite();
   const today = todayIst();
@@ -105,6 +108,7 @@ export function EntryDialog({
         {ready ? (
           <>
             <Select
+              ref={focusOnArrival}
               label={t('diarySubject')}
               requiredMark
               placeholder={t('staffTeachingChoose')}

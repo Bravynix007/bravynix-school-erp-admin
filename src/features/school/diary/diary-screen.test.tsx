@@ -160,6 +160,80 @@ describe('the diary of a day', () => {
     await waitFor(() => expect(api.list).toHaveBeenCalledExactlyOnceWith('s5b', today));
   });
 
+  it('offers the sections of the chosen class, and shows each section its own entries', async () => {
+    classes.list.mockResolvedValue([
+      { id: 'c5', displayName: 'Class 5', sectionCount: 2 },
+      { id: 'c6', displayName: 'Class 6', sectionCount: 1 },
+    ]);
+    sections.list.mockImplementation(async (classId: string) =>
+      classId === 'c5'
+        ? [
+            { id: 's5a', displayName: 'A' },
+            { id: 's5b', displayName: 'B' },
+          ]
+        : [{ id: 's6a', displayName: 'C' }],
+    );
+    show();
+    await panel('diaryChooseSectionTitle');
+
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('studentClass')), 'c5');
+    const section = within(screen.getByLabelText(inEnglish('studentSection')));
+    expect(section.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      inEnglish('sectionChooseOne'),
+      'A',
+      'B',
+    ]);
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('studentSection')), 's5a');
+    await written();
+
+    // The other section's read has not answered: nothing of the first one stands in for it.
+    api.list.mockReturnValue(new Promise(() => {}));
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('studentSection')), 's5b');
+
+    expect(screen.queryByText('Fractions, page 12')).not.toBeInTheDocument();
+  });
+
+  it('offers each section’s own subjects', async () => {
+    classes.list.mockResolvedValue([{ id: 'c5', displayName: 'Class 5', sectionCount: 2 }]);
+    sections.list.mockResolvedValue([
+      { id: 's5a', displayName: 'A' },
+      { id: 's5b', displayName: 'B' },
+    ]);
+    api.subjects.mockImplementation(async (section: string) =>
+      section === 's5a' ? [{ id: 'sub1', name: 'Mathematics' }] : [{ id: 'sub2', name: 'Science' }],
+    );
+    window.history.replaceState(null, '', '/school/diary?section=s5a');
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('diaryAdd') }));
+    await dialog().findByRole('option', { name: 'Mathematics' });
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('studentSection')), 's5b');
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('diaryAdd') }));
+
+    expect(await dialog().findByRole('option', { name: 'Science' })).toBeInTheDocument();
+    expect(dialog().queryByRole('option', { name: 'Mathematics' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the keyboard on the page after Try again', async () => {
+    api.list.mockRejectedValueOnce(ApiError.network(null));
+    show();
+    await screen.findByText(inEnglish('errorNetwork'));
+
+    await userEvent.click(button('retry'));
+
+    await written();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('reads the Institutions again when the classes say one is gone', async () => {
+    classes.list.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+
+    expect(await screen.findByText(inEnglish('errorInstitutionNotFound'))).toBeInTheDocument();
+    await waitFor(() => expect(institutions.list.mock.calls.length).toBeGreaterThan(1));
+  });
+
   it('says when there is no class with a section', async () => {
     classes.list.mockResolvedValue([{ id: 'c5', displayName: 'Class 5', sectionCount: 1 }]);
     // A teacher is given no section of a class where they have none.
@@ -276,6 +350,9 @@ describe('adding an entry', () => {
     view.client.setQueryData(['school', 'home', 'i1'], {});
     await openAdd();
     expect(field('diaryDate')).toHaveValue(today);
+    // The subjects arrive after the dialog has opened, and take the keyboard from Cancel.
+    expect(field('diarySubject')).toHaveFocus();
+    expect(field('diaryDescription')).toHaveAttribute('maxLength', '2000');
 
     await userEvent.selectOptions(field('diarySubject'), 'sub1');
     await userEvent.type(field('diaryDescription'), '  Fractions, page 12  ');
@@ -352,7 +429,84 @@ describe('adding an entry', () => {
     expect(field('diaryDate')).toHaveValue(today);
   });
 
+  it.each([0, 3, 7])('starts on the day on screen, %i days back, and may write for it', async (back) => {
+    const day = addDays(today, -back);
+    window.history.replaceState(null, '', `/school/diary?date=${day}`);
+    held = [];
+    api.add.mockResolvedValue(entry({ diaryDate: day }));
+    show();
+    await openAdd();
+    expect(field('diaryDate')).toHaveValue(day);
+
+    await userEvent.selectOptions(field('diarySubject'), 'sub1');
+    await userEvent.type(field('diaryDescription'), 'Fractions');
+    await submit();
+
+    await waitFor(() => expect(api.add).toHaveBeenCalledOnce());
+  });
+
   it.each([
+    ['subjectId', 'diarySubject'],
+    ['description', 'diaryDescription'],
+  ] as const)('shows what the server says of %s at its field', async (named, name) => {
+    api.add.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'refused', 'req-1', [
+        { field: named, code: 'INVALID_VALUE', message: 'Not this one.' },
+      ]),
+    );
+    show();
+    await openAdd();
+
+    await userEvent.selectOptions(field('diarySubject'), 'sub1');
+    await userEvent.type(field('diaryDescription'), 'Fractions');
+    await submit();
+
+    await waitFor(() => expect(field(name)).toHaveAccessibleDescription(/Not this one\./));
+    expect(dialog().getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('cannot be typed over while it is on its way', async () => {
+    api.add.mockReturnValue(new Promise(() => {}));
+    show();
+    await openAdd();
+
+    await userEvent.selectOptions(field('diarySubject'), 'sub1');
+    await userEvent.type(field('diaryDescription'), 'Fractions');
+    await submit();
+
+    expect(field('diaryDescription')).toHaveAttribute('readonly');
+  });
+
+  it('says in its own words that the subjects’ section is closed, while it is still listed', async () => {
+    api.subjects.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show();
+
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('diaryAdd') }));
+
+    expect(await dialog().findByText(inEnglish('errorDiaryNotFound'))).toBeInTheDocument();
+  });
+
+  it('looks for the section again when the subjects are refused as closed', async () => {
+    classes.list.mockResolvedValue([{ id: 'c5', displayName: 'Class 5', sectionCount: 2 }]);
+    sections.list.mockResolvedValue([
+      { id: 's5a', displayName: 'A' },
+      { id: 's5b', displayName: 'B' },
+    ]);
+    window.history.replaceState(null, '', '/school/diary?section=s5b');
+    api.subjects.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show();
+    await screen.findByRole('button', { name: inEnglish('diaryAdd') });
+    sections.list.mockResolvedValue([{ id: 's5a', displayName: 'A' }]);
+
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('diaryAdd') }));
+
+    expect(await screen.findByText(inEnglish('errorDiaryNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [422, 'DATE_IN_FUTURE', 'errorDiaryFuture'],
+    [422, 'DATE_TOO_OLD', 'errorDiaryTooOld'],
     [403, 'NOT_ASSIGNED', 'errorDiaryNotAssignedAdd'],
     [422, 'DATE_OUTSIDE_CURRENT_YEAR', 'errorDiaryOutsideYear'],
     [422, 'REFERENCE_INACTIVE', 'errorReferenceInactive'],
@@ -514,6 +668,21 @@ describe('changing an entry', () => {
 describe('deleting an entry', () => {
   const confirm = () =>
     userEvent.click(dialog().getByRole('button', { name: inEnglish('diaryDeleteConfirm') }));
+
+  it('does not carry a refusal over to the next entry', async () => {
+    held = [entry(), entry({ id: 'd2', subject: { id: 'sub2', name: 'Science' } })];
+    api.remove.mockRejectedValue(ApiError.network(null));
+    show();
+    await written();
+    await userEvent.click(deleteButton());
+    await confirm();
+    await dialog().findByText(inEnglish('errorNetwork'));
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+
+    await userEvent.click(screen.getByRole('button', { name: `${inEnglish('diaryDelete')}: Science` }));
+
+    expect(dialog().queryByText(inEnglish('errorNetwork'))).not.toBeInTheDocument();
+  });
 
   it('asks first, then deletes, says so and keeps the keyboard', async () => {
     api.remove.mockImplementation(async () => {

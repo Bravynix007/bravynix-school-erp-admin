@@ -329,6 +329,20 @@ describe('the Home of a teacher', () => {
     expect(screen.getByRole('link', { name: /Periods today/ })).toHaveAttribute('href', '/school/timetable');
   });
 
+  it('leads to the diary from the entries and from the count of those still to write', async () => {
+    homeApi.home.mockResolvedValue(answer(teacherCards));
+    renderHome(me(teacher));
+
+    expect(await screen.findByRole('link', { name: /Diary entries due/ })).toHaveAttribute(
+      'href',
+      '/school/diary',
+    );
+    expect(screen.getByRole('link', { name: 'See all: Diary entries' })).toHaveAttribute(
+      'href',
+      '/school/diary',
+    );
+  });
+
   it.each([
     ['before the register is taken', { isSubmitted: false }, 'Register not taken yet'],
     ['on a holiday', { isHoliday: true, holidayTitle: 'Christmas' }, 'Holiday: Christmas'],
@@ -558,6 +572,14 @@ describe('what the cards leave out or point out', () => {
 
     await screen.findByRole('heading', { name: "Today's timetable" });
     expect(screen.queryByRole('link', { name: /Full week/ })).not.toBeInTheDocument();
+  });
+
+  it('offers a parent no diary to open, which they have no page for yet', async () => {
+    homeApi.home.mockResolvedValue(answer({ ...childCards, diaryNotes: teacherCards.recentDiaryEntries }));
+    renderHome(me(parent([child()])));
+
+    await screen.findByText(/Priya Sharma/);
+    expect(screen.queryByRole('link', { name: /See all/ })).not.toBeInTheDocument();
   });
 
   it('takes a status it does not know as not marked', async () => {
