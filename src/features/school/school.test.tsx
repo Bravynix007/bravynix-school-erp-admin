@@ -39,6 +39,10 @@ vi.mock('@/lib/auth/auth-api', async (importOriginal) => ({
   authApi,
 }));
 
+vi.mock('./notifications/notifications-api', () => ({
+  notificationsApi: { unreadCount: () => Promise.resolve(2) },
+}));
+
 const admin: RoleContext = {
   roleCode: 3,
   societyId: 's1',
@@ -186,7 +190,12 @@ describe('the school frame and Profile', () => {
     expect(header.getByText('Priya Sharma')).toBeInTheDocument();
     expect(header.getByRole('button', { name: 'Institution Admin, Switch role' })).toBeInTheDocument();
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
-    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Profile']);
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Home',
+      'Notifications',
+      'Profile',
+    ]);
+    expect(await header.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument();
     expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('priya@school.test')).toBeInTheDocument();
   });

@@ -1,4 +1,4 @@
-import { IconHome, IconUserCircle } from '@tabler/icons-react';
+import { IconBell, IconHome, IconUserCircle } from '@tabler/icons-react';
 import type { NavGroup } from '@/config/navigation';
 import type { Translate } from '@/words/words';
 
@@ -8,6 +8,7 @@ export function schoolNavigation(t: Translate): NavGroup[] {
     {
       items: [
         { label: t('homeTitle'), href: '/school/home', icon: IconHome },
+        { label: t('inboxTitle'), href: '/school/notifications', icon: IconBell },
         { label: t('profileTitle'), href: '/school/profile', icon: IconUserCircle },
       ],
     },

@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { Me } from '@/lib/auth/auth-api';
 import { useWords } from '@/words/words';
+import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
 import { AdminTiles } from './admin-tiles';
 import { Banners } from './banners';
@@ -141,17 +141,5 @@ function Cards({ cards, childName }: { cards: HomeCards; childName?: string }) {
         ) : null}
       </div>
     </>
-  );
-}
-
-export function CardsSkeleton() {
-  const t = useWords();
-  return (
-    <div role="status" aria-busy="true" className="flex flex-col gap-4">
-      <span className="sr-only">{t('loading')}</span>
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-24 w-full" />
-    </div>
   );
 }

@@ -92,6 +92,18 @@ const CHILD_HOME = {
   diaryNotes: [],
 };
 
+const NOTICES = [
+  {
+    id: 'n1',
+    createdAt: '2026-12-28T04:45:00.000Z',
+    category: 8,
+    title: 'Parent-teacher meeting on Saturday',
+    body: 'Please come to the main hall by 10 in the morning.\nBring the progress card.',
+    senderDisplayName: 'Venkataraman Subramanian',
+    isRead: false,
+  },
+];
+
 /** A school user with two roles. ME-01 answers with the role chosen and the language saved so far. */
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
@@ -133,6 +145,27 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'home?*', (route) =>
     envelope(route.request().url().includes('studentId') ? CHILD_HOME : ADMIN_HOME),
   );
+  const inbox = { notices: [...NOTICES], categories: [] as object[] };
+  const unread = () => inbox.notices.filter((notice) => !notice.isRead).length;
+  await mockApi(page, 'notifications?*', (route) => {
+    if (route.request().method() === 'DELETE') {
+      const deleted = inbox.notices.length;
+      inbox.notices = [];
+      return envelope({ deleted });
+    }
+    return { ...envelope(inbox.notices), meta: { limit: 20, nextCursor: null, hasMore: false } };
+  });
+  await mockApi(page, 'notifications/unread-count', () => envelope({ count: unread() }));
+  await mockApi(page, 'notifications/n1/read', () => {
+    inbox.notices = inbox.notices.map((notice) => ({ ...notice, isRead: true }));
+    return envelope(inbox.notices[0]);
+  });
+  await mockApi(page, 'me/notification-preferences', (route) => {
+    if (route.request().method() === 'PUT') {
+      inbox.categories = (route.request().postDataJSON() as { categories: object[] }).categories;
+    }
+    return envelope({ categories: inbox.categories });
+  });
   return account;
 }
 
@@ -194,6 +227,45 @@ test('the language picked at sign-in is read on every page and saved to the acco
   expect(await axeViolations(page)).toEqual([]);
 });
 
+test('the bell leads to the inbox, where a notice is read, cleared and its alerts switched off', async ({
+  page,
+}) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+
+  await page.goto('/school/home/');
+  await page.getByRole('banner').getByRole('link', { name: 'Notifications, 1 unread' }).click();
+  await expect(page).toHaveURL(/\/school\/notifications\/$/);
+  await expect(page).toHaveTitle('Notifications · Bravynix ERP');
+  await expect(page.getByRole('tab')).toHaveText(['Only for you', 'All', 'All teachers', 'All students']);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: /Parent-teacher meeting/ }).click();
+  await expect(
+    page.getByRole('banner').getByRole('link', { name: 'Notifications', exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.getByRole('dialog', { name: 'Clear notifications?' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click();
+  await expect(page.getByRole('heading', { name: 'Nothing here yet' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Notification settings' }).click();
+  await expect(page).toHaveURL(/\/school\/notifications\/settings\/$/);
+  await expect(page).toHaveTitle('Notification settings · Bravynix ERP');
+  const events = page.getByRole('switch', { name: 'Events and holidays' });
+  await expect(events).toBeChecked();
+  expect(await axeViolations(page)).toEqual([]);
+  await events.click();
+  await expect(events).not.toBeChecked();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/school\/notifications\/$/);
+});
+
 test('each kind of person is sent from the other’s pages to their own', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -205,6 +277,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
   await expect(page).toHaveURL(/\/school\/home\/$/);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
     'Home',
+    'Notifications',
     'Profile',
   ]);
   await page.goto('/');
@@ -241,7 +314,7 @@ for (const [width, height] of [
   [1024, 800],
   [1280, 800],
 ] as const) {
-  test(`sign-in, Home and Profile fit a ${width} by ${height} screen in all four languages`, async ({
+  test(`sign-in and the school pages fit a ${width} by ${height} screen in all four languages`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -277,7 +350,7 @@ for (const [width, height] of [
     account.activeContext = admin;
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
-    for (const path of ['home', 'profile']) {
+    for (const path of ['home', 'notifications', 'notifications/settings', 'profile']) {
       await page.goto(`/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
         await page.getByRole('banner').getByRole('combobox').selectOption(language);
@@ -288,7 +361,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(2);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(3);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
