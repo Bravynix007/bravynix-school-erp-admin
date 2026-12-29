@@ -31,7 +31,7 @@ export function StudentEditScreen() {
 function EditById({ id }: { id: string }) {
   const t = useWords();
   const query = useStudent(id, { readAgain: true });
-  const edit = useEditRead(query);
+  const { form, ...edit } = useEditRead(query);
   const name = query.data ? fullName(query.data) : undefined;
   return (
     <>
@@ -51,6 +51,7 @@ function EditById({ id }: { id: string }) {
       {/* A deactivated student cannot be edited (STU-04 is 404). */}
       <EditRecord
         query={query}
+        formRef={form}
         edit={edit}
         notFound={t('errorStudentNotFound')}
         removed={(student) => student.status === 0}

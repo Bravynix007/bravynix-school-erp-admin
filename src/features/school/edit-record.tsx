@@ -12,10 +12,12 @@ import type { useEditRead } from './use-edit-read';
  * The body of a record's edit page. The form starts from a read made since the page opened, and from the `lists` it
  * needs. Reading again after someone else saved first starts it over.
  *
- * `edit` is `useEditRead(query)`, called where the query is read: a reload is then drawn with what it read.
+ * `formRef` and `edit` are what `useEditRead(query)` gives, called where the query is read: a reload is then drawn
+ * with what it read.
  */
 export function EditRecord<T>({
   query,
+  formRef,
   edit,
   notFound,
   removed,
@@ -23,7 +25,8 @@ export function EditRecord<T>({
   children,
 }: {
   query: UseQueryResult<T>;
-  edit: ReturnType<typeof useEditRead<T>>;
+  formRef: ReturnType<typeof useEditRead<T>>['form'];
+  edit: Omit<ReturnType<typeof useEditRead<T>>, 'form'>;
   notFound: string;
   /** Says a record was taken out of use, so that it takes no edit. */
   removed?: (record: T) => boolean;
@@ -34,7 +37,7 @@ export function EditRecord<T>({
   if (edit.record && removed?.(edit.record)) return <EmptyState title={notFound} />;
   if (edit.record && lists.every((list) => list.data !== undefined)) {
     return (
-      <div ref={edit.form} className="flex flex-col gap-4">
+      <div ref={formRef} className="flex flex-col gap-4">
         {query.isError ? <RefreshFailed /> : null}
         <Fragment key={edit.key}>{children(edit.record, edit.startAgain)}</Fragment>
       </div>

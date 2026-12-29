@@ -8,6 +8,9 @@ const EMPLOYMENT = [
   'employmentContract',
 ] as const;
 
+/** The codes, in the order they are offered. */
+export const EMPLOYMENT_TYPES = [1, 2, 3, 4];
+
 /** An employment type's name; null for a code that is none of them. */
 export function employmentName(t: Translate, code: number | null): string | null {
   const key = code === null ? undefined : EMPLOYMENT[code - 1];

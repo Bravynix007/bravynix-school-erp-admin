@@ -2,7 +2,6 @@
 
 import type { Route } from 'next';
 import { useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
@@ -126,7 +125,7 @@ export function StudentForm({
   const bound = boundFields<StudentValues>(values, change, form.errorOf);
   const person = (key: PersonText, name?: string) => bound(key, name);
 
-  const guardians = useFormRows<GuardianValues>({
+  const [guardians, addGuardian] = useFormRows<GuardianValues>({
     list: 'guardians',
     rows: values.guardians,
     onChange: (next) => setValues((held) => ({ ...held, guardians: next(held.guardians) })),
@@ -259,7 +258,7 @@ export function StudentForm({
               />
             ))}
             <AddRow
-              ref={guardians.addButton}
+              ref={addGuardian}
               label={t('studentAddGuardian')}
               full={values.guardians.length >= MAX_GUARDIANS}
               onAdd={() => guardians.add((key) => newGuardian(key))}

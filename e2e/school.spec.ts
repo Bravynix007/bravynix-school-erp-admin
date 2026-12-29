@@ -674,7 +674,7 @@ const SCHOOL_PAGES = {
     'students/import?institution=i1',
     'students/edit/?id=st1',
   ],
-  staff: ['staff', 'staff/view/?id=m1'],
+  staff: ['staff', 'staff/view/?id=m1', 'staff/new?institution=i1', 'staff/edit/?id=m1'],
   classroom: ['my-students', 'my-students/view/?id=st1', 'my-details'],
 };
 
@@ -1462,6 +1462,63 @@ test('an Admin opens a staff member, blocks them and deactivates them', async ({
   await expect(page.getByText(/ deactivated$/)).toBeVisible();
   await expect(page).toHaveURL(/\/school\/staff\/$/);
   expect(sent).toEqual(['block', 'DELETE']);
+});
+
+test('an Admin adds a staff member with a degree and a contact, then edits them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  await mockApi(page, 'staff', (route) => {
+    sent.push(route.request().postDataJSON());
+    return envelope(STAFF);
+  });
+  await mockApi(page, 'staff/m1', (route) => {
+    if (route.request().method() === 'PATCH') sent.push(route.request().postDataJSON());
+    return envelope(STAFF);
+  });
+
+  await page.goto('/school/staff/');
+  await page.getByRole('link', { name: 'Add staff' }).click();
+  await expect(page).toHaveTitle('Add staff · Bravynix ERP');
+  await page.getByLabel(/^First name/).fill('Asha');
+  await page.getByLabel(/^Email/).fill('asha@staff.test');
+  await page.getByLabel(/^Mobile/).fill('9000000001');
+  await page.getByRole('combobox', { name: /^Category/ }).selectOption('cat1');
+  await page.getByRole('button', { name: 'Add education' }).click();
+  await page
+    .getByRole('group', { name: 'Education 1' })
+    .getByLabel(/^Degree/)
+    .fill('B.Ed');
+  await page.getByRole('button', { name: 'Add emergency contact' }).click();
+  const contact = page.getByRole('group', { name: 'Contact 1' });
+  await contact.getByLabel(/^Name/).fill('Arun');
+  await contact.getByLabel(/^Phone number/).fill('9000000003');
+  await contact.getByRole('switch', { name: 'Primary' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Staff saved')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Teachers / Staff' })).toBeVisible();
+
+  await page.goto('/school/staff/view/?id=m1');
+  await page.getByRole('link', { name: 'Edit staff' }).click();
+  await expect(page).toHaveTitle('Edit staff · Bravynix ERP');
+  await page.getByLabel(/^Nationality/).fill('Nepali');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/staff\/view\/\?id=m1/);
+
+  expect(sent).toMatchObject([
+    {
+      homeInstitutionId: 'i1',
+      firstName: 'Asha',
+      email: 'asha@staff.test',
+      educations: [{ degree: 'B.Ed' }],
+      emergencyContacts: [{ contactName: 'Arun', isPrimary: true }],
+    },
+    { version: 2, nationality: 'Nepali' },
+  ]);
 });
 
 test('a teacher reads their own record from their profile', async ({ page }) => {

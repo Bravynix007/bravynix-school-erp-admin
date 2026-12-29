@@ -39,11 +39,9 @@ export function useFormRows<R extends { key: number }>({
   const change = (key: number, patch: Partial<R>) =>
     onChange((held) => held.map((one) => (one.key === key ? { ...one, ...patch } : one)));
 
-  return {
+  const held = {
     /** The key of the row added last. */
     added,
-    /** Goes on the button that adds a row. */
-    addButton,
     change,
     errorOf,
     add(make: (key: number) => R) {
@@ -76,4 +74,6 @@ export function useFormRows<R extends { key: number }>({
     sentFields: (names: string[]) =>
       sent.flatMap((_, index) => names.map((name) => `${list}[${index}].${name}`)),
   };
+  // The second goes on the button that adds a row.
+  return [held, addButton] as const;
 }

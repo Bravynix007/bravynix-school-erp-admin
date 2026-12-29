@@ -34,7 +34,7 @@ export function InstitutionEditScreen() {
 function EditById({ id }: { id: string }) {
   const t = useWords();
   const query = useInstitution(id, { readAgain: true });
-  const edit = useEditRead(query);
+  const { form, ...edit } = useEditRead(query);
   const categories = useMasterEntries({ type: 'class-categories' });
 
   return (
@@ -50,7 +50,13 @@ function EditById({ id }: { id: string }) {
           />
         }
       />
-      <EditRecord query={query} edit={edit} lists={[categories]} notFound={t('errorInstitutionNotFound')}>
+      <EditRecord
+        query={query}
+        formRef={form}
+        edit={edit}
+        lists={[categories]}
+        notFound={t('errorInstitutionNotFound')}
+      >
         {(institution, reload) => (
           // The form is shown once the list it offers is read.
           <EditForm institution={institution} categories={categories.data!} onReload={reload} />
