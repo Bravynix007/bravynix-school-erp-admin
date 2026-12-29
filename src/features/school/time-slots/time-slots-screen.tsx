@@ -79,7 +79,7 @@ function Periods({ institutionId }: { institutionId: string }) {
       header: t('webPeriod'),
       primary: true,
       cell: (slot) => (
-        <span className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2 max-md:justify-end">
           <span id={`${nameId}-${slot.id}`} className="font-medium wrap-anywhere">
             {nameOf(slot)}
           </span>
