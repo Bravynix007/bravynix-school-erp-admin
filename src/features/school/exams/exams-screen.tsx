@@ -6,6 +6,7 @@ import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
 import { WholeDates } from '@/components/ui/whole-dates';
 import { formatSchoolDate } from '@/lib/format/date';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
@@ -45,10 +46,13 @@ function Exams({ institutionId }: { institutionId: string }) {
   // An address may name a year that is not one of this Institution's.
   const chosen = years.data && !years.data.some((year) => year.id === asked) ? '' : asked;
   const shown = years.data?.find((year) => (chosen ? year.id === chosen : year.isCurrent));
+  // A picked year that goes takes its list, and what had the keyboard there, with it.
+  const [picker] = useFocusWhenGone<HTMLSelectElement>(years.data !== undefined && chosen !== '');
   return (
     <>
       {years.data?.length ? (
         <Select
+          ref={picker}
           label={t('examsFilterYear')}
           value={shown?.id ?? ''}
           placeholder={shown ? undefined : t('staffTeachingChoose')}

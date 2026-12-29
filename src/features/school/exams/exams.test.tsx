@@ -345,6 +345,8 @@ describe('adding an exam', () => {
     await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
     await waitFor(() => expect(yearSelect()).toHaveValue('y2'));
     expect(within(yearSelect()).queryByRole('option', { name: '2025-26' })).not.toBeInTheDocument();
+    // The list that had the keyboard went with the year.
+    await waitFor(() => expect(yearSelect()).toHaveFocus());
     await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('i1', undefined));
   });
 
