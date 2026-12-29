@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
-import type { NewStudent, StudentChange } from './student-values';
+import type { GuardianChange, NewGuardian, NewStudent, StudentChange } from './student-values';
 import { studentsApi, type StudentListQuery } from './students-api';
 import type {
   ClassCorrection,
