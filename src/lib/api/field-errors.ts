@@ -16,3 +16,14 @@ export function onlyFields(error: unknown, fields: ReadonlySet<string>): boolean
     error.fieldErrors.every((one) => fields.has(one.field))
   );
 }
+
+/**
+ * What a form can tell is wrong before anything is sent, as field → message, in the shape of the API's refusal so
+ * that it is shown the same way; `null` when nothing is.
+ */
+export function formProblems(problems: Record<string, string | false | undefined>): ApiError | null {
+  const errors = Object.entries(problems).flatMap(([field, message]) =>
+    message ? [{ field, code: 'FORM', message }] : [],
+  );
+  return errors.length > 0 ? new ApiError(400, 'VALIDATION_FAILED', '', null, errors) : null;
+}

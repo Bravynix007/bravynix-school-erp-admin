@@ -3,7 +3,6 @@
 import { useId, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -13,6 +12,7 @@ import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { formatSchoolDate } from '@/lib/format/date';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
+import { DeactivateDialog } from '../deactivate-dialog';
 import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
@@ -194,14 +194,13 @@ function Years({ institutionId }: { institutionId: string }) {
         />
       ) : null}
       {leaving ? (
-        <ConfirmDialog
-          open
-          tone="danger"
+        <DeactivateDialog
           title={t('academicYearDeactivateTitle', { name: leaving.name })}
           consequence={t('academicYearDeactivateMessage')}
           confirmLabel={t('academicYearDeactivate')}
-          cancelLabel={t('cancel')}
-          loading={deactivate.isPending}
+          pending={deactivate.isPending}
+          error={deactivate.error}
+          words={YEAR_ERRORS}
           onCancel={() => setLeaving(undefined)}
           onConfirm={() =>
             attempt(
@@ -213,9 +212,7 @@ function Years({ institutionId }: { institutionId: string }) {
               },
             )
           }
-        >
-          {deactivate.isError ? <WriteFailed error={deactivate.error} words={YEAR_ERRORS} /> : null}
-        </ConfirmDialog>
+        />
       ) : null}
     </>
   );

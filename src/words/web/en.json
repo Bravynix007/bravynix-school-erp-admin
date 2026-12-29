@@ -16,5 +16,7 @@
   "webChildFeesOnly": "{child} has left the school. Fees are shown in the phone app.",
   "webBreadcrumb": "Breadcrumb",
   "webDates": "Dates",
-  "webActions": "Actions"
+  "webActions": "Actions",
+  "webPeriod": "Period",
+  "webTime": "Time"
 }

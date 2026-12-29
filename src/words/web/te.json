@@ -16,5 +16,7 @@
   "webChildFeesOnly": "{child} పాఠశాల విడిచారు. ఫీజులు ఫోన్ యాప్‌లో కనిపిస్తాయి.",
   "webBreadcrumb": "బ్రెడ్‌క్రంబ్",
   "webDates": "తేదీలు",
-  "webActions": "చర్యలు"
+  "webActions": "చర్యలు",
+  "webPeriod": "పీరియడ్",
+  "webTime": "సమయం"
 }

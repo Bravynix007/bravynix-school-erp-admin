@@ -1,16 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { FormDialog, useServerErrors } from '@/components/shell/form-dialog';
-import { Button } from '@/components/ui/button';
+import { FormDialog } from '@/components/shell/form-dialog';
 import { TextField } from '@/components/ui/text-field';
-import { ApiError } from '@/lib/api/api-error';
-import { onlyFields } from '@/lib/api/field-errors';
-import { useFocusRefused } from '@/lib/hooks/use-focus-refused';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
+import { SaveRefused } from '../save-refused';
 import { useSchoolToast } from '../toast';
-import { WriteFailed } from '../write-failed';
+import { useSchoolForm } from '../use-school-form';
 import { YEAR_ERRORS } from './errors';
 import type { AcademicYear, YearFields } from './types';
 import { useSaveAcademicYear } from './use-academic-years';
@@ -37,22 +34,17 @@ export function AcademicYearDialog({
     startDate: year?.startDate ?? '',
     endDate: year?.endDate ?? '',
   }));
-  const server = useServerErrors(save.error);
-  const body = useFocusRefused<HTMLDivElement>(save.error);
+  // A taken name is said in the app's words; the rest keep the words the server gave.
+  const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, { DUPLICATE: 'errorYearDuplicate' });
 
-  const field = (key: keyof YearFields) => {
-    const refusal = server.of(key);
-    const code = save.error instanceof ApiError ? save.error.fieldError(key)?.code : undefined;
-    return {
-      value: fields[key],
-      // A taken name is said in the app's words; the rest keep the words the server gave.
-      error: refusal && code === 'DUPLICATE' ? t('errorYearDuplicate') : refusal,
-      onChange: (event: { target: { value: string } }) => {
-        setFields((held) => ({ ...held, [key]: event.target.value }));
-        server.edit(key);
-      },
-    };
-  };
+  const field = (key: keyof YearFields) => ({
+    value: fields[key],
+    error: form.errorOf(key),
+    onChange: (event: { target: { value: string } }) => {
+      setFields((held) => ({ ...held, [key]: event.target.value }));
+      form.edit(key);
+    },
+  });
   const day = { type: 'date', min: '2000-01-01', max: '2100-12-31', requiredMark: true } as const;
 
   return (
@@ -82,20 +74,7 @@ export function AcademicYearDialog({
         <TextField label={t('academicYearStart')} {...day} {...field('startDate')} />
         <TextField label={t('academicYearEnd')} {...day} {...field('endDate')} />
       </div>
-      {save.error && !onlyFields(save.error, FIELDS) ? (
-        <WriteFailed
-          error={save.error}
-          words={YEAR_ERRORS}
-          action={
-            // No endpoint reads one year, so a stale one is picked again from the list, which has been read again.
-            save.error instanceof ApiError && save.error.code === 'VERSION_CONFLICT' ? (
-              <Button variant="secondary" size="sm" onClick={onClose}>
-                {t('backToList')}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : null}
+      <SaveRefused error={form.error} fields={FIELDS} words={YEAR_ERRORS} onBackToList={onClose} />
     </FormDialog>
   );
 }

@@ -66,6 +66,30 @@ const YEARS = [
     version: 3,
   },
 ];
+const PERIODS = [
+  {
+    id: 'p1',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    periodNo: 1,
+    label: null,
+    startTime: '09:40',
+    endTime: '10:20',
+    isBreak: false,
+    version: 2,
+  },
+  {
+    id: 'p5',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    periodNo: 5,
+    label: 'Lunch and the afternoon assembly',
+    startTime: '13:00',
+    endTime: '13:40',
+    isBreak: true,
+    version: 1,
+  },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -189,6 +213,7 @@ async function schoolApi(page: Page) {
   );
   await mockApi(page, 'institutions/i1', () => envelope(institution));
   await mockApi(page, 'academic-years?*', () => envelope(YEARS));
+  await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
   await mockApi(page, 'masters/class-categories', () =>
     envelope([
       { id: 'cat1', name: 'Primary' },
@@ -337,6 +362,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Profile',
     'Institutions',
     'Academic years',
+    'Period timings',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -428,6 +454,7 @@ for (const [width, height] of [
       'institutions/new',
       'institutions/edit/?id=i1',
       'academic-years',
+      'period-timings',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -440,7 +467,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(5);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(6);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -716,5 +743,71 @@ test('an Admin adds an academic year, makes it current and deactivates the old o
     },
     { url: '/v1/academic-years/y27/make-current', method: 'POST', body: { version: 1 } },
     { url: '/v1/academic-years/y26', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds a period, changes its times and deactivates it', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let periods: typeof PERIODS = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'timetable/time-slots?*', () => envelope(periods));
+  await mockApi(page, 'timetable/time-slots', (route) => {
+    record(route.request());
+    periods = [PERIODS[0]!];
+    return envelope(PERIODS[0]);
+  });
+  await mockApi(page, 'timetable/time-slots/p1', (route) => {
+    record(route.request());
+    periods = route.request().method() === 'DELETE' ? [] : [{ ...PERIODS[0]!, endTime: '10:30', version: 3 }];
+    return envelope(periods[0] ?? null);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Period timings' }).click();
+  await expect(page).toHaveTitle('Period timings · Bravynix ERP');
+  await expect(page.getByText('No periods yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add period' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('This field is required.')).toHaveCount(3);
+  await dialog.getByRole('textbox', { name: /^Period number/ }).fill('1');
+  await dialog.getByLabel(/^Starts at/).fill('09:40');
+  await dialog.getByLabel(/^Ends at/).fill('10:20');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Period saved')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByLabel(/^Ends at/).fill('10:30');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: '09:40 to 10:30' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Period deactivated')).toBeVisible();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/timetable/time-slots',
+      method: 'POST',
+      body: { institutionId: 'i1', periodNo: 1, startTime: '09:40', endTime: '10:20', isBreak: false },
+    },
+    {
+      url: '/v1/timetable/time-slots/p1',
+      method: 'PATCH',
+      body: { version: 2, startTime: '09:40', endTime: '10:30', label: null },
+    },
+    { url: '/v1/timetable/time-slots/p1', method: 'DELETE', body: null },
   ]);
 });

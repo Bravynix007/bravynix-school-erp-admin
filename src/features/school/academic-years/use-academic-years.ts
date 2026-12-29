@@ -1,24 +1,33 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useListChange } from '../use-list-change';
 import { academicYearsApi } from './academic-years-api';
 import type { AcademicYear, YearFields } from './types';
 
 const yearsKey = (institutionId: string) => ['school', 'academic-years', institutionId] as const;
 
+/**
+ * Every list the server reads for the current year of an Institution is kept under this key: a change of the years
+ * can make another one current, and what was read for the old one is then thrown away, not shown and read over.
+ */
+export const currentYearKey = (institutionId: string) => ['school', 'current-year', institutionId] as const;
+
+function useYearChange<T>(institutionId: string, change: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useListChange(yearsKey(institutionId), async (input: T) => {
+    try {
+      return await change(input);
+    } finally {
+      queryClient.removeQueries({ queryKey: currentYearKey(institutionId) });
+    }
+  });
+}
+
 export function useAcademicYears(institutionId: string) {
   return useQuery({
     queryKey: yearsKey(institutionId),
     queryFn: () => academicYearsApi.list(institutionId),
-  });
-}
-
-/** A change moves the current mark or finds the list out of date, so the years are read again either way. */
-function useYearChange<T>(institutionId: string, change: (input: T) => Promise<unknown>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: change,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) }),
   });
 }
 
