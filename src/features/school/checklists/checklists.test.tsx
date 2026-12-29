@@ -55,6 +55,9 @@ function checklist(
   } satisfies Checklist;
 }
 
+const LIST_KEY = ['school', 'checklists', 'list'];
+const ONE_KEY = ['school', 'checklists', 'one', 'c1'];
+
 const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
 const fieldRefused = (field: string, code: string, message = 'refused') =>
   new ApiError(400, 'VALIDATION_FAILED', 'refused', 'req-1', [{ field, code, message }]);
@@ -214,7 +217,7 @@ describe('one checklist', () => {
     const client = await openOne();
     let arrive: (stored: ReturnType<typeof checklist>) => void = () => {};
     api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
-    void client.invalidateQueries({ queryKey: ['school', 'checklists', 'one', 'c1'] });
+    void client.invalidateQueries({ queryKey: ONE_KEY });
 
     await userEvent.click(box('Call the bus'));
     await waitFor(() => expect(box('Call the bus')).toBeChecked());
@@ -225,6 +228,61 @@ describe('one checklist', () => {
     });
     expect(box('Call the bus')).toBeChecked();
     expect(count(2, 2)).toBeInTheDocument();
+  });
+
+  it('keeps what it read of one checklist under its own id', async () => {
+    const client = await openOne();
+    expect(client.getQueryData(ONE_KEY)).toMatchObject({ id: 'c1' });
+  });
+
+  it('has the list read again once it is changed, and once it is deleted', async () => {
+    const client = await openOne();
+    client.setQueryData(LIST_KEY, []);
+    await userEvent.click(box('Call the bus'));
+    await waitFor(() => expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true));
+
+    client.setQueryData(LIST_KEY, []);
+    await userEvent.click(button('checklistDelete'));
+    await userEvent.click(inDialog('checklistDeleteConfirm'));
+    await waitFor(() => expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true));
+    // And it is asked for again, not shown from memory, the next time it is opened.
+    expect(client.getQueryState(ONE_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it('says so when it could not be read again, over what was read before', async () => {
+    const client = await openOne();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    void client.invalidateQueries({ queryKey: ONE_KEY });
+
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(box('Call the bus')).toBeInTheDocument();
+  });
+
+  it('sends one point for a double press, and drops the complaint once one is typed', async () => {
+    await openOne();
+    api.addPoint.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(button('checklistAddPoint'));
+    const point = field(inEnglish('checklistPointLabel'));
+    await userEvent.click(inDialog('checklistPointAdd'));
+    expect(point).toHaveAccessibleDescription(inEnglish('checklistPointTooShort'));
+    await userEvent.type(point, 'Buy tape');
+    expect(point).not.toHaveAccessibleDescription();
+
+    fireEvent.click(inDialog('checklistPointAdd'));
+    fireEvent.click(inDialog('checklistPointAdd'));
+    await waitFor(() => expect(api.addPoint).toHaveBeenCalled());
+    expect(api.addPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes once for a double press', async () => {
+    await openOne();
+    api.remove.mockReturnValue(new Promise(() => {}));
+    await userEvent.click(button('checklistDelete'));
+    const confirm = inDialog('checklistDeleteConfirm');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.remove).toHaveBeenCalled());
+    expect(api.remove).toHaveBeenCalledTimes(1);
   });
 
   it('makes one change at a time', async () => {
@@ -467,6 +525,44 @@ describe('adding a checklist', () => {
 
     await userEvent.type(point(1), 'Sweep');
     expect(point(1)).not.toHaveAccessibleDescription();
+  });
+
+  it('takes no name of spaces alone, and says what is wrong with the points under the first only', async () => {
+    openAdd();
+    await userEvent.type(title(), '   ');
+    await another();
+    await save();
+    expect(title()).toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
+    expect(point(1)).toHaveAccessibleDescription(inEnglish('checklistNeedsPoint'));
+    expect(point(2)).not.toHaveAccessibleDescription();
+    expect(api.create).not.toHaveBeenCalled();
+
+    await userEvent.type(title(), 'Annual Day');
+    expect(title()).not.toHaveAccessibleDescription();
+  });
+
+  it.each([
+    ['TOO_FEW', 'checklistNeedsPoint'],
+    ['TOO_MANY', 'checklistTooManyPoints'],
+  ] as const)('says %s of the points once, under the first of them', async (code, word) => {
+    openAdd();
+    await userEvent.type(title(), 'Annual Day');
+    await userEvent.type(point(1), 'Sweep');
+    api.create.mockRejectedValue(fieldRefused('items', code));
+    await save();
+
+    await waitFor(() => expect(point(1)).toHaveAccessibleDescription(inEnglish(word)));
+    expect(screen.getAllByText(inEnglish(word))).toHaveLength(1);
+    expect(screen.queryByText('refused')).not.toBeInTheDocument();
+  });
+
+  it('has the list read again once one is added', async () => {
+    const client = openAdd();
+    client.setQueryData(LIST_KEY, []);
+    await userEvent.type(title(), 'Annual Day');
+    await userEvent.type(point(1), 'Sweep');
+    await save();
+    await waitFor(() => expect(client.getQueryState(LIST_KEY)?.isInvalidated).toBe(true));
   });
 
   it('removes a point, with the keyboard on the button that adds one', async () => {
