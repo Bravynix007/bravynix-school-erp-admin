@@ -118,6 +118,8 @@ function Teaching({
   };
 
   const choose = (set: (id: string) => void) => (event: { target: { value: string } }) => {
+    // What is chosen is for the year shown: it must not move when another year is made the current one.
+    setChosenYear(yearId);
     set(event.target.value);
     assign.reset();
   };

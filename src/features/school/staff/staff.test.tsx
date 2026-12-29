@@ -377,6 +377,15 @@ describe('a staff profile', () => {
     expect(router.push).toHaveBeenCalledWith('/school/staff');
   });
 
+  it('has no class teacher or teaching for a deactivated member', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('one');
+    await opened();
+
+    expect(screen.queryByRole('heading', { name: inEnglish('staffClassTeacherTitle') })).toBeNull();
+    expect(screen.queryByRole('heading', { name: inEnglish('staffTeachingTitle') })).toBeNull();
+  });
+
   it('says why the caller’s own record is not deactivated', async () => {
     api.deactivate.mockRejectedValue(refused(409, 'CANNOT_ACT_ON_SELF'));
     show('one');

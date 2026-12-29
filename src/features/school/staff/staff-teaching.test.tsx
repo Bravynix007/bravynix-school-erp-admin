@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -57,6 +57,15 @@ function show(card: typeof StaffTeaching) {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return {
+    queryClient,
+    // What a read settles to is told to the screen on the next tick.
+    reread: () =>
+      act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve));
+      }),
+  };
 }
 
 const field = (key: Parameters<typeof inEnglish>[0]) => screen.findByLabelText(inEnglish(key));
@@ -241,6 +250,66 @@ describe('the class teacher', () => {
 
     expect(await section()).toHaveValue('s1');
     await keptOnCard();
+  });
+
+  it('keeps the year of a section chosen and not saved, when another year is made current', async () => {
+    const { reread } = show(StaffClassTeacher);
+    await section();
+    await choose('staffClassTeacherSection', 's2');
+    years.list.mockResolvedValue([
+      { id: 'y0', name: '2025-26', isCurrent: true },
+      { id: 'y1', name: '2026-27', isCurrent: false },
+    ]);
+
+    await reread();
+
+    expect(await field('staffClassTeacherYear')).toHaveValue('y1');
+    expect(await section()).toHaveValue('s2');
+  });
+
+  it('starts from the first year listed when none is the current one', async () => {
+    years.list.mockResolvedValue([
+      { id: 'y0', name: '2025-26', isCurrent: false },
+      { id: 'y1', name: '2026-27', isCurrent: false },
+    ]);
+    show(StaffClassTeacher);
+
+    expect(await field('staffClassTeacherYear')).toHaveValue('y0');
+  });
+
+  it('lets go of a refusal when another year is chosen', async () => {
+    api.setClassTeacher.mockRejectedValue(refused(409, 'CLASS_TEACHER_TAKEN'));
+    show(StaffClassTeacher);
+    await section();
+    await choose('staffClassTeacherSection', 's2');
+    await userEvent.click(button(save()));
+    await screen.findByText(inEnglish('errorClassTeacherTaken'));
+
+    await choose('staffClassTeacherYear', 'y0');
+
+    expect(screen.queryByText(inEnglish('errorClassTeacherTaken'))).not.toBeInTheDocument();
+  });
+
+  it('keeps what the other years hold when one is saved', async () => {
+    api.get.mockResolvedValue(
+      member({
+        classTeachers: [
+          { academicYearId: 'y0', sectionId: 's2' },
+          { academicYearId: 'y1', sectionId: 's1' },
+        ],
+      }),
+    );
+    api.setClassTeacher.mockResolvedValue({ academicYearId: 'y1', sectionId: 's2' });
+    show(StaffClassTeacher);
+    await section();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await choose('staffClassTeacherSection', 's2');
+    await userEvent.click(button(save()));
+    await screen.findByText(inEnglish('staffClassTeacherSaved'));
+
+    await choose('staffClassTeacherYear', 'y0');
+
+    expect(await section()).toHaveValue('s2');
   });
 
   it('leaves the keyboard where it is on a first read', async () => {
@@ -466,6 +535,94 @@ describe('the teaching', () => {
 
     expect(await screen.findByText(inEnglish('staffTeachingNone'))).toBeInTheDocument();
     await keptOnCard();
+  });
+});
+
+describe('what the teaching keeps and says', () => {
+  const assign = () => inEnglish('staffTeachingAssign');
+  const stale = () => screen.findByText(inEnglish('homeRefreshFailed'));
+  const chooseBoth = async () => {
+    await choose('staffTeachingSection', 's2');
+    await choose('staffTeachingSubject', 'su2');
+  };
+
+  it('keeps the year of what is chosen and not assigned, when another year is made current', async () => {
+    const { reread } = show(StaffTeaching);
+    await screen.findByText(inEnglish('staffTeachingNone'));
+    await chooseBoth();
+    years.list.mockResolvedValue([
+      { id: 'y0', name: '2025-26', isCurrent: true },
+      { id: 'y1', name: '2026-27', isCurrent: false },
+    ]);
+
+    await reread();
+
+    expect(await field('staffTeachingYear')).toHaveValue('y1');
+    expect(await field('staffTeachingSection')).toHaveValue('s2');
+    expect(await field('staffTeachingSubject')).toHaveValue('su2');
+  });
+
+  it.each([
+    ['the assignments', api.teaching],
+    ['the subjects', subjects.list],
+    ['the years', years.list],
+  ])('says when %s could not be read again, and keeps what it has', async (_what, read) => {
+    const { reread } = show(StaffTeaching);
+    await screen.findByText(inEnglish('staffTeachingNone'));
+    read.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+
+    await reread();
+
+    expect(await stale()).toBeInTheDocument();
+    expect(screen.getByText(inEnglish('staffTeachingNone'))).toBeInTheDocument();
+  });
+
+  it('reads the classes again on another try', async () => {
+    classes.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show(StaffTeaching);
+
+    await userEvent.click(await retry());
+
+    expect(await field('staffTeachingSection')).toBeInTheDocument();
+  });
+
+  it('waits for the list before anything can be assigned', async () => {
+    api.teaching.mockReturnValue(new Promise(() => {}));
+    show(StaffTeaching);
+    await field('staffTeachingSection');
+
+    await chooseBoth();
+
+    inert(assign());
+  });
+
+  it('says in its own words why the list could not be read', async () => {
+    api.teaching.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show(StaffTeaching);
+
+    expect(await screen.findByText(inEnglish('errorTeachingNotFound'))).toBeInTheDocument();
+  });
+
+  it('is busy while an assignment is ended', async () => {
+    api.teaching.mockResolvedValue([assignment('t1', 'Mathematics')]);
+    api.endTeaching.mockReturnValue(new Promise(() => {}));
+    show(StaffTeaching);
+    await userEvent.click(await screen.findByRole('button', { name: 'End Mathematics, Class 5 · A' }));
+
+    await userEvent.click(button(inEnglish('staffTeachingEndAction')));
+
+    expect(button(inEnglish('staffTeachingEndAction'))).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('holds each member’s list as their own', async () => {
+    const { queryClient } = show(StaffTeaching);
+    await screen.findByText(inEnglish('staffTeachingNone'));
+
+    const held = queryClient
+      .getQueryCache()
+      .findAll()
+      .map((query) => query.queryKey);
+    expect(held).toContainEqual(['school', 'staff', 'teaching', 'm1', 'y1']);
   });
 });
 

@@ -102,6 +102,8 @@ function ClassTeacherForm({
         value={sectionId}
         disabled={save.isPending}
         onChange={(event) => {
+          // What is chosen is for the year shown: it must not move when another year is made the current one.
+          setChosenYear(yearId);
           setDraft(event.target.value);
           save.reset();
         }}
