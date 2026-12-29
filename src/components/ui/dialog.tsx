@@ -34,7 +34,9 @@ export function Dialog({
   useEffect(() => {
     if (open && document.activeElement === scrolls.current) {
       scrolls.current
-        ?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select, textarea, button')
+        ?.querySelector<HTMLElement>(
+          'input:not([tabindex="-1"], :disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)',
+        )
         ?.focus();
     }
   }, [open]);
