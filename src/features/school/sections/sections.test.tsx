@@ -54,8 +54,9 @@ const roses = section({
 const refused = (status: number, code: string, field?: string) =>
   new ApiError(status, code, 'refused', 'req-1', field ? [{ field, code, message: 'refused' }] : []);
 
-function show() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+function show(queryClient = newQueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
@@ -178,6 +179,26 @@ describe('the list', () => {
     await listed();
   });
 
+  it('shows no sections of another class while this one’s are read', async () => {
+    classes.list.mockResolvedValue([
+      { id: 'c6', displayName: 'Class 6' },
+      { id: 'c7', displayName: 'Class 7' },
+    ]);
+    api.list.mockImplementation((id: string) =>
+      id === 'c6' ? Promise.resolve([section()]) : new Promise(() => {}),
+    );
+    const queryClient = newQueryClient();
+    const { unmount } = show(queryClient);
+    await listed();
+    unmount();
+
+    address.query = 'institution=i1&class=c7';
+    show(queryClient);
+
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('c7'));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
   it('reads the classes again after a change, for their count of sections', async () => {
     api.deactivate.mockResolvedValue(null);
     show();
@@ -257,6 +278,23 @@ describe('adding a section', () => {
     await userEvent.click(button('Save'));
     expect(await within(dialog()).findByText(sentence)).toBeInTheDocument();
     expect(within(dialog()).getByRole<HTMLSelectElement>('combobox').value).toBe('pc');
+  });
+
+  it('keeps a section refused as taken chosen, with the reason under it, once the list shows it', async () => {
+    api.create.mockRejectedValue(refused(409, 'DUPLICATE', 'predefinedSectionId'));
+    show();
+    const choice = await openAdd();
+    await userEvent.selectOptions(choice, 'pc');
+    // Someone else added it meanwhile: the list read after the refusal has it.
+    api.list.mockResolvedValue([
+      section(),
+      section({ id: 'sc', predefinedSection: { id: 'pc', code: 'C', name: 'C' }, displayName: 'Lilies' }),
+    ]);
+    await userEvent.click(button('Save'));
+    // The page behind the dialog is read again.
+    expect(await screen.findByText('Lilies')).toBeInTheDocument();
+    expect(choice).toHaveValue('pc');
+    expect(choice).toHaveAccessibleDescription('This section is already added to this class.');
   });
 
   it('says it is the class that is gone', async () => {
