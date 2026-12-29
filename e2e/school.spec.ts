@@ -530,6 +530,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Grade bands',
     'Fee receipt',
     'Classes',
+    'Students',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -587,6 +588,7 @@ const SCHOOL_PAGES = {
     'students?class=c11&section=s1',
     'students/view/?id=st1',
     'students/new?institution=i1',
+    'students/import?institution=i1',
     'students/edit/?id=st1',
   ],
 };
@@ -655,7 +657,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(11);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -1565,4 +1567,123 @@ test('an Admin previews the fee receipt and saves what it shows', async ({ page 
   await expect(page.getByText('Saved. New receipts will follow this choice.')).toBeVisible();
   const choice = { showLogo: false, showAddress: true, address: null, showPhone: true, phone: null };
   expect(sent).toEqual([choice, { ...choice, version: 2 }]);
+});
+
+test('an Admin uploads students from a file: the sample, the check, then the correct rows', async ({
+  page,
+}) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  await mockApi(page, 'files/uploads', (route) => {
+    sent.push(route.request().postDataJSON());
+    return envelope({
+      fileId: 'f12',
+      upload: {
+        url: 'https://acct.r2.cloudflarestorage.com/upload/f12',
+        method: 'PUT',
+        fields: {},
+        headers: { 'Content-Type': 'text/csv' },
+      },
+    });
+  });
+  await page.route('https://acct.r2.cloudflarestorage.com/upload/f12', (route) =>
+    route.fulfill({
+      status: route.request().method() === 'OPTIONS' ? 204 : 200,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': 'PUT',
+      },
+    }),
+  );
+  await mockApi(page, 'files/f12/confirm', () => envelope({ id: 'f12' }));
+  // The sample is a file, not an envelope.
+  await page.route('**/v1/imports/templates/students', (route) => {
+    const cors = {
+      'Access-Control-Allow-Origin': 'http://localhost:3001',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': '*',
+    };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ status: 200, headers: cors, contentType: 'text/csv', body: 'Name\r\n' });
+  });
+  await mockApi(page, 'imports', (route) => {
+    const body = route.request().postDataJSON() as { checkOnly: boolean };
+    sent.push(body);
+    return envelope({ importId: body.checkOnly ? 'r1' : 'r2' });
+  });
+  const result = {
+    totalRows: 3,
+    processedRows: 3,
+    importedRows: 2,
+    skippedRows: 1,
+    overCapacity: false,
+    rowErrors: [] as unknown[],
+  };
+  // A cell as long as a mistake repeats, with nowhere to break it.
+  const long = 'Ninth'.repeat(50);
+  await mockApi(page, 'imports/r1', () =>
+    envelope({
+      id: 'r1',
+      checkOnly: true,
+      runStatus: 3,
+      error: null,
+      result: {
+        ...result,
+        rowErrors: [
+          {
+            row: 3,
+            column: 'Class',
+            value: long,
+            message: `'${long}' is not a recognized class`,
+            fix: 'Write a class of your school',
+          },
+        ],
+      },
+    }),
+  );
+  await mockApi(page, 'imports/r2', () =>
+    envelope({ id: 'r2', checkOnly: false, runStatus: 3, error: null, result }),
+  );
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/school/students/');
+  await page.getByRole('link', { name: 'Upload from a file' }).click();
+  await expect(page).toHaveTitle('Upload students · Bravynix ERP');
+  await expect(page.getByRole('combobox', { name: /^Academic year/ })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const saving = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download sample file' }).click();
+  expect((await saving).suggestedFilename()).toBe('students-sample.csv');
+
+  await page
+    .getByLabel('Choose CSV file')
+    .and(page.locator('input'))
+    // What Windows calls a CSV file with a spreadsheet program installed.
+    .setInputFiles({ name: 'new.csv', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('a\n') });
+  await page.getByRole('combobox', { name: /^Academic year/ }).selectOption('y26');
+  await page.getByRole('button', { name: 'Check file' }).click();
+
+  await expect(page.getByRole('heading', { name: '2 rows are ready, 1 has a mistake' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Row 3 · Class' })).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add the 2 correct rows' }).click();
+  await expect(page.getByRole('heading', { name: 'Upload finished' })).toBeVisible();
+  // The button that was pressed is gone: the keyboard is on what took its place.
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.textContent))
+    .toContain('Upload finished');
+  expect(sent).toEqual([
+    { purpose: 12, institutionId: 'i1', contentType: 'text/csv', sizeBytes: 2, fileName: 'new.csv' },
+    { institutionId: 'i1', importType: 1, fileId: 'f12', academicYearId: 'y26', checkOnly: true },
+    { institutionId: 'i1', importType: 1, fileId: 'f12', academicYearId: 'y26', checkOnly: false },
+  ]);
+  await page.getByRole('link', { name: 'Done' }).click();
+  await expect(page).toHaveURL(/\/school\/students\/$/);
 });

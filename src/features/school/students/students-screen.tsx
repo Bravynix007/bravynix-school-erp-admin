@@ -24,7 +24,7 @@ import { RefreshFailed } from '../refresh-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { PromoteDialog } from './promote-dialog';
-import { newStudentHref, studentHref } from './student-href';
+import { importStudentsHref, newStudentHref, studentHref } from './student-href';
 import type { StudentSummary } from './types';
 import { useStudentList } from './use-students';
 
@@ -162,6 +162,9 @@ function Students({ institutionId }: { institutionId: string }) {
         <div className="flex flex-wrap gap-2">
           <LinkButton href={newStudentHref(institutionId, address.toString())}>
             {t('studentsAddTitle')}
+          </LinkButton>
+          <LinkButton variant="secondary" href={importStudentsHref(institutionId, address.toString())}>
+            {t('importFromFile')}
           </LinkButton>
           <Button variant="secondary" onClick={() => setPromoting(true)}>
             {t('studentsPromoteClass')}
