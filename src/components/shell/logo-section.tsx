@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { EntityAvatar } from '@/components/ui/entity-avatar';
 import { FileButton } from '@/components/ui/file-button';
@@ -41,6 +41,15 @@ export function LogoSection({
   error?: ReactNode;
 }) {
   const headingId = useId();
+  const choose = useRef<HTMLButtonElement>(null);
+  const removing = useRef(false);
+  useEffect(() => {
+    // The Remove button leaves with the picture, which would drop the keyboard to the top of the page.
+    if (imageUrl === null && removing.current && document.activeElement === document.body) {
+      removing.current = false;
+      choose.current?.focus();
+    }
+  }, [imageUrl]);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 id={headingId} className={cn('text-h3 font-semibold', hideHeading && 'sr-only')}>
@@ -52,6 +61,7 @@ export function LogoSection({
         {editing ? (
           <div className="flex flex-wrap items-center gap-2">
             <FileButton
+              ref={choose}
               accept={IMAGE_TYPES}
               inputLabel={editing.inputLabel}
               onFile={editing.onFile}
@@ -68,7 +78,10 @@ export function LogoSection({
                 size="sm"
                 loading={editing.pending === 'remove'}
                 aria-disabled={editing.pending !== null || undefined}
-                onClick={editing.onRemove}
+                onClick={() => {
+                  removing.current = true;
+                  editing.onRemove();
+                }}
               >
                 {editing.removeLabel}
               </Button>

@@ -179,6 +179,17 @@ describe('the list', () => {
     expect(screen.getByRole('dialog', { name: 'Add academic year' })).toBeInTheDocument();
   });
 
+  it('keeps the years, and says so, when reading them again fails', async () => {
+    api.list.mockResolvedValueOnce([year()]).mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    api.update.mockResolvedValue(year());
+    show();
+    await listed();
+    await press('2026-2027', 'Edit');
+    await save();
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(screen.getByText('2026-2027')).toBeInTheDocument();
+  });
+
   it('says why the years could not be read, and reads them again', async () => {
     api.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
     show();
@@ -213,6 +224,8 @@ describe('making a year current', () => {
     expect(api.makeCurrent).toHaveBeenCalledWith(next);
     expect(await screen.findByText('2027-2028 is now the current year')).toBeInTheDocument();
     expect(row('2027-2028')).toHaveTextContent('Current');
+    // Its button has gone: the keyboard is not left at the top of the page.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add academic year' })).toHaveFocus());
   });
 
   it('starts one change at a time', async () => {
@@ -255,6 +268,7 @@ describe('deactivating a year', () => {
     expect(await screen.findByText('Academic year deactivated')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('2027-2028')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add academic year' })).toHaveFocus());
   });
 
   it('keeps the question open with the reason when it is refused', async () => {

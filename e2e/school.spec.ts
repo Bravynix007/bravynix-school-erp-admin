@@ -201,7 +201,14 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'institutions', () =>
     envelope([
       institution,
-      { id: 'i2', code: 'SVPUC', name: 'Sri Vidya Pre-University College', place: null, boardCode: null },
+      {
+        id: 'i2',
+        code: 'SVPUC',
+        name: 'Sri Vidya Pre-University College',
+        // As long as a place may be, with nowhere to break it.
+        place: 'Venkateshwara'.repeat(8).slice(0, 100),
+        boardCode: null,
+      },
     ]),
   );
   await mockApi(page, 'institutions/i1', () => envelope(institution));
@@ -372,6 +379,15 @@ test('a Super Admin opening a school page goes to the dashboard', async ({ page 
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+/** How many tables are wider than the box around them, which hides their last columns. */
+const cutTables = (page: Page) =>
+  page.evaluate(
+    () =>
+      [...document.querySelectorAll('table')].filter(
+        (table) => table.scrollWidth > table.parentElement!.clientWidth + 1,
+      ).length,
+  );
+
 /** The room between the last code box and the inner edge of its card; negative when the boxes run out of it. */
 const spareBesideLastBox = (page: Page) =>
   page
@@ -446,6 +462,7 @@ for (const [width, height] of [
         await expect(page.locator('html')).toHaveAttribute('lang', language);
         await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
         expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
+        expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
       }
     }
     if (width < 1024) {

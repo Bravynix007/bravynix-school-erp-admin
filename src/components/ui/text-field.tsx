@@ -41,7 +41,14 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       className={className}
     >
       {(control) => (
-        <div className={cn('flex h-10 items-center gap-2 px-3', fieldBox(error))}>
+        <div
+          className={cn(
+            'flex h-10 items-center gap-2 px-3',
+            fieldBox(error),
+            // What cannot be typed in looks like it.
+            'has-[input[readonly]]:bg-sunken',
+          )}
+        >
           {prefix ? <span className="text-ink-secondary">{prefix}</span> : null}
           <input
             ref={ref}
@@ -50,7 +57,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
             aria-required={control.required}
             aria-describedby={joinIds(control.describedBy, extraDescription)}
             className={cn(
-              'h-full w-full bg-transparent text-body text-ink outline-none placeholder:text-ink-tertiary',
+              'h-full w-full bg-transparent text-body text-ink outline-none placeholder:text-ink-tertiary [&[readonly]]:text-ink-secondary',
               inputClassName,
             )}
             {...rest}

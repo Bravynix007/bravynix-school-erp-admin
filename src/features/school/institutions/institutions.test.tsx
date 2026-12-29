@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import { ownErrorMessage } from '../errors';
 import { LOGO_ERRORS } from './errors';
 import { createSchoolMastersApi, type MasterList } from '../masters/masters-api';
 import { schoolNavigation } from '../school-navigation';
+import { SchoolRoot } from '../school-root';
 import { InstitutionAddScreen } from './institution-add-screen';
 import { InstitutionEditScreen } from './institution-edit-screen';
 import { InstitutionScreen } from './institution-screen';
@@ -120,13 +121,14 @@ const notFound = new ApiError(404, 'NOT_FOUND', 'not found', 'req-1');
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function show(node: ReactNode, queryClient = newClient()) {
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>{node}</WordsProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 /** What a label of the details says beside it, or null while the row is not shown. */
@@ -208,6 +210,19 @@ describe('the list', () => {
     expect(router.push).toHaveBeenCalledWith('/school/institutions/view?id=i2');
   });
 
+  it('keeps what was read, and says so, when reading it again fails', async () => {
+    api.list
+      .mockResolvedValueOnce([institution()])
+      .mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broke', 'req-3'));
+    const queryClient = show(<InstitutionsScreen />);
+    await screen.findByRole('table');
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(screen.getByText('Sri Vidya High School')).toBeInTheDocument();
+    expect(screen.queryByText('INTERNAL_ERROR')).not.toBeInTheDocument();
+  });
+
   it('says so when there is none', async () => {
     api.list.mockResolvedValue([]);
     show(<InstitutionsScreen />);
@@ -252,6 +267,18 @@ describe('the list', () => {
 });
 
 describe('one Institution', () => {
+  it('keeps the details, and says so, when reading them again fails', async () => {
+    api.get
+      .mockResolvedValueOnce(institution())
+      .mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broke', 'req-3'));
+    const queryClient = show(<InstitutionScreen />);
+    await screen.findByRole('heading', { level: 1, name: 'Sri Vidya High School' });
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(detail('Code')).toBe('SVHS');
+  });
+
   it('shows its details, contact and classes offered', async () => {
     api.get.mockResolvedValue(institution());
     show(<InstitutionScreen />);
@@ -364,8 +391,44 @@ describe('the logo', () => {
 
     expect(api.setLogo).toHaveBeenCalledWith('i1', null);
     expect(upload).not.toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Add logo' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add logo' })).toHaveFocus();
     expect(logoImage()).toBeNull();
+  });
+
+  it('does not say it is uploading while the logo is removed', async () => {
+    api.get.mockResolvedValue(institution({ logoFileId: 'f9', logoUrl }));
+    api.setLogo.mockReturnValue(new Promise(() => {}));
+    show(<InstitutionScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+    expect(screen.queryByText('Uploading logo')).not.toBeInTheDocument();
+  });
+
+  it('reads the list again too, which shows the logo', async () => {
+    api.list.mockResolvedValue([institution({ logoFileId: 'f9', logoUrl })]);
+    api.get.mockResolvedValue(institution({ logoFileId: 'f9', logoUrl }));
+    api.setLogo.mockResolvedValue(institution());
+    show(
+      <>
+        <InstitutionsScreen />
+        <InstitutionScreen />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads the Institution again when the answer to a change is lost', async () => {
+    api.get
+      .mockResolvedValueOnce(institution({ logoFileId: 'f9', logoUrl }))
+      .mockResolvedValue(institution());
+    api.setLogo.mockRejectedValue(ApiError.network(new TypeError('lost')));
+    show(<InstitutionScreen />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+
+    // The server had taken it off, so the page does, and still says the request failed.
+    expect(await screen.findByRole('button', { name: 'Add logo' })).toHaveFocus();
+    expect(await banner()).toHaveTextContent('NETWORK_ERROR');
   });
 
   it('sends one change at a time and says it is uploading', async () => {
@@ -606,6 +669,56 @@ describe('adding an Institution', () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
   });
 
+  it('takes the keyboard to the classes when the server refuses them', async () => {
+    api.create.mockRejectedValue(refusedFields(['classesOffered', 'Choose at least one category.']));
+    show(<InstitutionAddScreen />);
+    await ready();
+    await save();
+    const first = screen.getByRole('checkbox', { name: 'Primary' });
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(first).toHaveAccessibleDescription('Choose at least one category.');
+  });
+
+  it('marks required fields, and names the close button, in the person’s language', async () => {
+    api.create.mockResolvedValue(institution({ id: 'i9' }));
+    setLanguage('hi');
+    show(
+      <SchoolRoot>
+        <InstitutionAddScreen />
+      </SchoolRoot>,
+    );
+    expect((await screen.findAllByText('ज़रूरी')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Required')).not.toBeInTheDocument();
+    const send = await screen.findByRole('button', { name: 'सेव करें' });
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(send);
+    expect(await screen.findByRole('button', { name: 'खारिज करें' })).toBeInTheDocument();
+  });
+
+  it('keeps the saved one and reads the list again', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions'], [institution()]);
+    api.create.mockResolvedValue(institution({ id: 'i9' }));
+    show(<InstitutionAddScreen />, queryClient);
+    await ready();
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(queryClient.getQueryData(['school', 'institutions', 'i9'])).toEqual(institution({ id: 'i9' }));
+    expect(queryClient.getQueryState(['school', 'institutions'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['school', 'institutions', 'i9'])?.isInvalidated).toBe(false);
+  });
+
+  it('brings the reason of a refused save into sight', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    api.create.mockRejectedValue(new ApiError(409, 'CATEGORY_IN_USE', 'in use', 'req-5'));
+    show(<InstitutionAddScreen />);
+    await ready();
+    await save();
+    await screen.findByText('CATEGORY_IN_USE');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    scroll.mockRestore();
+  });
+
   it('says why a field the form does not have was refused above it', async () => {
     api.create.mockRejectedValue(refusedFields(['classesOffered.0', 'bad id']));
     show(<InstitutionAddScreen />);
@@ -706,6 +819,28 @@ describe('editing an Institution', () => {
     expect(router.replace).toHaveBeenCalledWith('/school/institutions/view?id=i1');
   });
 
+  it('starts from a fresh read, not from what was read before', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions', 'i1'], institution({ name: 'Old name' }));
+    api.get.mockResolvedValue(institution({ version: 2, name: 'New name' }));
+    show(<InstitutionEditScreen />, queryClient);
+    await ready();
+    expect(box(/^Name/).value).toBe('New name');
+  });
+
+  it('opens no form on an old copy when the fresh read fails', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions', 'i1'], institution(), { updatedAt: 0 });
+    api.get.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broken', 'req-6'));
+    show(<InstitutionEditScreen />, queryClient);
+    expect(await banner()).toHaveTextContent('INTERNAL_ERROR');
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+    api.get.mockResolvedValue(institution({ version: 2 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await ready();
+  });
+
   it('empties the state and the city when another country or state is chosen', async () => {
     api.get.mockResolvedValue(institution());
     show(<InstitutionEditScreen />);
@@ -744,6 +879,7 @@ describe('editing an Institution', () => {
     api.get.mockResolvedValue(institution({ version: 2, name: 'Theirs' }));
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(box(/^Name/).value).toBe('Theirs'));
+    expect(box(/^Name/)).toHaveFocus();
     expect(screen.queryByText('VERSION_CONFLICT')).not.toBeInTheDocument();
   });
 
@@ -757,8 +893,10 @@ describe('editing an Institution', () => {
     await screen.findByText('VERSION_CONFLICT');
 
     api.get.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broken', 'req-6'));
+    const reads = api.get.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(reads + 1));
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
     expect(box(/^Name/).value).toBe('Mine');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
@@ -779,6 +917,18 @@ describe('editing an Institution', () => {
     show(<InstitutionScreen />, queryClient);
     expect(await banner()).toHaveTextContent('This Institution could not be found.');
     expect(screen.queryByText('SVHS')).not.toBeInTheDocument();
+  });
+
+  it('reads the Institution again when the answer to a save is lost, and keeps what was typed', async () => {
+    api.get.mockResolvedValue(institution());
+    api.update.mockRejectedValue(ApiError.network(new TypeError('lost')));
+    show(<InstitutionEditScreen />);
+    await ready();
+    await type(/^Name/, 'Mine');
+    await save();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(box(/^Name/).value).toBe('Mine');
   });
 
   it('says why a category in use cannot be dropped', async () => {
@@ -847,6 +997,41 @@ describe('deactivating', () => {
     expect(router.replace).toHaveBeenCalledWith('/school/institutions');
   });
 
+  it('takes it out of the list, reads the list again and does not read the closing page', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(
+      ['school', 'institutions'],
+      [institution(), institution({ id: 'i2', name: 'Other' })],
+    );
+    api.get.mockResolvedValue(institution());
+    api.deactivate.mockResolvedValue(null);
+    const warned = vi.spyOn(console, 'warn');
+    show(<InstitutionScreen />, queryClient);
+    const dialog = await ask();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Institution' }));
+    await screen.findByText('Institution deactivated');
+
+    expect(queryClient.getQueryData(['school', 'institutions'])).toEqual([
+      institution({ id: 'i2', name: 'Other' }),
+    ]);
+    expect(queryClient.getQueryState(['school', 'institutions'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['school', 'institutions', 'i1'])?.isInvalidated).toBe(true);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    // Said after the question has closed, so that it is read out.
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
+  it('shows one that is gone as gone when the answer is lost', async () => {
+    api.get.mockResolvedValueOnce(institution()).mockRejectedValue(notFound);
+    api.deactivate.mockRejectedValue(ApiError.network(new TypeError('lost')));
+    show(<InstitutionScreen />);
+    const dialog = await ask();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Institution' }));
+    expect(await banner()).toHaveTextContent('This Institution could not be found.');
+    expect(screen.queryByText('SVHS')).not.toBeInTheDocument();
+  });
+
   it('says why it failed, and forgets that when asked again', async () => {
     api.get.mockResolvedValue(institution());
     api.deactivate.mockRejectedValue(notFound);
@@ -859,6 +1044,8 @@ describe('deactivating', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     dialog = await ask();
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Institution' }));
+    await waitFor(() => expect(api.deactivate).toHaveBeenCalledTimes(2));
   });
 });
 

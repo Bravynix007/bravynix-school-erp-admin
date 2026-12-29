@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusChip } from '@/components/ui/status-chip';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { formatSchoolDate } from '@/lib/format/date';
 import { useWords } from '@/words/words';
@@ -13,6 +14,7 @@ import { CardsSkeleton } from '../cards-skeleton';
 import { DeactivateDialog } from '../deactivate-dialog';
 import { InstitutionScope } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
@@ -46,6 +48,8 @@ function Years({ institutionId }: { institutionId: string }) {
   const deactivate = useDeactivateYear(institutionId);
   const attempt = useGuardedWrite();
   const nameId = useId();
+  // Where the keyboard goes when a change takes away the button that made it.
+  const [addButton, keepFocus] = useFocusIfLost<HTMLButtonElement>();
   // What is open: the form, for a new year (`null`) or one of the list, or the question before deactivating one.
   const [editing, setEditing] = useState<AcademicYear | null | undefined>(undefined);
   const [leaving, setLeaving] = useState<AcademicYear | undefined>(undefined);
@@ -59,10 +63,17 @@ function Years({ institutionId }: { institutionId: string }) {
   const makeItCurrent = (year: AcademicYear) =>
     attempt(
       (settled) => makeCurrent.mutate(year, settled),
-      () => toast(t('academicYearMadeCurrent', { name: year.name })),
+      () => {
+        keepFocus();
+        toast(t('academicYearMadeCurrent', { name: year.name }));
+      },
     );
 
-  const add = <Button onClick={() => setEditing(null)}>{t('academicYearAdd')}</Button>;
+  const add = (
+    <Button ref={addButton} onClick={() => setEditing(null)}>
+      {t('academicYearAdd')}
+    </Button>
+  );
   const columns: Column<AcademicYear>[] = [
     {
       key: 'name',
@@ -135,6 +146,7 @@ function Years({ institutionId }: { institutionId: string }) {
 
   return (
     <>
+      {list.isError ? <RefreshFailed /> : null}
       {makeCurrent.isError ? <WriteFailed error={makeCurrent.error} words={YEAR_ERRORS} /> : null}
       {list.data.length > 0 ? <div>{add}</div> : null}
       <DataTable
@@ -154,7 +166,10 @@ function Years({ institutionId }: { institutionId: string }) {
         <AcademicYearDialog
           institutionId={institutionId}
           year={editing ?? undefined}
-          onClose={() => setEditing(undefined)}
+          onClose={() => {
+            setEditing(undefined);
+            keepFocus();
+          }}
         />
       ) : null}
       {leaving ? (
@@ -171,6 +186,7 @@ function Years({ institutionId }: { institutionId: string }) {
               (settled) => deactivate.mutate(leaving, settled),
               () => {
                 setLeaving(undefined);
+                keepFocus();
                 toast(t('academicYearDeactivated'));
               },
             )
