@@ -1,5 +1,6 @@
 'use client';
 
+import { IconCalendarCheck } from '@tabler/icons-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { KeyValueList } from '@/components/ui/key-value-list';
@@ -11,20 +12,16 @@ import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { DetailCard, given, personalFacts } from '../details';
 import { fullName } from '../display-name';
-import type { ErrorWords } from '../errors';
 import { PersonAvatar } from '../person-avatar';
 import { ReadFailed } from '../read-failed';
+import { RecordLink } from '../record-link';
 import { RefreshFailed } from '../refresh-failed';
 import { TeacherOnly } from '../setup-only';
 import { StudentPlace } from '../students/student-place';
 import type { ClassroomStudent } from '../students/types';
 import { useClassroomStudent } from '../students/use-students';
-
-/** The codes that say this student is not one of the teacher's (API design 6.4 D7). */
-const CLASSROOM_ERRORS: ErrorWords = {
-  NOT_ASSIGNED: 'errorNotAssigned',
-  NOT_FOUND: 'errorStudentProfileNotFound',
-};
+import { classroomAttendanceHref } from './classroom-href';
+import { CLASSROOM_ERRORS } from './errors';
 
 /** My students → one student (STU-03, ACH-01 to ACH-03): who they are, where they sit, and their stars. */
 export function ClassroomStudentScreen() {
@@ -110,6 +107,11 @@ function Profile({
             ])}
           />
         </DetailCard>
+        <RecordLink
+          href={classroomAttendanceHref(student.id)}
+          icon={IconCalendarCheck}
+          label={t('attendanceTitle')}
+        />
         {personId ? <StarsSection studentId={student.id} personId={personId} /> : null}
       </div>
     </>

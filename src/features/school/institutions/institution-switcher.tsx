@@ -14,8 +14,11 @@ import { useRememberedChoice } from '../remembered-choice';
 import type { InstitutionSummary } from './types';
 import { INSTITUTIONS_KEY, useInstitutions } from './use-institutions';
 
-/** The Institution the person is working in: the one chosen last in this tab, else the first of theirs. */
-export function useChosenInstitution(societyId: string | null) {
+/**
+ * The Institution the person is working in: the one chosen last in this tab, else the first of theirs. `asked` is the
+ * one a link to the page names.
+ */
+export function useChosenInstitution(societyId: string | null, asked: string | null = null) {
   const query = useInstitutions();
   const list = query.data ?? [];
   const [selected, choose] = useRememberedChoice(
@@ -23,6 +26,7 @@ export function useChosenInstitution(societyId: string | null) {
     list,
     (item) => item.id,
     list[0],
+    asked,
   );
   const chooseAnother = (id: string) => {
     // What the address says of the list on screen is of this Institution's.
@@ -104,12 +108,15 @@ function InstitutionLost({ list, onChoose }: { list: InstitutionSummary[]; onCho
  */
 export function InstitutionScope({
   societyId,
+  asked,
   children,
 }: {
   societyId: string | null;
+  /** The Institution a link to the page names. */
+  asked?: string | null;
   children: (institution: InstitutionSummary) => ReactNode;
 }) {
-  const { query, selected, choose } = useChosenInstitution(societyId);
+  const { query, selected, choose } = useChosenInstitution(societyId, asked);
   const [onScreen, setOnScreen] = useState<string>();
   const lost =
     onScreen !== undefined && query.data !== undefined && !query.data.some((item) => item.id === onScreen);

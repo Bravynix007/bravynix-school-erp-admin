@@ -1,24 +1,13 @@
 'use client';
 
-import { StatusChip, type StatusTone } from '@/components/ui/status-chip';
+import { StatusChip } from '@/components/ui/status-chip';
 import { cn } from '@/lib/cn';
-import { useWords, type WordKey } from '@/words/words';
+import { useWords } from '@/words/words';
+import { DAY_STATUSES as STATUSES } from '../attendance/day-statuses';
+import type { DayStatus } from '../attendance/types';
 import { figure } from './format';
 import { HomeSection } from './home-section';
-import type { ChildAttendance, DayStatus } from './types';
-
-/** How each status of a day is worded and coloured, in the order of the legend. */
-const STATUSES: Record<DayStatus, { word: WordKey; tone: StatusTone; dot: string }> = {
-  present: { word: 'attendanceMarkPresent', tone: 'success', dot: 'bg-success' },
-  // A ring, so that absent and present are told apart by more than their colour.
-  absent: { word: 'attendanceMarkAbsent', tone: 'error', dot: 'border-[3px] border-error' },
-  late: { word: 'attendanceMarkLate', tone: 'warning', dot: 'bg-warning' },
-  half_day: { word: 'attendanceCalendarPartial', tone: 'warning', dot: 'bg-warning' },
-  leave: { word: 'attendanceMarkLeave', tone: 'info', dot: 'bg-info' },
-  holiday: { word: 'attendanceHolidayUntitled', tone: 'neutral', dot: 'bg-neutral' },
-  not_marked: { word: 'attendanceCalendarNotMarked', tone: 'neutral', dot: '' },
-  not_enrolled: { word: 'attendanceCalendarNotEnrolled', tone: 'neutral', dot: '' },
-};
+import type { ChildAttendance } from './types';
 
 /** A child's day, the month so far and the last days marked. */
 export function ChildAttendanceCard({

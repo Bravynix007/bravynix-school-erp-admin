@@ -52,6 +52,10 @@
   --color-status-neutral-fg: #56626c;
   --color-status-neutral-bg: #efede7;
 
+  /* The two days of the attendance calendar that have no status colour, as in the app. */
+  --color-day-half: #6b4fa0;
+  --color-day-holiday: #fba86f;
+
   --color-overlay: #16222c99;
 }
 
@@ -94,6 +98,8 @@
   --color-info-bg: var(--color-status-info-bg);
   --color-neutral: var(--color-status-neutral-fg);
   --color-neutral-bg: var(--color-status-neutral-bg);
+  --color-half-day: var(--color-day-half);
+  --color-holiday: var(--color-day-holiday);
 
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;

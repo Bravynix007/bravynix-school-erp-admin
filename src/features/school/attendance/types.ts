@@ -1,6 +1,44 @@
 /** The five marks, as the API numbers them (API design 10.10): 1 Present, 2 Absent, 3 Late, 4 Half day, 5 Leave. */
 export type Mark = 1 | 2 | 3 | 4 | 5;
 
+/** A day of a student's month (API design 10.13). A status this version does not know is shown as not marked. */
+export type DayStatus =
+  'present' | 'absent' | 'late' | 'half_day' | 'leave' | 'holiday' | 'not_marked' | 'not_enrolled';
+
+export interface CalendarDay {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  dayStatus: DayStatus;
+  isWeekend: boolean;
+  holidayTitle: string | null;
+}
+
+/** ATT-07: a month of one student. A percentage is null when no day was marked. */
+export interface StudentMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  summary: {
+    presentDays: number;
+    absentDays: number;
+    lateDays: number;
+    halfDays: number;
+    leaveDays: number;
+    holidays: number;
+    notMarkedDays: number;
+    attendancePercentage: number | null;
+  };
+  yearToDate: { attendancePercentage: number | null };
+  days: CalendarDay[];
+}
+
+/** ATT-08: one day of one student, and who marked it. */
+export interface StudentDay extends CalendarDay {
+  section: { id: string; name: string | null; className: string | null } | null;
+  markedBy: { displayName: string } | null;
+  markedAt: string | null;
+  lastCorrectedAt: string | null;
+}
+
 /** ATT-09: a class of an Institution and its sections, every one of which the person may open. */
 export interface AttendanceClass {
   classId: string;

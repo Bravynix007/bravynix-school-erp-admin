@@ -1,5 +1,6 @@
 'use client';
 
+import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { useWords } from '@/words/words';
 import { HomeSection } from './home-section';
@@ -45,6 +46,11 @@ export function ClassAttendanceCard({ attendance }: { attendance: ClassAttendanc
           // Until the register is in, the roll counts everyone present: nothing has been counted yet.
           <p className="mt-2 text-body">{t('homeRegisterNotTaken')}</p>
         )}
+        {attendance.canMark ? (
+          <LinkButton href="/school/attendance" className="mt-3">
+            {t('homeAttendanceMark')}
+          </LinkButton>
+        ) : null}
       </div>
     </HomeSection>
   );

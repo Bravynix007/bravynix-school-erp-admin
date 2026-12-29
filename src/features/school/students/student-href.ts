@@ -3,6 +3,8 @@ import { backToList, fromList } from '../list-href';
 
 export const studentHref = (id: string) => `/school/students/view?id=${id}` as Route;
 
+export const studentAttendanceHref = (id: string) => `/school/students/attendance?id=${id}` as Route;
+
 export const newStudentHref = (institutionId: string, listQuery: string) =>
   fromList('/school/students/new', institutionId, listQuery);
 

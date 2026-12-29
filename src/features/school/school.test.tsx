@@ -208,6 +208,7 @@ describe('the school frame and Profile', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Home',
+      'Attendance',
       'Notifications',
       'Profile',
       'Institutions',

@@ -1,6 +1,7 @@
 import {
   IconBell,
   IconBook,
+  IconCalendarCheck,
   IconCalendarEvent,
   IconChalkboard,
   IconChartBar,
@@ -23,8 +24,20 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
     { label: t('inboxTitle'), href: '/school/notifications', icon: IconBell },
     { label: t('profileTitle'), href: '/school/profile', icon: IconUserCircle },
   ];
+  const attendance = {
+    label: t('attendanceTitle'),
+    href: '/school/attendance',
+    icon: IconCalendarCheck,
+  } as const;
   if (roleCode === ROLE.teacherStaff) {
-    everyone.splice(1, 0, { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers });
+    everyone.splice(
+      1,
+      0,
+      { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers },
+      attendance,
+    );
+  } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
+    everyone.splice(1, 0, attendance);
   }
   const groups: NavGroup[] = [{ items: everyone }];
   if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {

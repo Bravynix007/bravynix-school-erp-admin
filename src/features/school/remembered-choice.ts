@@ -14,16 +14,20 @@ function read(key: string): string | null {
 /**
  * The Institution or child a person is looking at, remembered for this tab (as the app remembers it on the phone).
  * Only an ID is kept, and one that is not among `options` is ignored, so another person's choice never shows.
- * Where the browser blocks storage the choice lasts until the page is left.
+ * Where the browser blocks storage the choice lasts until the page is left. `asked` is one the address names, which
+ * the page opens on in place of the remembered one, without forgetting it.
  */
 export function useRememberedChoice<T>(
   key: string,
   options: readonly T[],
   idOf: (option: T) => string,
   fallback: T | undefined,
+  asked: string | null = null,
 ): [T | undefined, (id: string) => void] {
   const storageKey = `school.${key}`;
-  const [chosen, setChosen] = useState(() => (typeof window === 'undefined' ? null : read(storageKey)));
+  const [chosen, setChosen] = useState(
+    () => asked ?? (typeof window === 'undefined' ? null : read(storageKey)),
+  );
   const selected = options.find((option) => idOf(option) === chosen) ?? fallback;
   const choose = (id: string) => {
     try {

@@ -9,6 +9,9 @@ import type { MarkChange, NewRegister } from './types';
 /** Every write of a register, so that the pickers can wait while one is on its way. */
 const WRITE_KEY = ['school', 'attendance', 'write'] as const;
 
+/** Every student's months and days, which a change to any register may have changed. */
+const STUDENT_KEY = ['school', 'attendance', 'student'] as const;
+
 const rosterKey = (sectionId: string, date: string) =>
   ['school', 'attendance', 'roster', sectionId, date] as const;
 
@@ -35,6 +38,23 @@ export function useRoster(sectionId: string, date: string) {
   });
 }
 
+/** ATT-07: a month (`YYYY-MM`) of a student. */
+export function useStudentMonth(studentId: string, month: string) {
+  return useQuery({
+    queryKey: [...STUDENT_KEY, studentId, month],
+    queryFn: () => attendanceApi.month(studentId, month),
+  });
+}
+
+/** ATT-08: a day of a student, read each time it is opened. */
+export function useStudentDay(studentId: string, date: string) {
+  return useQuery({
+    queryKey: [...STUDENT_KEY, studentId, date],
+    queryFn: () => attendanceApi.day(studentId, date),
+    gcTime: 0,
+  });
+}
+
 export const useRegisterBusy = () => useIsMutating({ mutationKey: WRITE_KEY }) > 0;
 
 /**
@@ -46,8 +66,9 @@ function useRegisterWrite<V, R>(sectionId: string, date: string, write: (variabl
   const readAgain = () =>
     Promise.all([
       queryClient.refetchQueries({ queryKey: rosterKey(sectionId, date), exact: true }),
-      // The home cards count what has been marked.
+      // The home cards and the students' calendars count what has been marked.
       queryClient.invalidateQueries({ queryKey: ['school', 'home'] }),
+      queryClient.invalidateQueries({ queryKey: STUDENT_KEY }),
     ]);
   return useMutation({
     mutationKey: WRITE_KEY,
