@@ -1,0 +1,102 @@
+'use client';
+
+import { Suspense } from 'react';
+import { PageHeader } from '@/components/shell/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
+import { TabPanel, Tabs } from '@/components/ui/tabs';
+import { todayIst } from '@/lib/format/date';
+import { useUrlState } from '@/lib/hooks/use-url-state';
+import { useWords } from '@/words/words';
+import { CardsSkeleton } from '../cards-skeleton';
+import { isMonth, MonthStepper } from '../month-calendar';
+import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
+import { StaffOnly } from '../setup-only';
+import { EventRow } from './event-row';
+import { eventHref } from './events-href';
+import { useEvents } from './use-events';
+
+/** Which of a month's events are listed. */
+const FILTERS = ['all', 'holidays'] as const;
+
+/**
+ * The events and holidays of a month (PRD 7.12, API design 10.26), earliest first, all of them or only the holidays,
+ * for Owners, Institution Admins and Teachers or Staff.
+ */
+export function EventsScreen() {
+  const t = useWords();
+  return (
+    <StaffOnly>
+      {() => (
+        <>
+          <PageHeader title={t('eventsTitle')} />
+          {/* The month and filter are read from the address, which a static export only has in the browser. */}
+          <Suspense fallback={<CardsSkeleton />}>
+            <Month />
+          </Suspense>
+        </>
+      )}
+    </StaffOnly>
+  );
+}
+
+function Month() {
+  const t = useWords();
+  const [month, setMonth] = useUrlState('month', todayIst().slice(0, 7), isMonth);
+  const [filter, setFilter] = useUrlState('show', 'all', (value) =>
+    (FILTERS as readonly string[]).includes(value),
+  );
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <MonthStepper month={month} onChange={setMonth} />
+      <div>
+        <Tabs
+          idPrefix="events"
+          label={t('eventsTitle')}
+          items={[
+            { value: 'all', label: t('eventsFilterAll') },
+            { value: 'holidays', label: t('eventsFilterHolidays') },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+        {FILTERS.map((one) => (
+          <TabPanel key={one} idPrefix="events" value={one} active={one === filter}>
+            <List month={month} holidaysOnly={one === 'holidays'} />
+          </TabPanel>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function List({ month, holidaysOnly }: { month: string; holidaysOnly: boolean }) {
+  const t = useWords();
+  const events = useEvents(month, holidaysOnly);
+  if (!events.data) {
+    return events.isError ? (
+      <ReadFailed error={events.error} onRetry={() => void events.refetch()} />
+    ) : (
+      <CardsSkeleton />
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {events.isError ? <RefreshFailed /> : null}
+      {events.data.length === 0 ? (
+        <EmptyState
+          title={t(holidaysOnly ? 'eventsEmptyHolidaysTitle' : 'eventsEmptyTitle')}
+          description={t('eventsEmptyMessage')}
+        />
+      ) : (
+        <ul className="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line bg-surface">
+          {events.data.map((event) => (
+            <li key={event.id} className="min-w-0">
+              <EventRow event={event} href={eventHref(event.id)} className="p-4" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

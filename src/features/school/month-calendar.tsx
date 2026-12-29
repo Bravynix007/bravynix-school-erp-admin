@@ -11,7 +11,7 @@ import { formatDay } from './home/format';
 export const isMonth = (value: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 
 /** `YYYY-MM` moved by whole months. */
-function addMonths(month: string, months: number): string {
+export function addMonths(month: string, months: number): string {
   const [year, number] = month.split('-').map(Number);
   return new Date(Date.UTC(year!, number! - 1 + months, 1)).toISOString().slice(0, 7);
 }

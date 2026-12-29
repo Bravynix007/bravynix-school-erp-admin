@@ -1,38 +1,25 @@
 'use client';
 
-import { StatusChip } from '@/components/ui/status-chip';
-import { useLanguage } from '@/words/language';
 import { useWords } from '@/words/words';
-import { formatDay } from './format';
+import { EventRow } from '../events/event-row';
+import { eventHref } from '../events/events-href';
 import { HomeSection } from './home-section';
 import type { HomeEvent } from './types';
 
-/** The next events and holidays the person can see. */
-export function EventsCard({ events }: { events: HomeEvent[] }) {
+/**
+ * The next events and holidays the person can see. `open` is for the staff, whose card leads to each event and to the
+ * whole month; a parent has no events pages yet.
+ */
+export function EventsCard({ events, open }: { events: HomeEvent[]; open: boolean }) {
   const t = useWords();
-  const language = useLanguage();
   return (
-    <HomeSection title={t('homeUpcomingEvents')} empty={t('homeEventsNone')}>
+    <HomeSection
+      title={t('homeUpcomingEvents')}
+      empty={t('homeEventsNone')}
+      more={open ? { href: '/school/events', label: t('homeSeeAll') } : undefined}
+    >
       {events.map((event) => (
-        <div key={event.id} className="flex items-start gap-3">
-          <p className="w-14 shrink-0 rounded-md bg-sunken py-1 text-center">
-            <span className="block text-h3 font-semibold tabular">
-              {formatDay(event.startDate, language, { day: 'numeric' })}
-            </span>{' '}
-            <span className="block text-caption text-ink-secondary">
-              {formatDay(event.startDate, language, { month: 'short' })}
-            </span>
-          </p>
-          <div className="min-w-0 flex-1">
-            <p className="text-body font-semibold break-words">{event.title}</p>
-            <p className="text-caption break-words text-ink-secondary">
-              {[event.durationLabel, event.venue].filter(Boolean).join(' · ')}
-            </p>
-            {event.isHoliday ? (
-              <StatusChip tone="info" label={t('eventHolidayTag')} className="mt-1" />
-            ) : null}
-          </div>
-        </div>
+        <EventRow key={event.id} event={event} href={open ? eventHref(event.id) : undefined} />
       ))}
     </HomeSection>
   );
