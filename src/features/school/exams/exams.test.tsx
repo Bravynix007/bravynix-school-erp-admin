@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -8,6 +8,7 @@ import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
 import { inEnglish, WordsProvider } from '@/words/words';
 import { createExamsApi } from './exams-api';
+import { currentYearKey } from '../academic-years/use-academic-years';
 import { ExamsScreen } from './exams-screen';
 import type { Exam } from './types';
 
@@ -90,7 +91,7 @@ beforeEach(() => {
 
 function show() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>
@@ -99,6 +100,7 @@ function show() {
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 type Word = Parameters<typeof inEnglish>[0];
@@ -199,6 +201,28 @@ describe('the list', () => {
     expect(api.list).toHaveBeenLastCalledWith('i1', 'y1');
   });
 
+  it('keeps the current year’s list with what one Institution’s current year decides', async () => {
+    const { queryClient } = show();
+    await listed();
+    // Thrown away when another year is made current, and never shown for another Institution.
+    expect(queryClient.getQueryData([...currentYearKey('i1'), 'exams', ''])).toHaveLength(2);
+  });
+
+  it('starts afresh when the year changes under an open dialog', async () => {
+    await openAdd();
+    await userEvent.type(field('examName'), 'Term 2');
+    // As the browser's Back does, which no dialog holds off.
+    fireEvent.change(yearSelect(), { target: { value: 'y1' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('reads the Institutions again when the list says this one is not the person’s', async () => {
+    api.list.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    expect(await screen.findByText(inEnglish('errorInstitutionNotFound'))).toBeInTheDocument();
+    await waitFor(() => expect(institutions).toHaveBeenCalledTimes(2));
+  });
+
   it('says there is none yet, with the button to add one', async () => {
     api.list.mockResolvedValue([]);
     show();
@@ -270,6 +294,34 @@ describe('adding an exam', () => {
     expect(dialog().queryByText('refused')).not.toBeInTheDocument();
   });
 
+  it('takes an exam of one day', async () => {
+    await openAdd();
+    await fill({ start: '2026-12-01', end: '2026-12-01' });
+    await save();
+    await waitFor(() => expect(api.create).toHaveBeenCalledOnce());
+    expect(api.create.mock.calls[0]![2]).toMatchObject({ startDate: '2026-12-01', endDate: '2026-12-01' });
+  });
+
+  it('asks for the rest of a day typed in part, and sends nothing', async () => {
+    await openAdd();
+    await fill();
+    // What the browser says of a day without its year, which has no value.
+    Object.defineProperty(field('examEnd'), 'validity', { configurable: true, value: { badInput: true } });
+    await save();
+    expect(field('examEnd')).toHaveAccessibleDescription(inEnglish('webDateIncomplete'));
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('drops what was said under a field once the field is changed', async () => {
+    await openAdd();
+    await save();
+    await userEvent.type(field('examName'), 'T');
+    expect(field('examName')).not.toHaveAccessibleDescription(
+      expect.stringContaining(inEnglish('errorFieldRequired')),
+    );
+    expect(field('examType')).toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
+  });
+
   it('says that the year was deactivated meanwhile', async () => {
     api.create.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
     await openAdd();
@@ -301,8 +353,11 @@ describe('adding an exam', () => {
     await openAdd();
     await fill();
     const submit = dialog().getByRole('button', { name: inEnglish('examSave') });
-    fireEvent.click(submit);
-    fireEvent.click(submit);
+    // Both presses before the button can show that it is busy.
+    act(() => {
+      submit.click();
+      submit.click();
+    });
     await waitFor(() => expect(api.create).toHaveBeenCalled());
     expect(api.create).toHaveBeenCalledTimes(1);
   });
@@ -328,6 +383,16 @@ describe('changing an exam', () => {
       startDate: '2026-09-07',
       endDate: '2026-09-12',
     });
+  });
+
+  it('keeps the days of the exam’s own year', async () => {
+    // Read for the year shown, and moved to another since.
+    api.list.mockResolvedValue([exam({ academicYearId: 'y1' })]);
+    show();
+    await listed();
+    await press('Term 1', 'examEdit');
+    expect(field('examStart')).toHaveAttribute('min', '2025-06-01');
+    expect(field('examEnd')).toHaveAttribute('max', '2026-03-31');
   });
 
   it.each([
@@ -365,6 +430,7 @@ describe('deactivating an exam', () => {
 
     expect(await screen.findByText(inEnglish('examDeactivated'))).toBeInTheDocument();
     expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('e1');
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   });
 
   it('says that an exam with papers cannot go', async () => {
