@@ -90,6 +90,11 @@ const PERIODS = [
     version: 1,
   },
 ];
+const SUBJECTS = [
+  { id: 'd', name: 'Drawing', code: null, version: 1 },
+  // As long as a name and a code may be, with nowhere to break them.
+  { id: 'm', name: 'Mathematics'.repeat(10).slice(0, 100), code: 'MATHS'.repeat(10), version: 2 },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -214,6 +219,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'institutions/i1', () => envelope(institution));
   await mockApi(page, 'academic-years?*', () => envelope(YEARS));
   await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
+  await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'masters/class-categories', () =>
     envelope([
       { id: 'cat1', name: 'Primary' },
@@ -363,6 +369,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Institutions',
     'Academic years',
     'Period timings',
+    'Subjects',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -455,6 +462,7 @@ for (const [width, height] of [
       'institutions/edit/?id=i1',
       'academic-years',
       'period-timings',
+      'subjects',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -467,7 +475,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(6);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(7);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -809,5 +817,62 @@ test('an Admin adds a period, changes its times and deactivates it', async ({ pa
       body: { version: 2, startTime: '09:40', endTime: '10:30', label: null },
     },
     { url: '/v1/timetable/time-slots/p1', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds a subject, gives it a code and deactivates it', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let subjects: (typeof SUBJECTS)[number][] = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  const art = { id: 'a', name: 'Art', code: null, version: 1 };
+  await mockApi(page, 'subjects', (route) => {
+    if (route.request().method() === 'GET') return envelope(subjects);
+    record(route.request());
+    subjects = [art];
+    return envelope(art);
+  });
+  await mockApi(page, 'subjects/a', (route) => {
+    record(route.request());
+    subjects = route.request().method() === 'DELETE' ? [] : [{ ...art, code: 'ART', version: 2 }];
+    return envelope(subjects[0] ?? null);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Subjects' }).click();
+  await expect(page).toHaveTitle('Subjects · Bravynix ERP');
+  await expect(page.getByText('No subjects yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add subject' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^Name/ }).fill('Art');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Subject saved')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByRole('textbox', { name: /^Code/ }).fill('ART');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: 'ART', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Art deactivated')).toBeVisible();
+  // The row has gone with its button: the keyboard is on the page's one button.
+  await expect(page.getByRole('button', { name: 'Add subject' })).toBeFocused();
+
+  expect(sent).toEqual([
+    { url: '/v1/subjects', method: 'POST', body: { name: 'Art' } },
+    { url: '/v1/subjects/a', method: 'PATCH', body: { version: 1, name: 'Art', code: 'ART' } },
+    { url: '/v1/subjects/a', method: 'DELETE', body: null },
   ]);
 });

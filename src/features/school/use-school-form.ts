@@ -9,9 +9,13 @@ import type { ErrorWords } from './errors';
 
 /**
  * The refusals of a school form: what the form itself found wrong before sending, else what the server said of the
- * last save. `words` are the codes the app words itself under a field; any other keeps the server's words.
+ * last save. `words` are the codes the app words itself under a field, per field where the sentence depends on it;
+ * any other keeps the server's words.
  */
-export function useSchoolForm<T extends HTMLElement>(saveError: unknown, words: ErrorWords = {}) {
+export function useSchoolForm<T extends HTMLElement>(
+  saveError: unknown,
+  words: ErrorWords | ((field: string) => ErrorWords) = {},
+) {
   const t = useWords();
   const [found, setFound] = useState<ApiError | null>(null);
   const error = found ?? saveError;
@@ -26,7 +30,8 @@ export function useSchoolForm<T extends HTMLElement>(saveError: unknown, words: 
     errorOf(field: string): string | undefined {
       const refusal = server.of(field);
       const code = error instanceof ApiError ? error.fieldError(field)?.code : undefined;
-      const word: WordKey | undefined = code ? words[code] : undefined;
+      const own = typeof words === 'function' ? words(field) : words;
+      const word: WordKey | undefined = code ? own[code] : undefined;
       return refusal && word ? t(word as 'errorGeneric') : refusal;
     },
     /** Takes what the form found (`formProblems`), and says whether the save may go ahead. */
