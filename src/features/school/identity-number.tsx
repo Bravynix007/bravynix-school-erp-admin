@@ -89,15 +89,17 @@ export function IdentityNumber({
   const [open, setOpen] = useState<'set' | 'clear' | 'reveal' | null>(null);
   const toast = useSchoolToast();
   const attempt = useGuardedWrite();
-  const [setButton, keepFocus] = useFocusIfLost<HTMLButtonElement>();
+  const [whole, keepFocus] = useFocusIfLost<HTMLDivElement>();
   const close = () => {
+    // The button that opened the dialog can be gone: with the number cleared, or the record deactivated meanwhile.
+    keepFocus();
     setOpen(null);
     change.reset();
     // Nothing of a number that was shown is held once its dialog is gone.
     reveal?.reset();
   };
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div ref={whole} tabIndex={-1} className="flex flex-col items-start gap-2 rounded-md">
       <dl>
         <dt className="text-label text-ink-secondary">{words.label}</dt>
         <dd className="text-body wrap-anywhere text-ink">
@@ -111,7 +113,7 @@ export function IdentityNumber({
           </Button>
         ) : null}
         {changeable ? (
-          <Button ref={setButton} variant="secondary" size="sm" onClick={() => setOpen('set')}>
+          <Button variant="secondary" size="sm" onClick={() => setOpen('set')}>
             {value ? words.change : words.set}
           </Button>
         ) : null}
@@ -146,8 +148,6 @@ export function IdentityNumber({
             () => {
               close();
               toast(words.cleared);
-              // The Clear button leaves with the number.
-              keepFocus();
             },
           )
         }

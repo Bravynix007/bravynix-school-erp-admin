@@ -640,6 +640,17 @@ const cutTables = (page: Page) =>
       ).length,
   );
 
+/** The words of the buttons that pass the edge of the card they are on. */
+const buttonsPastCards = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('main .rounded-xl.border button')]
+      .filter((button) => {
+        const card = button.closest('.rounded-xl.border')!.getBoundingClientRect();
+        return button.getBoundingClientRect().right > card.right + 1;
+      })
+      .map((button) => button.textContent),
+  );
+
 /** The room between the last code box and the inner edge of its card; negative when the boxes run out of it. */
 const spareBesideLastBox = (page: Page) =>
   page
@@ -739,6 +750,7 @@ for (const [width, height] of [
           }
           expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
           expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
+          expect(await buttonsPastCards(page), `${path} ${language} at ${width}`).toEqual([]);
         }
       }
       if (area === 'account' && width < 1024) {
