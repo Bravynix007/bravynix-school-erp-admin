@@ -5,6 +5,7 @@ import { FormDialog } from '@/components/shell/form-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ErrorBanner } from '@/components/ui/error-banner';
 import { ApiError } from '@/lib/api/api-error';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
 import { reveal } from '@/lib/dom/reveal';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
@@ -40,6 +41,10 @@ export function ClassBulkDialog({
   const offered = (choices.data ?? []).filter((choice) => !allowsStream(choice));
   // One added meanwhile is not sent, though it was ticked.
   const chosen = offered.filter((choice) => ticked.has(choice.id) && !added.has(choice.id));
+  // Where the keyboard starts, also when the choices arrive after the dialog opened.
+  const first = categoriesOf(offered)
+    .flatMap(({ members }) => members)
+    .find((choice) => !added.has(choice.id));
 
   const tick = (id: string, on: boolean) => {
     const next = new Set(ticked);
@@ -93,6 +98,7 @@ export function ClassBulkDialog({
               {members.map((choice) => (
                 <Checkbox
                   key={choice.id}
+                  ref={choice === first ? focusOnArrival : undefined}
                   label={<span className="wrap-anywhere">{choice.name}</span>}
                   hint={added.has(choice.id) ? t('classBulkAlready') : undefined}
                   disabled={added.has(choice.id)}

@@ -1594,6 +1594,11 @@ test('a dialog too long for the screen opens on the first box that can be ticked
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: 'Class 6' })).toBeDisabled();
   await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
+
+  // Opened again, the choices are there from the start.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
 });
 
 test('an Admin opens a class’s sections from the menu and adds one', async ({ page }) => {
