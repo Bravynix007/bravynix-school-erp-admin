@@ -175,11 +175,28 @@ describe('the list', () => {
   });
 
   it('says so when there is no period yet, and offers the first', async () => {
-    api.list.mockResolvedValue([]);
+    api.list.mockResolvedValueOnce([]).mockResolvedValue([slot()]);
+    api.create.mockResolvedValue(slot());
     show();
     expect(await screen.findByText('No periods yet')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Add period' }));
     expect(screen.getByRole('dialog', { name: 'Add period' })).toBeInTheDocument();
+    await fillTimes();
+    await save();
+    // The button that was pressed stood in the empty list: the one above the list takes the keyboard.
+    await screen.findByRole('table');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add period' })).toHaveFocus());
+  });
+
+  it('keeps the periods, and says so, when reading them again fails', async () => {
+    api.list.mockResolvedValueOnce([slot()]).mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    api.update.mockResolvedValue(slot());
+    show();
+    await listed();
+    await press('Period 1', 'Edit');
+    await save();
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(screen.getByText('Period 1')).toBeInTheDocument();
   });
 
   it('says to make a year current where there is none, and reads again when asked', async () => {
@@ -214,6 +231,8 @@ describe('deactivating a period', () => {
     expect(await screen.findByText('Period deactivated')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('Period 1')).not.toBeInTheDocument();
+    // Its button has gone: the keyboard is not left at the top of the page.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add period' })).toHaveFocus());
   });
 
   it('keeps the question open with the reason when the timetable uses the period', async () => {

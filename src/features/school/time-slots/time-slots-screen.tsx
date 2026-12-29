@@ -6,12 +6,14 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusChip } from '@/components/ui/status-chip';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { DeactivateDialog } from '../deactivate-dialog';
 import { InstitutionScope } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { SLOT_ERRORS } from './errors';
@@ -43,6 +45,8 @@ function Periods({ institutionId }: { institutionId: string }) {
   const deactivate = useDeactivateTimeSlot(institutionId);
   const attempt = useGuardedWrite();
   const nameId = useId();
+  // Where the keyboard goes when a change takes away the button that made it.
+  const [addButton, keepFocus] = useFocusIfLost<HTMLButtonElement>();
   // What is open: the form, for a new period (`null`) or one of the list, or the question before deactivating one.
   const [editing, setEditing] = useState<TimeSlot | null | undefined>(undefined);
   const [leaving, setLeaving] = useState<TimeSlot | undefined>(undefined);
@@ -54,7 +58,11 @@ function Periods({ institutionId }: { institutionId: string }) {
 
   // What a period is called: its name when the school gave it one, else its number.
   const nameOf = (slot: TimeSlot) => slot.label ?? t('timeSlotName', { number: slot.periodNo });
-  const add = <Button onClick={() => setEditing(null)}>{t('timeSlotAdd')}</Button>;
+  const add = (
+    <Button ref={addButton} onClick={() => setEditing(null)}>
+      {t('timeSlotAdd')}
+    </Button>
+  );
   const columns: Column<TimeSlot>[] = [
     {
       key: 'period',
@@ -104,6 +112,7 @@ function Periods({ institutionId }: { institutionId: string }) {
 
   return (
     <>
+      {list.isError ? <RefreshFailed /> : null}
       {list.data.length > 0 ? <div>{add}</div> : null}
       <DataTable
         caption={t('timeSlotsTitle')}
@@ -122,7 +131,10 @@ function Periods({ institutionId }: { institutionId: string }) {
         <TimeSlotDialog
           institutionId={institutionId}
           slot={editing ?? undefined}
-          onClose={() => setEditing(undefined)}
+          onClose={() => {
+            setEditing(undefined);
+            keepFocus();
+          }}
         />
       ) : null}
       {leaving ? (
@@ -139,6 +151,7 @@ function Periods({ institutionId }: { institutionId: string }) {
               (settled) => deactivate.mutate(leaving, settled),
               () => {
                 setLeaving(undefined);
+                keepFocus();
                 toast(t('timeSlotDeactivated'));
               },
             )
