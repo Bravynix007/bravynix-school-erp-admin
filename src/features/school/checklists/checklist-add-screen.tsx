@@ -86,7 +86,7 @@ export function ChecklistAddScreen() {
             }}
           />
           {rows.map((row, index) => (
-            <div key={row.key} className="flex items-end gap-2 sm:col-span-2">
+            <div key={row.key} className="flex items-start gap-2 sm:col-span-2">
               <TextField
                 label={t('checklistPointN', { number: index + 1 })}
                 autoFocus={row.key === points.added}
@@ -101,12 +101,18 @@ export function ChecklistAddScreen() {
                 }}
               />
               {rows.length > 1 ? (
-                <Button variant="secondary" className="shrink-0" onClick={() => points.remove(row.key)}>
-                  <IconX size={16} aria-hidden="true" />
-                  <span className="sr-only">
-                    {t('checklistRemovePoint')} {index + 1}
+                <div className="flex shrink-0 flex-col gap-1.5">
+                  {/* As tall as the field's label, so the button stands by the box, whatever is said under it. */}
+                  <span aria-hidden="true" className="invisible text-label">
+                    &nbsp;
                   </span>
-                </Button>
+                  <Button variant="secondary" onClick={() => points.remove(row.key)}>
+                    <IconX size={16} aria-hidden="true" />
+                    <span className="sr-only">
+                      {t('checklistRemovePoint')} {index + 1}
+                    </span>
+                  </Button>
+                </div>
               ) : null}
             </div>
           ))}

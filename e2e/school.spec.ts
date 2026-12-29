@@ -1027,10 +1027,22 @@ test('a parent makes a checklist, ticks it off, adds a point and deletes it', as
   // What is missing takes the keyboard.
   await expect(page.getByRole('textbox', { name: /^Title/ })).toBeFocused();
   await page.getByRole('textbox', { name: /^Title/ }).fill('Annual Day');
-  await page.getByRole('textbox', { name: 'Point 1' }).fill('Count chairs');
   await page.getByRole('button', { name: 'Add another point' }).press('Enter');
   await expect(page.getByRole('textbox', { name: 'Point 2' })).toBeFocused();
   await page.keyboard.type('Call the bus');
+  // What is said under a point's box leaves the button that removes it beside the box.
+  await page.getByRole('textbox', { name: 'Point 2' }).fill('');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Add at least one point.')).toBeVisible();
+  const centre = async (control: Locator) => {
+    const box = (await control.boundingBox())!;
+    return Math.round(box.y + box.height / 2);
+  };
+  expect(await centre(page.getByRole('button', { name: 'Remove point 1' }))).toBe(
+    await centre(page.getByRole('textbox', { name: 'Point 1' })),
+  );
+  await page.getByRole('textbox', { name: 'Point 1' }).fill('Count chairs');
+  await page.getByRole('textbox', { name: 'Point 2' }).fill('Call the bus');
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Save' }).click();
 
