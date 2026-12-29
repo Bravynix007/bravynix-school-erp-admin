@@ -11,7 +11,8 @@ The BravyNix School ERP **website**: the **Super Admin console** and the schools
   deactivate), Academic years, Period timings, Subjects, Grade bands, Fee receipt, Classes with their sections,
   Students (list, profile, add, edit, promote and upload from a file), Teachers / Staff (list, profile, add, edit,
   documents, subjects, other Institutions, class teacher and teaching), for teachers My students with their stars and
-  My details, and of the daily work the attendance register, a student's attendance calendar and the Diary.
+  My details, and of the daily work the attendance register, a student's attendance calendar, the Diary and the
+  Timetable (a teacher's own week, and the week of a section for those who arrange it).
 
 One sign-in page serves everyone: email and a 6-digit code, and for a Super Admin the authenticator code too.
 

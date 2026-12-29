@@ -1,0 +1,593 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
+import { ApiError } from '@/lib/api/api-error';
+import type { ApiClient } from '@/lib/api/client';
+import type * as MeModule from '@/lib/auth/me';
+import { inEnglish, WordsProvider } from '@/words/words';
+import { SectionTimetableScreen } from './section-timetable-screen';
+import { createTimetableApi } from './timetable-api';
+import { TimetableScreen } from './timetable-screen';
+import type { TimetableEntry } from './types';
+
+const api = vi.hoisted(() => ({
+  sectionWeek: vi.fn(),
+  ownWeek: vi.fn(),
+  add: vi.fn(),
+  change: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock('./timetable-api', async (original) => ({ ...(await original<object>()), timetableApi: api }));
+
+const institutions = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: institutions }));
+const classes = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../classes/classes-api', () => ({ classesApi: classes }));
+const sections = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../sections/sections-api', () => ({ sectionsApi: sections }));
+const slots = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../time-slots/time-slots-api', () => ({ timeSlotsApi: slots }));
+const subjects = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../subjects/subjects-api', () => ({ subjectsApi: subjects }));
+const staff = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../staff/staff-api', () => ({ staffApi: staff }));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+/** 2 an Owner, 3 an Institution Admin, 4 a Teacher, 5 a Parent. */
+const signedIn = vi.hoisted(() => ({ roleCode: 3 }));
+vi.mock('@/lib/auth/me', async (original) => ({
+  ...(await original<typeof MeModule>()),
+  useMe: () => ({ data: { session: { activeContext: { ...signedIn, societyId: 's1' } } } }),
+}));
+
+const period = (number: number, start: string, end: string, more = {}) => ({
+  id: `p${number}`,
+  periodNo: number,
+  label: null,
+  startTime: start,
+  endTime: end,
+  isBreak: false,
+  ...more,
+});
+const first = period(1, '09:00', '09:45');
+const lunch = period(2, '12:30', '13:15', { label: 'Lunch', isBreak: true });
+
+const lesson = (overrides: Partial<TimetableEntry> = {}): TimetableEntry => ({
+  id: 'e1',
+  sectionId: 's5a',
+  sectionName: 'A',
+  className: 'Class 5',
+  dayOfWeek: 1,
+  timeSlot: first,
+  isBreak: false,
+  subject: { id: 'sub1', name: 'Mathematics' },
+  teacher: { id: 'staff1', displayName: 'Meera Nair' },
+  version: 2,
+  ...overrides,
+});
+const pause = lesson({ id: 'e2', timeSlot: lunch, isBreak: true, subject: null, teacher: null });
+
+const refused = (status: number, code: string, details: Record<string, unknown> = {}) =>
+  new ApiError(status, code, 'refused', 'req-1', [], details);
+
+const member = (id: string, firstName: string, isBlocked = false) => ({
+  id,
+  firstName,
+  lastName: null,
+  isBlocked,
+});
+
+/** What the server holds of the week, which a test changes as a write would. */
+let held: TimetableEntry[];
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.sessionStorage.clear();
+  signedIn.roleCode = 3;
+  held = [lesson(), pause];
+  institutions.list.mockResolvedValue([{ id: 'i1', name: 'Sri Vidya High School' }]);
+  classes.list.mockResolvedValue([{ id: 'c5', displayName: 'Class 5', sectionCount: 1 }]);
+  sections.list.mockResolvedValue([{ id: 's5a', displayName: 'A' }]);
+  slots.list.mockResolvedValue([first, lunch]);
+  subjects.list.mockResolvedValue([{ id: 'sub1', name: 'Mathematics' }]);
+  staff.list.mockImplementation(async ({ page }: { page: number }) => ({
+    items:
+      page === 1
+        ? [member('staff1', 'Meera'), member('staff3', 'Blocked', true)]
+        : [member('staff2', 'Suresh')],
+    meta: { page, limit: 100, totalItems: 101, totalPages: 2 },
+  }));
+  api.sectionWeek.mockImplementation(async () => held);
+  api.ownWeek.mockImplementation(async () => held);
+});
+
+function show(Screen: () => React.ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <WordsProvider>
+          <Screen />
+        </WordsProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return { client, reread: () => act(() => client.invalidateQueries()) };
+}
+
+const arranged = () => {
+  window.history.replaceState(null, '', '/school/classes/timetable?institution=i1&class=c5&section=s5a');
+  return show(SectionTimetableScreen);
+};
+
+type Word = Parameters<typeof inEnglish>[0];
+const day = (name: string) => within(screen.getByRole('region', { name }));
+const loaded = () => screen.findByRole('region', { name: 'Monday' });
+const dialog = () => within(screen.getByRole('dialog'));
+const field = (name: Word) => dialog().getByLabelText(new RegExp(`^${inEnglish(name)}`));
+const save = () => userEvent.click(dialog().getByRole('button', { name: inEnglish('timetableEntrySave') }));
+const action = (word: Word) =>
+  screen.getByRole('button', {
+    name: `${inEnglish(word)}: Monday, ${inEnglish('timeSlotName', { number: 1 })}`,
+  });
+const openAdd = async () => {
+  await loaded();
+  await userEvent.click(screen.getByRole('button', { name: inEnglish('timetableEntryAdd') }));
+  await dialog().findByRole('option', { name: 'Monday' });
+};
+const openEdit = async () => {
+  await loaded();
+  await userEvent.click(action('timetableEntryEdit'));
+  await dialog().findByRole('option', { name: 'Monday' });
+};
+const choose = (name: Word, value: string) => userEvent.selectOptions(field(name), value);
+
+describe('the calls', () => {
+  it('reads one view, and sends no subject or teacher for a break', async () => {
+    const data = vi.fn().mockResolvedValue([]);
+    const calls = createTimetableApi({ data } as unknown as ApiClient);
+    await calls.sectionWeek('s5a');
+    await calls.ownWeek('i1');
+    const input = {
+      dayOfWeek: 2,
+      timeSlotId: 'p2',
+      isBreak: true,
+      subjectId: 'sub1',
+      staffMemberId: 'staff1',
+    };
+    await calls.add('s5a', input);
+    await calls.change(lesson(), { ...input, isBreak: false });
+    await calls.remove('e1');
+
+    expect(data.mock.calls).toEqual([
+      ['timetable/entries', { query: { sectionId: 's5a' } }],
+      ['timetable/entries', { query: { staffMemberId: 'me', institutionId: 'i1' } }],
+      [
+        'timetable/entries',
+        { method: 'POST', body: { sectionId: 's5a', dayOfWeek: 2, timeSlotId: 'p2', isBreak: true } },
+      ],
+      ['timetable/entries/e1', { method: 'PATCH', body: { version: 2, ...input, isBreak: false } }],
+      ['timetable/entries/e1', { method: 'DELETE' }],
+    ]);
+  });
+});
+
+describe("a teacher's week", () => {
+  beforeEach(() => {
+    signedIn.roleCode = 4;
+  });
+
+  it('shows each day with its periods and the section of each lesson, read only', async () => {
+    show(TimetableScreen);
+    await loaded();
+
+    expect(api.ownWeek).toHaveBeenCalledExactlyOnceWith('i1');
+    expect(
+      screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby')),
+    ).toHaveLength(6);
+    const monday = day('Monday');
+    expect(monday.getByText(inEnglish('timetableDayCount', { count: 1 }))).toBeInTheDocument();
+    expect(monday.getByRole('heading', { level: 3, name: 'Mathematics' })).toBeInTheDocument();
+    expect(monday.getByRole('heading', { level: 3, name: 'Lunch' })).toBeInTheDocument();
+    expect(monday.getByText(inEnglish('timetableBreak'))).toBeInTheDocument();
+    expect(monday.getByText('Period 1 · 09:00 to 09:45')).toBeInTheDocument();
+    expect(monday.getAllByText('Class 5 - A')).toHaveLength(2);
+    expect(screen.queryByText('Meera Nair')).not.toBeInTheDocument();
+    expect(day('Tuesday').getByText(inEnglish('timetableDayEmpty'))).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['2026-12-28T03:45:00Z', 'Monday'],
+    ['2026-12-27T03:45:00Z', undefined],
+  ])('marks today in India (%s)', async (now, today) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(now));
+    try {
+      show(TimetableScreen);
+      await loaded();
+
+      const marked = screen
+        .getAllByRole('region')
+        .filter((region) => region.getAttribute('aria-current') === 'date');
+      expect(marked.map((region) => within(region).getByRole('heading', { level: 2 }).textContent)).toEqual(
+        today ? [today] : [],
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says when there is no lesson yet, with nothing to add', async () => {
+    held = [];
+    show(TimetableScreen);
+
+    expect(await screen.findByText(inEnglish('timetableEmptyTitle'))).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [403, 'NOT_ASSIGNED', 'errorTimetableNotAssigned'],
+    [422, 'CURRENT_YEAR_REQUIRED', 'errorTimetableNoYear'],
+    [404, 'NOT_FOUND', 'errorTimetableNotFound'],
+  ] as const)('shows nothing read before once refused (%i %s)', async (status, code, words) => {
+    const view = show(TimetableScreen);
+    await loaded();
+
+    api.ownWeek.mockRejectedValue(refused(status, code));
+    await view.reread();
+
+    expect(await screen.findByText(inEnglish(words))).toBeInTheDocument();
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+  });
+
+  it('keeps what was read when it cannot be read again', async () => {
+    const view = show(TimetableScreen);
+    await loaded();
+
+    api.ownWeek.mockRejectedValue(ApiError.network(null));
+    await view.reread();
+
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(day('Monday').getByRole('heading', { name: 'Mathematics' })).toBeInTheDocument();
+  });
+
+  it('is not a page of an Admin', () => {
+    signedIn.roleCode = 3;
+    show(TimetableScreen);
+
+    expect(screen.getByText(inEnglish('errorForbidden'))).toBeInTheDocument();
+    expect(api.ownWeek).not.toHaveBeenCalled();
+  });
+});
+
+describe("a section's week", () => {
+  it('names the section, the teacher of each lesson and the way back', async () => {
+    arranged();
+    await loaded();
+
+    expect(screen.getByText('Class 5 - A')).toBeInTheDocument();
+    expect(day('Monday').getByText('Meera Nair')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: inEnglish('sectionsTitle') })).toHaveAttribute(
+      'href',
+      '/school/classes/sections?institution=i1&class=c5',
+    );
+    expect(api.sectionWeek).toHaveBeenCalledExactlyOnceWith('s5a');
+  });
+
+  it('offers to add the first entry of an empty week', async () => {
+    held = [];
+    arranged();
+
+    expect(await screen.findByText(inEnglish('timetableEmptyTitle'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: inEnglish('timetableEntryAdd') })).toBeInTheDocument();
+  });
+
+  it('says so for a section its class does not have', async () => {
+    sections.list.mockResolvedValue([]);
+    arranged();
+
+    expect(await screen.findByText(inEnglish('errorTimetableNotFound'))).toBeInTheDocument();
+    expect(api.sectionWeek).not.toHaveBeenCalled();
+  });
+
+  it('says so for an address that names no section', () => {
+    window.history.replaceState(null, '', '/school/classes/timetable?institution=i1&class=c5');
+    show(SectionTimetableScreen);
+
+    expect(screen.getByText(inEnglish('errorTimetableNotFound'))).toBeInTheDocument();
+  });
+
+  it('is not a page of a teacher', () => {
+    signedIn.roleCode = 4;
+    arranged();
+
+    expect(screen.getByText(inEnglish('errorForbidden'))).toBeInTheDocument();
+  });
+});
+
+describe('adding an entry', () => {
+  it('offers every teacher who is not blocked, sends the lesson once and reads the week again', async () => {
+    held = [];
+    api.add.mockImplementation(async () => {
+      held = [lesson()];
+      return held[0];
+    });
+    const view = arranged();
+    view.client.setQueryData(['school', 'home', 'i1'], {});
+    await screen.findByText(inEnglish('timetableEmptyTitle'));
+    await userEvent.click(screen.getByRole('button', { name: inEnglish('timetableEntryAdd') }));
+    await dialog().findByRole('option', { name: 'Suresh' });
+    expect(dialog().getByRole('option', { name: 'Meera' })).toBeInTheDocument();
+    expect(dialog().queryByRole('option', { name: 'Blocked' })).not.toBeInTheDocument();
+    expect(dialog().getByRole('option', { name: 'Lunch · 12:30 to 13:15' })).toBeInTheDocument();
+
+    await choose('timetableEntryDay', '1');
+    await choose('timetableEntryPeriod', 'p1');
+    await choose('timetableEntrySubject', 'sub1');
+    await choose('timetableEntryTeacher', 'staff2');
+    await save();
+
+    expect(await screen.findByText(inEnglish('timetableEntrySaved'))).toBeInTheDocument();
+    expect(api.add).toHaveBeenCalledExactlyOnceWith('s5a', {
+      dayOfWeek: 1,
+      timeSlotId: 'p1',
+      isBreak: false,
+      subjectId: 'sub1',
+      staffMemberId: 'staff2',
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await loaded()).toBeInTheDocument();
+    expect(view.client.getQueryState(['school', 'home', 'i1'])!.isInvalidated).toBe(true);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('makes a break of a break period, which asks for no subject or teacher', async () => {
+    api.add.mockResolvedValue(pause);
+    arranged();
+    await openAdd();
+
+    await choose('timetableEntryDay', '2');
+    await choose('timetableEntryPeriod', 'p2');
+
+    const box = field('timetableEntryBreak');
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(dialog().queryByLabelText(new RegExp(`^${inEnglish('timetableEntrySubject')}`))).toBeNull();
+    await save();
+
+    await waitFor(() => expect(api.add).toHaveBeenCalledOnce());
+    expect(api.add.mock.calls[0]![1]).toMatchObject({ dayOfWeek: 2, timeSlotId: 'p2', isBreak: true });
+  });
+
+  it('lets a teaching period be a break too', async () => {
+    api.add.mockResolvedValue(pause);
+    arranged();
+    await openAdd();
+
+    await choose('timetableEntryDay', '2');
+    await choose('timetableEntryPeriod', 'p1');
+    await userEvent.click(field('timetableEntryBreak'));
+    await save();
+
+    await waitFor(() => expect(api.add).toHaveBeenCalledOnce());
+    expect(api.add.mock.calls[0]![1]).toMatchObject({ timeSlotId: 'p1', isBreak: true });
+  });
+
+  it('asks for what is missing before sending', async () => {
+    arranged();
+    await openAdd();
+
+    await save();
+
+    expect(dialog().getAllByText(inEnglish('errorFieldRequired'))).toHaveLength(4);
+    expect(api.add).not.toHaveBeenCalled();
+  });
+
+  it('says to add the periods first when there are none', async () => {
+    slots.list.mockResolvedValue([]);
+    arranged();
+    await loaded();
+    await userEvent.click(screen.getByRole('button', { name: inEnglish('timetableEntryAdd') }));
+
+    expect(await dialog().findByText(inEnglish('timetableEntryNoPeriodsTitle'))).toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: inEnglish('timetableEntrySave') })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('reads the lists again after a failure', async () => {
+    subjects.list.mockRejectedValueOnce(ApiError.network(null));
+    arranged();
+    await loaded();
+    await userEvent.click(screen.getByRole('button', { name: inEnglish('timetableEntryAdd') }));
+    await dialog().findByText(inEnglish('errorNetwork'));
+
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('retry') }));
+
+    expect(await dialog().findByRole('option', { name: 'Monday' })).toBeInTheDocument();
+  });
+
+  const fill = async () => {
+    await choose('timetableEntryDay', '1');
+    await choose('timetableEntryPeriod', 'p1');
+    await choose('timetableEntrySubject', 'sub1');
+    await choose('timetableEntryTeacher', 'staff1');
+  };
+
+  it.each([
+    [409, 'SECTION_SLOT_TAKEN', {}, inEnglish('errorTimetableSlotTaken')],
+    [409, 'TEACHER_DOUBLE_BOOKED', {}, inEnglish('errorTimetableTeacherBusy')],
+    [
+      409,
+      'TEACHER_DOUBLE_BOOKED',
+      { conflict: { sectionName: 'B', className: 'Class 6' } },
+      inEnglish('errorTimetableTeacherBusyIn', { section: 'Class 6 - B' }),
+    ],
+    [400, 'INVALID_SLOT', {}, inEnglish('errorTimetableInvalidSlot')],
+    [422, 'SUBJECT_NOT_TAUGHT', {}, inEnglish('errorTimetableSubjectNotTaught')],
+    [422, 'STAFF_NOT_AT_INSTITUTION', {}, inEnglish('errorTimetableTeacherElsewhere')],
+    [422, 'STAFF_BLOCKED', {}, inEnglish('errorTimetableTeacherBlocked')],
+  ])('says why it was refused (%i %s %j)', async (status, code, details, sentence) => {
+    api.add.mockRejectedValue(refused(status, code, details));
+    arranged();
+    await openAdd();
+
+    await fill();
+    await save();
+
+    expect(await dialog().findByText(sentence)).toBeInTheDocument();
+    expect(dialog().queryByRole('button', { name: inEnglish('backToList') })).not.toBeInTheDocument();
+  });
+
+  it('says under its field that a subject was taken out of use', async () => {
+    api.add.mockRejectedValue(
+      new ApiError(422, 'REFERENCE_INACTIVE', 'refused', 'req-1', [
+        { field: 'subjectId', code: 'REFERENCE_INACTIVE', message: 'refused' },
+      ]),
+    );
+    arranged();
+    await openAdd();
+
+    await fill();
+    await save();
+
+    expect(await dialog().findByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    // Said once, under the field, and not again above the buttons.
+    expect(dialog().getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it.each([
+    ['REFERENCE_INACTIVE', 'subjectId', 'timetableEntrySubject', 'Mathematics'],
+    ['STAFF_BLOCKED', undefined, 'timetableEntryTeacher', 'Meera'],
+    ['INVALID_SLOT', undefined, 'timetableEntryPeriod', 'Period 1 · 09:00 to 09:45'],
+  ] as const)('reads the lists again after %s, and asks for another', async (code, named, name, gone) => {
+    api.add.mockRejectedValue(
+      new ApiError(422, code, 'refused', 'req-1', named ? [{ field: named, code, message: 'refused' }] : []),
+    );
+    arranged();
+    await openAdd();
+    await fill();
+    subjects.list.mockResolvedValue([{ id: 'sub2', name: 'Science' }]);
+    slots.list.mockResolvedValue([lunch, period(3, '14:00', '14:45')]);
+    staff.list.mockResolvedValue({
+      items: [member('staff2', 'Suresh')],
+      meta: { page: 1, limit: 100, totalItems: 1, totalPages: 1 },
+    });
+
+    await save();
+
+    await waitFor(() => expect(dialog().queryByRole('option', { name: gone })).not.toBeInTheDocument());
+    expect(field(name)).toHaveValue('');
+  });
+
+  it('gives way to the page when the section was closed', async () => {
+    api.add.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    arranged();
+    await openAdd();
+    await fill();
+    // The week of a closed section is still answered: only its class says it has gone.
+    sections.list.mockResolvedValue([]);
+
+    await save();
+
+    expect(await screen.findByText(inEnglish('errorTimetableNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('changing an entry', () => {
+  it('sends the entry as it was read, with what was changed', async () => {
+    api.change.mockResolvedValue(lesson());
+    arranged();
+    await openEdit();
+    expect(field('timetableEntryDay')).toHaveValue('1');
+    expect(field('timetableEntryPeriod')).toHaveValue('p1');
+    expect(field('timetableEntrySubject')).toHaveValue('sub1');
+
+    await choose('timetableEntryDay', '3');
+    await save();
+
+    expect(await screen.findByText(inEnglish('timetableEntrySaved'))).toBeInTheDocument();
+    expect(api.change).toHaveBeenCalledExactlyOnceWith(lesson(), {
+      dayOfWeek: 3,
+      timeSlotId: 'p1',
+      isBreak: false,
+      subjectId: 'sub1',
+      staffMemberId: 'staff1',
+    });
+  });
+
+  it('asks again for a teacher who can no longer be given a lesson', async () => {
+    held = [lesson({ teacher: { id: 'staff3', displayName: 'Blocked' } })];
+    arranged();
+    await openEdit();
+
+    await save();
+
+    expect(dialog().getByText(inEnglish('errorFieldRequired'))).toBeInTheDocument();
+    expect(api.change).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, 'VERSION_CONFLICT', 'errorVersionConflict'],
+    [404, 'NOT_FOUND', 'errorTimetableNotFound'],
+  ] as const)('leads back to the week when it is out of date (%i %s)', async (status, code, words) => {
+    api.change.mockRejectedValue(refused(status, code));
+    arranged();
+    await openEdit();
+
+    await save();
+    expect(await dialog().findByText(inEnglish(words))).toBeInTheDocument();
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('backToList') }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('deleting an entry', () => {
+  const confirm = () =>
+    userEvent.click(dialog().getByRole('button', { name: inEnglish('timetableEntryDelete') }));
+
+  it('asks first, then deletes, says so and keeps the keyboard', async () => {
+    api.remove.mockImplementation(async () => {
+      held = [pause];
+    });
+    arranged();
+    await loaded();
+
+    await userEvent.click(action('timetableEntryDelete'));
+    expect(dialog().getByText(inEnglish('timetableEntryDeleteMessage'))).toBeInTheDocument();
+    expect(api.remove).not.toHaveBeenCalled();
+    await confirm();
+
+    expect(await screen.findByText(inEnglish('timetableEntryDeleted'))).toBeInTheDocument();
+    expect(api.remove).toHaveBeenCalledExactlyOnceWith('e1');
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Mathematics' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says why it was refused, and keeps the entry', async () => {
+    api.remove.mockRejectedValue(ApiError.network(null));
+    arranged();
+    await loaded();
+    await userEvent.click(action('timetableEntryDelete'));
+
+    await confirm();
+
+    expect(await dialog().findByText(inEnglish('errorNetwork'))).toBeInTheDocument();
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+    expect(screen.getByRole('heading', { name: 'Mathematics' })).toBeInTheDocument();
+  });
+});

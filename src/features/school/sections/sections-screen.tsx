@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
+import { LinkButton } from '@/components/ui/link-button';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import type { SchoolClass } from '../classes/types';
@@ -14,6 +15,7 @@ import { RecordList } from '../record-list';
 import { SetupOnly } from '../setup-only';
 import { OF_CLASS_ERRORS, SECTION_ERRORS } from './errors';
 import { SectionDialog } from './section-dialog';
+import { sectionTimetableHref } from './sections-href';
 import { useDeactivateSection, useSections } from './use-sections';
 
 /** School setup → Classes → the sections of one class (SEC-01 to SEC-04), for Owners and Institution Admins. */
@@ -133,6 +135,16 @@ function Sections({ institutionId, schoolClass }: { institutionId: string; schoo
       }}
       addLabel={t('sectionAdd')}
       editLabel={t('sectionEdit')}
+      actions={(section, named) => (
+        <LinkButton
+          href={sectionTimetableHref(institutionId, schoolClass.id, section.id)}
+          variant="secondary"
+          size="sm"
+          aria-describedby={named['aria-describedby']}
+        >
+          {t('timetableTitle')}
+        </LinkButton>
+      )}
       form={(section, onClose) => (
         <SectionDialog
           institutionId={institutionId}

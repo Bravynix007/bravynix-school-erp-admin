@@ -320,6 +320,15 @@ describe('the Home of a teacher', () => {
     expect(within(section('Recent exam results')).getByText('Class average: 72.5%')).toBeInTheDocument();
   });
 
+  it('leads to their whole week, from the card and from the count of periods', async () => {
+    homeApi.home.mockResolvedValue(answer(teacherCards));
+    renderHome(me(teacher));
+
+    const week = await screen.findByRole('link', { name: "Full week: Today's timetable" });
+    expect(week).toHaveAttribute('href', '/school/timetable');
+    expect(screen.getByRole('link', { name: /Periods today/ })).toHaveAttribute('href', '/school/timetable');
+  });
+
   it.each([
     ['before the register is taken', { isSubmitted: false }, 'Register not taken yet'],
     ['on a holiday', { isHoliday: true, holidayTitle: 'Christmas' }, 'Holiday: Christmas'],
@@ -541,6 +550,14 @@ describe('what the cards leave out or point out', () => {
     homeApi.home.mockResolvedValue(answer({ ...childCards, recentMarks: [{ ...marks!, isPassed: false }] }));
     renderHome(me(parent([child()])));
     expect(await screen.findByText('Failed')).toBeInTheDocument();
+  });
+
+  it('offers a parent no week, which they have no page for yet', async () => {
+    homeApi.home.mockResolvedValue(answer({ ...childCards, todayTimetable: teacherCards.todayTimetable }));
+    renderHome(me(parent([child()])));
+
+    await screen.findByRole('heading', { name: "Today's timetable" });
+    expect(screen.queryByRole('link', { name: /Full week/ })).not.toBeInTheDocument();
   });
 
   it('takes a status it does not know as not marked', async () => {

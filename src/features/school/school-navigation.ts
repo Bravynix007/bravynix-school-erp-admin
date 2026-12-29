@@ -3,6 +3,7 @@ import {
   IconBook,
   IconCalendarCheck,
   IconCalendarEvent,
+  IconCalendarWeek,
   IconChalkboard,
   IconChartBar,
   IconReceipt,
@@ -35,6 +36,8 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       1,
       0,
       { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers },
+      // A teacher's own week. An Owner or an Admin opens a section's, under its class.
+      { label: t('timetableTitle'), href: '/school/timetable', icon: IconCalendarWeek },
       ...daily,
     );
   } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {

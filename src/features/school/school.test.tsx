@@ -189,6 +189,12 @@ describe('the school frame and Profile', () => {
     ['a teacher', 4, true],
     ['a parent', 5, false],
   ])('lists the daily work for %s: %s', (_who, roleCode, listed) => {
+    // A week of one's own is a teacher's.
+    expect(
+      schoolNavigation(inEnglish, roleCode).some((group) =>
+        group.items.some((page) => page.href === '/school/timetable'),
+      ),
+    ).toBe(roleCode === 4);
     const pages = schoolNavigation(inEnglish, roleCode).flatMap((group) => group.items);
     for (const href of ['/school/attendance', '/school/diary']) {
       expect(pages.some((page) => page.href === href)).toBe(listed);

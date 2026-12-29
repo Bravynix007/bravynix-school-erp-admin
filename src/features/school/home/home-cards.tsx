@@ -124,7 +124,9 @@ function Cards({ cards, childName }: { cards: HomeCards; childName?: string }) {
           {attendance && 'todayStatus' in attendance ? (
             <ChildAttendanceCard attendance={attendance} childName={childName ?? ''} />
           ) : null}
-          {cards.todayTimetable ? <TimetableCard lessons={cards.todayTimetable} now={now} /> : null}
+          {cards.todayTimetable ? (
+            <TimetableCard lessons={cards.todayTimetable} now={now} ownWeek={childName === undefined} />
+          ) : null}
           {attendance && 'section' in attendance ? <ClassAttendanceCard attendance={attendance} /> : null}
           {cards.recentMarks ? <MarksCard marks={cards.recentMarks} /> : null}
           {cards.recentDiaryEntries ? (

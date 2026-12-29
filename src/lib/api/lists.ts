@@ -21,3 +21,16 @@ export async function getPage<T>(
   }
   return { items: envelope.data, meta };
 }
+
+/** The most entries one page of a list holds (API design 13.1). */
+export const LARGEST_PAGE = 100;
+
+/** Every entry of a page-mode list, read a page at a time. */
+export async function allPages<T>(read: (page: number) => Promise<Page<T>>): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, meta } = await read(page);
+    all.push(...items);
+    if (page >= meta.totalPages) return all;
+  }
+}

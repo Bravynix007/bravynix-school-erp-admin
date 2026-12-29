@@ -18,7 +18,11 @@ export function TeacherTiles({
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {lessons ? (
-        <KpiTile label={t('homeTilePeriods')} value={String(lessons.filter((l) => !l.isBreak).length)} />
+        <KpiTile
+          label={t('homeTilePeriods')}
+          value={String(lessons.filter((l) => !l.isBreak).length)}
+          href="/school/timetable"
+        />
       ) : null}
       {diaryDue === null ? null : (
         <KpiTile label={t('homeTileDiaryDue')} value={String(diaryDue)} href="/school/diary" />

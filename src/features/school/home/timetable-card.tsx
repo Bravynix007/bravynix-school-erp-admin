@@ -20,12 +20,27 @@ export function standingsAt(lessons: readonly HomeLesson[], minute: number): Sta
   });
 }
 
-/** Today's periods of a teacher, or of a parent's child, with the one that is on now. */
-export function TimetableCard({ lessons, now }: { lessons: HomeLesson[]; now: Date }) {
+/**
+ * Today's periods of a teacher, or of a parent's child, with the one that is on now. `ownWeek` is for a teacher, whose
+ * card leads to the whole week; a parent has no timetable page yet.
+ */
+export function TimetableCard({
+  lessons,
+  now,
+  ownWeek,
+}: {
+  lessons: HomeLesson[];
+  now: Date;
+  ownWeek: boolean;
+}) {
   const t = useWords();
   const standings = standingsAt(lessons, schoolMinute(now));
   return (
-    <HomeSection title={t('homeTimetableToday')} empty={t('homeTimetableNone')}>
+    <HomeSection
+      title={t('homeTimetableToday')}
+      empty={t('homeTimetableNone')}
+      more={ownWeek ? { href: '/school/timetable', label: t('homeFullWeek') } : undefined}
+    >
       {lessons.map((lesson, index) => {
         const standing = standings[index];
         const title = lesson.isBreak
