@@ -1,12 +1,12 @@
 'use client';
 
-import type { Route } from 'next';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ROLE } from '@/lib/auth/me';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -45,6 +45,8 @@ function AddEvent({ owner }: { owner: boolean }) {
   const classes = useAllClassChoices();
   const save = useSaveEvent();
   const oneAtATime = useOneAtATime();
+  // Try again goes once the lists are read.
+  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
 
   const header = (
     <PageHeader
@@ -58,49 +60,51 @@ function AddEvent({ owner }: { owner: boolean }) {
     />
   );
 
-  if (!institutions.data || !classes.data) {
-    const failed = [institutions, classes].find((list) => list.isError);
-    return (
-      <>
-        {header}
-        {failed ? (
-          <ReadFailed error={failed.error} words={EVENT_WRITE_ERRORS} onRetry={() => void failed.refetch()} />
-        ) : (
-          <CardsSkeleton />
-        )}
-      </>
-    );
-  }
-  return (
-    <>
-      {header}
-      {institutions.data.length === 0 ? (
-        <EmptyState title={t('errorEventNoInstitutions')} />
-      ) : (
-        <EventForm
-          owner={owner}
-          institutions={institutions.data}
-          classes={classes.data}
-          saving={save.isPending}
-          error={save.error}
-          cancelHref={back as Route}
-          onSave={(fields, place) =>
-            oneAtATime((release) =>
-              save.mutate(
-                { body: { ...fields, ...place } },
-                {
-                  onSuccess: (saved) => {
-                    toast(t('eventSaved'));
-                    // On the month the new event starts in, where it is listed.
-                    router.replace(eventsMonthHref(saved.startDate));
-                  },
-                  onError: release,
-                },
-              ),
-            )
-          }
+  const body = () => {
+    if (!institutions.data || !classes.data) {
+      const failed = [institutions, classes].find((list) => list.isError);
+      return failed ? (
+        <ReadFailed
+          error={failed.error}
+          words={EVENT_WRITE_ERRORS}
+          onRetry={() => void failed.refetch().then(rescue)}
         />
-      )}
-    </>
+      ) : (
+        <CardsSkeleton />
+      );
+    }
+    return institutions.data.length === 0 ? (
+      <EmptyState title={t('errorEventNoInstitutions')} />
+    ) : (
+      <EventForm
+        owner={owner}
+        institutions={institutions.data}
+        classes={classes.data}
+        saving={save.isPending}
+        error={save.error}
+        cancelHref={back}
+        onSave={(fields, place) =>
+          oneAtATime((release) =>
+            save.mutate(
+              { body: { ...fields, ...place } },
+              {
+                onSuccess: (saved) => {
+                  toast(t('eventSaved'));
+                  // On the month the new event starts in, where it is listed.
+                  router.replace(eventsMonthHref(saved.startDate));
+                },
+                onError: release,
+              },
+            ),
+          )
+        }
+      />
+    );
+  };
+  return (
+    <div ref={page} tabIndex={-1} className="rounded-md">
+      {header}
+      {body()}
+    </div>
   );
 }

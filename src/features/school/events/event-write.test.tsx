@@ -292,6 +292,8 @@ describe('adding an event', () => {
     open('/school/events/add', EventAddScreen);
     await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
     expect(await screen.findByRole('button', { name: inEnglish('formSave') })).toBeInTheDocument();
+    // Try again went with the failure; the keyboard did not go to the top of the page.
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('moves an end that falls before a later start, and refuses one set before it', async () => {
@@ -648,6 +650,14 @@ describe('changing an event', () => {
     api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
     open('/school/events/edit?id=ev1', EventEditScreen);
     expect(await screen.findByText(inEnglish('errorEventNotFound'))).toBeInTheDocument();
+  });
+
+  it('keeps the keyboard when the event is read at the second try', async () => {
+    api.get.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    open('/school/events/edit?id=ev1', EventEditScreen);
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('starts over from what someone else saved', async () => {
