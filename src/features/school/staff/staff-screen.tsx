@@ -9,7 +9,7 @@ import { FilterBar } from '@/components/ui/filter-bar';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { useListControls } from '@/lib/hooks/use-list-controls';
-import { useStartingQuery } from '@/lib/hooks/use-url-state';
+import { useWrittenQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { fullName } from '../display-name';
@@ -48,7 +48,7 @@ export function StaffScreen() {
 function Staff({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
-  const address = useStartingQuery();
+  const listQuery = useWrittenQuery();
   const controls = useListControls('name');
   const names = useStaffNames();
   const list = useStaffList({ institutionId, page: controls.page, limit: PAGE_SIZE, q: controls.q });
@@ -101,8 +101,8 @@ function Staff({ institutionId }: { institutionId: string }) {
     <>
       {list.data ? (
         <div className="flex flex-wrap gap-2">
-          <LinkButton href={newStaffHref(institutionId, address.toString())}>{t('staffAddTitle')}</LinkButton>
-          <LinkButton variant="secondary" href={importStaffHref(institutionId, address.toString())}>
+          <LinkButton href={newStaffHref(institutionId, listQuery)}>{t('staffAddTitle')}</LinkButton>
+          <LinkButton variant="secondary" href={importStaffHref(institutionId, listQuery)}>
             {t('importFromFile')}
           </LinkButton>
         </div>

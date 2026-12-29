@@ -276,16 +276,22 @@ describe('the list', () => {
   });
 
   it('tells the add form what the list is narrowed to, to come back to', async () => {
-    window.history.replaceState(null, '', '/school/students?q=as&year=y1');
+    // Narrowed on the page: Next's search params still say what it was opened with.
+    nextSearch.kept = '';
     show();
+    await table();
+    await choose('Year', '2025-26');
+    await userEvent.type(screen.getByRole('searchbox'), 'as');
 
-    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
-      'href',
-      '/school/students/new?q=as&year=y1&institution=i1',
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Add student' })).toHaveAttribute(
+        'href',
+        '/school/students/new?year=y0&q=as&institution=i1',
+      ),
     );
     expect(screen.getByRole('link', { name: 'Upload from a file' })).toHaveAttribute(
       'href',
-      '/school/students/import?q=as&year=y1&institution=i1',
+      '/school/students/import?year=y0&q=as&institution=i1',
     );
   });
 

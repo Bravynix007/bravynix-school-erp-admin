@@ -1,7 +1,25 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react';
+
+/** What is told when a page writes into the address, for those that read what it says now. */
+const followers = new Set<() => void>();
+
+function follow(changed: () => void): () => void {
+  followers.add(changed);
+  return () => followers.delete(changed);
+}
+
+/** Every write keeps the history state, which is how Next knows its own entries. */
+function replaceAddress(query: string): void {
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+  );
+  followers.forEach((changed) => changed());
+}
 
 /**
  * Mirrors state into the address bar, so a refresh or a shared link opens the same tab, page or search
@@ -14,17 +32,24 @@ export function writeQuery(patch: Record<string, string | null>): void {
     if (value === null || value === '') params.delete(key);
     else params.set(key, value);
   }
-  const query = params.toString();
-  window.history.replaceState(
-    window.history.state,
-    '',
-    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
-  );
+  replaceAddress(params.toString());
 }
 
 /** Takes every parameter out of the address, such as when what they narrowed is no longer on screen. */
 export function clearQuery(): void {
-  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.hash}`);
+  replaceAddress('');
+}
+
+/**
+ * The query as the address holds it now, without the `?`: what a page wrote included, which Next's search params do
+ * not follow. For a link that carries the list to another page and back.
+ */
+export function useWrittenQuery(): string {
+  return useSyncExternalStore(
+    follow,
+    () => window.location.search.slice(1),
+    () => '',
+  );
 }
 
 /**

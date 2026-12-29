@@ -189,13 +189,17 @@ describe('the staff list', () => {
   });
 
   it('opens the form that adds one and the upload from a file, keeping the list as it was', async () => {
-    window.history.replaceState(null, '', '/school/staff?q=me');
+    // Searched for on the page: Next's search params still say what it was opened with.
+    nextSearch.kept = '';
     show();
     await table();
+    await userEvent.type(screen.getByRole('searchbox'), 'me');
 
-    expect(screen.getByRole('link', { name: inEnglish('staffAddTitle') })).toHaveAttribute(
-      'href',
-      '/school/staff/new?q=me&institution=i1',
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: inEnglish('staffAddTitle') })).toHaveAttribute(
+        'href',
+        '/school/staff/new?q=me&institution=i1',
+      ),
     );
     expect(screen.getByRole('link', { name: inEnglish('importFromFile') })).toHaveAttribute(
       'href',
