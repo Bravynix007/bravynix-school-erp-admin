@@ -235,6 +235,38 @@ describe('the staff list', () => {
     expect(router.push).toHaveBeenCalledWith('/school/staff/view?id=m1');
   });
 
+  it('reads what is searched for, keeping the rows until it arrives', async () => {
+    show();
+    await table();
+    let answer = (_: ReturnType<typeof page>) => {};
+    api.list.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search name or ID' }), 'ra');
+
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i1', page: 1, limit: 20, q: 'ra' }),
+    );
+    expect(rows()[0]).toHaveTextContent('Meera Nair');
+    act(() => answer(page([summary({ id: 'm2', firstName: 'Ravi', lastName: null })])));
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Ravi'));
+  });
+
+  it('gives the keyboard to what says a page could not be read', async () => {
+    api.list.mockResolvedValueOnce({
+      items: [summary()],
+      meta: { page: 1, limit: 20, totalItems: 25, totalPages: 2 },
+    });
+    api.list.mockRejectedValue(refused(500, 'INTERNAL'));
+    show();
+    await table();
+
+    await press('Next');
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toContainElement(again);
+  });
+
   it('says when nobody is listed, and when nobody matches', async () => {
     api.list.mockResolvedValue(page([]));
     show();
@@ -370,6 +402,62 @@ describe('a staff profile', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
   });
 
+  it('takes down a member who can no longer be reached', async () => {
+    const { reread } = show('one');
+    await opened();
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+
+    await reread();
+
+    expect(await screen.findByText(inEnglish('errorStaffNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['VALIDATION_FAILED', 'errorPhotoNotUsable'],
+    ['REFERENCE_INACTIVE', 'errorReferenceInactive'],
+  ] as const)('says why %s refused a photo', async (code, key) => {
+    upload.mockResolvedValue('f7');
+    api.setPhoto.mockRejectedValue(refused(422, code));
+    show('one');
+    await opened();
+    await userEvent.upload(
+      screen.getByLabelText('Staff photo'),
+      new File(['x'], 'me.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText(inEnglish(key))).toBeInTheDocument();
+  });
+
+  it('holds the question while they are being deactivated', async () => {
+    api.deactivate.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await opened();
+    await press('Deactivate');
+    await confirm('Deactivate');
+
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('button', { name: 'Deactivate' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      ),
+    );
+  });
+
+  it('has the classes read again after deactivating, for they may have lost a class teacher', async () => {
+    api.deactivate.mockResolvedValue({ id: 'm1', status: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['school', 'classes', 'list'], []);
+    show('one', { queryClient });
+    await opened();
+    await press('Deactivate');
+    await confirm('Deactivate');
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['school', 'classes', 'list'])?.isInvalidated).toBe(true),
+    );
+  });
+
   it('does not show one member while the next is read', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const first = show('one', { queryClient });
@@ -497,6 +585,36 @@ describe('a teacher’s own record', () => {
     show('own');
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await opened()).toBeInTheDocument();
+  });
+
+  it('takes the record down once it can no longer be reached', async () => {
+    const { reread } = show('own');
+    await opened();
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+
+    await reread();
+
+    expect(await screen.findByText(inEnglish('errorStaffNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the record, with a warning, when reading it again fails', async () => {
+    const { reread } = show('own');
+    await opened();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+  });
+
+  it('offers no photo to change once deactivated', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('own');
+    await opened();
+
+    expect(screen.queryByLabelText('Staff photo')).not.toBeInTheDocument();
   });
 
   it('is not an Admin’s page', () => {
