@@ -15,7 +15,7 @@ import { ReadFailed } from '../read-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
-import { STUDENT_WARNINGS } from './errors';
+import { warningLines } from './errors';
 import { StudentForm } from './student-form';
 import { newStudent } from './student-values';
 import { useAddStudent } from './use-students';
@@ -90,12 +90,8 @@ function AddStudent({ institutionId }: { institutionId: string }) {
       onSave={(values) =>
         oneAtATime((release) =>
           save.mutate(newStudent(values, institutionId), {
-            onSuccess: ({ student, warnings }) => {
-              const looks = warnings.flatMap((code) => {
-                const word = STUDENT_WARNINGS[code];
-                return word ? [t(word as 'errorGeneric')] : [];
-              });
-              toast([t('studentAdded', { name: fullName(student) }), ...looks].join(' '));
+            onSuccess: ({ data: student, warnings }) => {
+              toast([t('studentAdded', { name: fullName(student) }), ...warningLines(t, warnings)].join(' '));
               router.replace('/school/students');
             },
             onError: release,

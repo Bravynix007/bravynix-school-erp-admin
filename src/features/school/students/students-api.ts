@@ -1,7 +1,15 @@
 import { api, type ApiClient } from '@/lib/api/client';
 import { getPage } from '@/lib/api/lists';
 import type { NewStudent, StudentChange } from './student-values';
-import type { Student, StudentFilter, StudentSummary } from './types';
+import type {
+  ClassCorrection,
+  IdentityChange,
+  LeavingReason,
+  Move,
+  Student,
+  StudentFilter,
+  StudentSummary,
+} from './types';
 
 export interface StudentListQuery extends StudentFilter {
   institutionId: string;
@@ -11,8 +19,15 @@ export interface StudentListQuery extends StudentFilter {
   q: string;
 }
 
-/** STU-01 to STU-04. */
+/** STU-01 to STU-08 and STU-10 to STU-12. */
 export function createStudentsApi(client: ApiClient = api) {
+  const one = (id: string) => `students/${encodeURIComponent(id)}`;
+  /** A write whose answer comes with the second looks the server asked for. */
+  async function written<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body: unknown) {
+    const envelope = await client.request<T>(path, { method, body });
+    const meta = envelope.meta as { warnings?: string[] } | null;
+    return { data: envelope.data!, warnings: meta?.warnings ?? [] };
+  }
   return {
     list: ({ q, academicYearId, classId, sectionId, ...page }: StudentListQuery) =>
       getPage<StudentSummary>(
@@ -26,15 +41,25 @@ export function createStudentsApi(client: ApiClient = api) {
         },
         client,
       ),
-    get: (id: string) => client.data<Student>(`students/${encodeURIComponent(id)}`),
+    get: (id: string) => client.data<Student>(one(id)),
     /** The student added, and the second looks the server asked for, such as a section over its capacity. */
-    async create(body: NewStudent) {
-      const envelope = await client.request<Student>('students', { method: 'POST', body });
-      const meta = envelope.meta as { warnings?: string[] } | null;
-      return { student: envelope.data!, warnings: meta?.warnings ?? [] };
+    create: (body: NewStudent) => written<Student>('students', 'POST', body),
+    update: (id: string, body: StudentChange | { version: number; photoFileId: string | null }) =>
+      client.data<Student>(one(id), { method: 'PATCH', body }),
+    block: (id: string, block: boolean) =>
+      client.data<Student>(`${one(id)}/${block ? 'block' : 'unblock'}`, { method: 'POST' }),
+    setIdentity: (id: string, change: IdentityChange) =>
+      written<Student['identity']>(`${one(id)}/identity`, 'PUT', change),
+    async revealAadhaar(id: string, reason: string) {
+      const body = { field: 'aadhaar', reason };
+      const path = `${one(id)}/identity/reveal`;
+      return (await client.data<{ value: string }>(path, { method: 'POST', body })).value;
     },
-    update: (id: string, body: StudentChange) =>
-      client.data<Student>(`students/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    move: (id: string, move: Move) => written<Student>(`${one(id)}/placement`, 'PATCH', move),
+    correctClass: (id: string, correction: ClassCorrection) =>
+      written<Student>(`${one(id)}/class`, 'PATCH', correction),
+    deactivate: (id: string, reason: LeavingReason) =>
+      client.data<unknown>(one(id), { method: 'DELETE', query: { reason } }),
   };
 }
 

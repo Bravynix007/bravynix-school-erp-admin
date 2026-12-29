@@ -4,6 +4,8 @@ export interface Placement {
   classId: string;
   sectionId: string;
   rollNumber: string;
+  /** The first day of this placement, `YYYY-MM-DD`. */
+  startDate: string;
 }
 
 /** One row of the students list (STU-01, API design 9.6). */
@@ -71,6 +73,26 @@ export interface Student {
   status: number;
   version: number;
 }
+
+/** STU-05: why a student is deactivated: 1 left, 2 added by mistake, 3 another reason. */
+export type LeavingReason = 1 | 2 | 3;
+
+/** STU-08: what changes of where a student sits in their class, and from which day; today when none. */
+export interface Move {
+  sectionId?: string;
+  rollNumber?: string;
+  effectiveDate?: string;
+}
+
+/** STU-12: the class and section a student belongs in for the whole year, and a new roll number if it changes. */
+export interface ClassCorrection {
+  classId: string;
+  sectionId: string;
+  rollNumber?: string;
+}
+
+/** STU-10: one identity number set, or cleared with `null`. */
+export type IdentityChange = { aadhaarNumber: string | null } | { birthCertificateNumber: string | null };
 
 /** What the list is narrowed to; '' for no narrowing. */
 export interface StudentFilter {

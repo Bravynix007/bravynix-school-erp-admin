@@ -1,0 +1,513 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
+import { ApiError } from '@/lib/api/api-error';
+import type { ApiClient } from '@/lib/api/client';
+import type * as MeModule from '@/lib/auth/me';
+import { todayIst, addDays } from '@/lib/format/date';
+import { WordsProvider } from '@/words/words';
+import { StudentScreen } from './student-screen';
+import { createStudentsApi } from './students-api';
+import type { Student } from './types';
+
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  update: vi.fn(),
+  block: vi.fn(),
+  setIdentity: vi.fn(),
+  revealAadhaar: vi.fn(),
+  move: vi.fn(),
+  correctClass: vi.fn(),
+  deactivate: vi.fn(),
+}));
+vi.mock('./students-api', async (original) => ({ ...(await original<object>()), studentsApi: api }));
+
+const classes = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../classes/classes-api', () => ({ classesApi: classes }));
+const sections = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../sections/sections-api', () => ({ sectionsApi: sections }));
+vi.mock('../masters/masters-api', () => ({ schoolMastersApi: { list: vi.fn(async () => []) } }));
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/upload-picture', () => ({ uploadPhoto: upload }));
+vi.mock('@/lib/files/use-file-link', () => ({
+  useFileLink: (fileId: string | null) => (fileId ? `https://store.test/${fileId}.jpg` : undefined),
+}));
+
+vi.mock('@/lib/auth/me', async (original) => ({
+  ...(await original<typeof MeModule>()),
+  useMe: () => ({ data: { session: { activeContext: { roleCode: 3, societyId: 's1' } } } }),
+}));
+
+function student(change: Partial<Student> = {}): Student {
+  return {
+    id: 'st1',
+    institutionId: 'i1',
+    admissionNo: 'A-101',
+    firstName: 'Asha',
+    lastName: 'Rao',
+    gender: null,
+    dateOfBirth: null,
+    bloodGroup: null,
+    nationality: null,
+    photoFileId: 'f9',
+    admissionDate: null,
+    contactEmail: null,
+    mobile: null,
+    alternateNumber: null,
+    address: { line1: null, line2: null, countryId: null, stateId: null, cityId: null, pincode: null },
+    placement: {
+      academicYearId: 'y1',
+      classId: 'c5',
+      sectionId: 's5a',
+      rollNumber: '12',
+      startDate: '2026-06-01',
+    },
+    guardians: [],
+    identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
+    isBlocked: false,
+    status: 1,
+    version: 4,
+    ...change,
+  };
+}
+
+const refused = (
+  status: number,
+  code: string,
+  { field, details }: { field?: string; details?: Record<string, unknown> } = {},
+) =>
+  new ApiError(
+    status,
+    code,
+    'refused',
+    'req-1',
+    field ? [{ field, code, message: 'as the server says' }] : [],
+    details,
+  );
+
+function show() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <WordsProvider>
+          <StudentScreen />
+        </WordsProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const opened = () => screen.findByRole('heading', { level: 1, name: 'Asha Rao' });
+const press = (name: string | RegExp, scope: HTMLElement = document.body) =>
+  userEvent.click(within(scope).getByRole('button', { name }));
+const dialog = () => screen.getByRole('dialog');
+const dialogGone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+const field = (label: RegExp) => within(dialog()).getByLabelText<HTMLInputElement>(label);
+const numberOf = (label: string) => screen.getByRole('group', { name: label });
+const banner = (scope: HTMLElement = document.body) =>
+  waitFor(() => {
+    const said = within(scope)
+      .getAllByRole('alert')
+      .filter((alert) => alert.textContent);
+    expect(said).toHaveLength(1);
+    return said[0]!;
+  });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.history.replaceState(null, '', '/school/students/view?id=st1');
+  classes.list.mockResolvedValue([
+    { id: 'c5', displayName: 'Class 5', sectionCount: 2 },
+    { id: 'c6', displayName: 'Class 6', sectionCount: 1 },
+  ]);
+  sections.list.mockImplementation(async (classId: string) =>
+    classId === 'c5'
+      ? [
+          { id: 's5a', displayName: 'A' },
+          { id: 's5b', displayName: 'B' },
+        ]
+      : [{ id: 's6a', displayName: 'A' }],
+  );
+  api.get.mockResolvedValue(student());
+  upload.mockResolvedValue('f7');
+});
+
+describe('the photo', () => {
+  it('sends a new one and sets it with the version read', async () => {
+    api.update.mockResolvedValue(student());
+    show();
+    await opened();
+    const picture = new File(['jpg'], 'me.jpg', { type: 'image/jpeg' });
+
+    await userEvent.upload(screen.getByLabelText('Student photo'), picture);
+
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledExactlyOnceWith('st1', { version: 4, photoFileId: 'f7' }),
+    );
+    expect(upload).toHaveBeenCalledWith({ purpose: 3, institutionId: 'i1' }, picture);
+  });
+
+  it('takes it off, and then offers to add one', async () => {
+    api.update.mockResolvedValue(student({ photoFileId: null }));
+    show();
+    await opened();
+    api.get.mockResolvedValue(student({ photoFileId: null, version: 5 }));
+
+    await press('Remove photo');
+
+    expect(await screen.findByRole('button', { name: 'Add photo' })).toHaveFocus();
+    expect(api.update).toHaveBeenCalledWith('st1', { version: 4, photoFileId: null });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['VALIDATION_FAILED', 400, 'This photo could not be used. Choose another one.'],
+    ['NOT_FOUND', 404, /This student could not be found\. They may have been deactivated/],
+  ])('says %s in the app’s words', async (code, status, words) => {
+    api.update.mockRejectedValue(refused(status, code));
+    show();
+    await opened();
+
+    await userEvent.upload(
+      screen.getByLabelText('Student photo'),
+      new File(['x'], 'me.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText(words)).toBeInTheDocument();
+  });
+});
+
+describe('parent access', () => {
+  it('blocks after asking, and then offers to restore it', async () => {
+    api.block.mockResolvedValue(student({ isBlocked: true }));
+    show();
+    await opened();
+    await press('Block parent access');
+    expect(dialog()).toHaveTextContent('Block parent access to Asha Rao?');
+    expect(api.block).not.toHaveBeenCalled();
+    api.get.mockResolvedValue(student({ isBlocked: true }));
+
+    await press('Block parent access', dialog());
+
+    await dialogGone();
+    expect(api.block).toHaveBeenCalledExactlyOnceWith('st1', true);
+    expect(await screen.findByText('Parent access to Asha Rao blocked')).toBeInTheDocument();
+    expect(screen.getByText(/Parent access is blocked/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore parent access' })).toBeInTheDocument();
+  });
+
+  it('restores it', async () => {
+    api.get.mockResolvedValue(student({ isBlocked: true }));
+    api.block.mockResolvedValue(student());
+    show();
+    await opened();
+    await press('Restore parent access');
+    api.get.mockResolvedValue(student());
+
+    await press('Restore parent access', dialog());
+
+    await dialogGone();
+    expect(api.block).toHaveBeenCalledExactlyOnceWith('st1', false);
+    expect(await screen.findByText('Parent access to Asha Rao restored')).toBeInTheDocument();
+  });
+
+  it('shows how it is now when someone else changed it first, and says so', async () => {
+    api.block.mockRejectedValue(refused(409, 'INVALID_STATE'));
+    show();
+    await opened();
+    await press('Block parent access');
+    api.get.mockResolvedValue(student({ isBlocked: true }));
+
+    await press('Block parent access', dialog());
+
+    await dialogGone();
+    expect(await banner()).toHaveTextContent(/Someone else already changed this child's parent access/);
+    expect(screen.getByRole('button', { name: 'Restore parent access' })).toBeInTheDocument();
+  });
+});
+
+describe('the Aadhaar number', () => {
+  it('is checked before it is sent, and says when another Institution holds it', async () => {
+    api.setIdentity.mockResolvedValue({ data: {}, warnings: ['AADHAAR_EXISTS_IN_SOCIETY'] });
+    show();
+    await opened();
+    await press('Change number', numberOf('Aadhaar number'));
+    expect(field(/^Aadhaar number/).value).toBe('');
+
+    await userEvent.type(field(/^Aadhaar number/), '1234');
+    await press('Save number', dialog());
+    expect(field(/^Aadhaar number/)).toHaveAccessibleDescription('Check the twelve digits.');
+    expect(api.setIdentity).not.toHaveBeenCalled();
+
+    await userEvent.clear(field(/^Aadhaar number/));
+    await userEvent.type(field(/^Aadhaar number/), '2345 6789 0123');
+    await press('Save number', dialog());
+
+    await dialogGone();
+    expect(api.setIdentity).toHaveBeenCalledExactlyOnceWith('st1', { aadhaarNumber: '234567890123' });
+    expect(await screen.findByText(/Another Institution of the Society holds this number too/)).toBeVisible();
+  });
+
+  it('says a refusal under the field', async () => {
+    api.setIdentity.mockRejectedValue(refused(409, 'AADHAAR_DUPLICATE_IN_INSTITUTION'));
+    show();
+    await opened();
+    await press('Change number', numberOf('Aadhaar number'));
+    await userEvent.type(field(/^Aadhaar number/), '234567890123');
+    await press('Save number', dialog());
+
+    expect(await banner(dialog())).toHaveTextContent(
+      'A student of this Institution already has this Aadhaar number.',
+    );
+  });
+
+  it('is cleared after asking, and the keyboard is not lost', async () => {
+    api.setIdentity.mockResolvedValue({ data: {}, warnings: [] });
+    show();
+    await opened();
+    await press('Clear number', numberOf('Aadhaar number'));
+    expect(dialog()).toHaveTextContent('Clear the Aadhaar number of Asha Rao?');
+    api.get.mockResolvedValue(student({ identity: { aadhaarMasked: null, birthCertificateNumber: null } }));
+
+    await press('Clear number', dialog());
+
+    await dialogGone();
+    expect(api.setIdentity).toHaveBeenCalledExactlyOnceWith('st1', { aadhaarNumber: null });
+    expect(await screen.findByText('Aadhaar number cleared')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(numberOf('Aadhaar number')).getByRole('button', { name: 'Set number' })).toHaveFocus(),
+    );
+    expect(within(numberOf('Aadhaar number')).queryByRole('button', { name: 'Show full number' })).toBeNull();
+  });
+
+  it('is shown whole for a reason, and forgotten when closed', async () => {
+    api.revealAadhaar.mockResolvedValue('234567890123');
+    show();
+    await opened();
+    await press('Show full number');
+    await userEvent.type(field(/^Reason/), 'too short');
+    await press('Show number', dialog());
+    expect(field(/^Reason/)).toHaveAccessibleDescription('At least 10 characters.');
+    expect(api.revealAadhaar).not.toHaveBeenCalled();
+
+    await userEvent.type(field(/^Reason/), ' for the transfer');
+    await press('Show number', dialog());
+
+    expect(await within(await screen.findByRole('dialog')).findByText('2345 6789 0123')).toBeVisible();
+    expect(api.revealAadhaar).toHaveBeenCalledExactlyOnceWith('st1', 'too short for the transfer');
+    await press('Done', dialog());
+    await dialogGone();
+    expect(screen.queryByText('2345 6789 0123')).toBeNull();
+    await press('Show full number');
+    expect(field(/^Reason/).value).toBe('');
+  });
+
+  it.each([
+    ['NOT_SET', 404, 'No Aadhaar number is set for them.'],
+    ['REVEAL_LIMIT', 429, /today's limit of ten reveals/],
+  ])('says why it is not shown: %s', async (code, status, words) => {
+    api.revealAadhaar.mockRejectedValue(refused(status, code));
+    show();
+    await opened();
+    await press('Show full number');
+    await userEvent.type(field(/^Reason/), 'Needed for the transfer');
+    await press('Show number', dialog());
+
+    expect(await within(dialog()).findByText(words)).toBeInTheDocument();
+  });
+});
+
+describe('the birth certificate number', () => {
+  it('starts from the number held, and wants one', async () => {
+    api.get.mockResolvedValue(student({ identity: { aadhaarMasked: null, birthCertificateNumber: 'BC-9' } }));
+    api.setIdentity.mockResolvedValue({ data: {}, warnings: [] });
+    show();
+    await opened();
+    const certificate = () => numberOf('Birth certificate number');
+    expect(within(certificate()).queryByRole('button', { name: 'Show full number' })).toBeNull();
+    await press('Change number', certificate());
+    expect(field(/^Birth certificate/).value).toBe('BC-9');
+    await userEvent.clear(field(/^Birth certificate/));
+    await press('Save number', dialog());
+    expect(field(/^Birth certificate/)).toHaveAccessibleDescription(/Enter the number as it is written/);
+
+    await userEvent.type(field(/^Birth certificate/), ' BC-10 ');
+    await press('Save number', dialog());
+
+    await dialogGone();
+    expect(api.setIdentity).toHaveBeenCalledExactlyOnceWith('st1', { birthCertificateNumber: 'BC-10' });
+    expect(await screen.findByText('Birth certificate number saved')).toBeInTheDocument();
+  });
+});
+
+describe('moving a student', () => {
+  const open = async () => {
+    show();
+    await opened();
+    await press('Move');
+    await within(dialog()).findByRole('combobox', { name: /^Section/ });
+  };
+  const select = (label: RegExp) =>
+    within(dialog()).getByRole<HTMLSelectElement>('combobox', { name: label });
+
+  it('sends only what changed, with the day chosen', async () => {
+    api.move.mockResolvedValue({ data: student(), warnings: ['SECTION_OVER_CAPACITY'] });
+    await open();
+    expect(dialog()).toHaveTextContent('since 01-06-2026');
+    expect(within(dialog()).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+    const from = field(/^From/);
+    expect(from).toHaveAttribute('min', '2026-06-01');
+    expect(from).toHaveAttribute('max', addDays(todayIst(), 1));
+    await userEvent.type(from, '2026-07-01');
+
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.move).toHaveBeenCalledExactlyOnceWith('st1', {
+      sectionId: 's5b',
+      rollNumber: undefined,
+      effectiveDate: '2026-07-01',
+    });
+    expect(api.correctClass).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Asha Rao's placement was changed. The section is now over its capacity."),
+    ).toBeInTheDocument();
+  });
+
+  it('corrects the class for the whole year when another class is chosen', async () => {
+    api.correctClass.mockResolvedValue({ data: student(), warnings: [] });
+    await open();
+    await userEvent.selectOptions(select(/^Class/), 'c6');
+    expect(select(/^Section/).value).toBe('');
+    expect(within(dialog()).queryByLabelText(/^From/)).toBeNull();
+    expect(dialog()).toHaveTextContent('The class is corrected for the whole year');
+    expect(within(dialog()).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.selectOptions(select(/^Section/), 's6a');
+    await userEvent.clear(field(/^Roll number/));
+    await userEvent.type(field(/^Roll number/), '3');
+
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.correctClass).toHaveBeenCalledExactlyOnceWith('st1', {
+      classId: 'c6',
+      sectionId: 's6a',
+      rollNumber: '3',
+    });
+    expect(api.move).not.toHaveBeenCalled();
+  });
+
+  it('chooses the section they sit in again when their class is chosen back', async () => {
+    await open();
+    await userEvent.selectOptions(select(/^Class/), 'c6');
+    await userEvent.selectOptions(select(/^Class/), 'c5');
+
+    expect(select(/^Section/).value).toBe('s5a');
+    expect(within(dialog()).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it.each([
+    ['2026-07-02', 'Attendance was taken for the old section on 02-07-2026'],
+    [undefined, 'Attendance was already taken for the old section'],
+  ])('says which day’s register stands in the way (%s)', async (attendanceDate, words) => {
+    api.move.mockRejectedValue(refused(409, 'ATTENDANCE_TAKEN', { details: { attendanceDate } }));
+    await open();
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+    await press('Save', dialog());
+
+    expect(await banner(dialog())).toHaveTextContent(words);
+  });
+
+  it('says a taken roll number under its field', async () => {
+    api.move.mockRejectedValue(refused(409, 'ROLL_NUMBER_TAKEN', { field: 'rollNumber' }));
+    await open();
+    await userEvent.type(field(/^Roll number/), '3');
+    await press('Save', dialog());
+
+    await waitFor(() =>
+      expect(field(/^Roll number/)).toHaveAccessibleDescription(
+        'Another student in this section has this roll number.',
+      ),
+    );
+  });
+
+  it('is not offered to a student with no place', async () => {
+    api.get.mockResolvedValue(student({ placement: null }));
+    show();
+    await opened();
+
+    expect(screen.getByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move' })).toBeNull();
+  });
+});
+
+describe('deactivating a student', () => {
+  it('wants a reason, then shows them as deactivated with nothing left to change', async () => {
+    api.deactivate.mockResolvedValue(null);
+    show();
+    await opened();
+    await press('Deactivate');
+    expect(dialog()).toHaveTextContent('Deactivate Asha Rao?');
+    await press('Deactivate', dialog());
+    expect(api.deactivate).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Added by mistake' }));
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+
+    await press('Deactivate', dialog());
+
+    await dialogGone();
+    expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('st1', 2);
+    expect(await screen.findByText('Asha Rao deactivated')).toBeInTheDocument();
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    for (const name of ['Move', 'Deactivate', 'Block parent access', 'Change photo', 'Change number']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    // A number can still be shown for a student who left (STU-11).
+    expect(screen.getByRole('button', { name: 'Show full number' })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says when someone else deactivated them first', async () => {
+    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Deactivate');
+    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Another reason' }));
+    await press('Deactivate', dialog());
+
+    expect(await banner(dialog())).toHaveTextContent(/They may have been deactivated/);
+  });
+});
+
+describe('the calls', () => {
+  it('go where the API says', async () => {
+    const data = vi.fn().mockResolvedValue({ value: '234567890123' });
+    const request = vi.fn().mockResolvedValue({ data: null, meta: null });
+    const students = createStudentsApi({ data, request } as unknown as ApiClient);
+
+    await students.block('st1', true);
+    await students.block('st1', false);
+    await students.setIdentity('st1', { birthCertificateNumber: null });
+    expect(await students.revealAadhaar('st1', 'why it is')).toBe('234567890123');
+    await students.move('st1', { rollNumber: '2' });
+    await students.correctClass('st1', { classId: 'c', sectionId: 's' });
+    await students.deactivate('st1', 3);
+
+    expect(data.mock.calls).toEqual([
+      ['students/st1/block', { method: 'POST' }],
+      ['students/st1/unblock', { method: 'POST' }],
+      ['students/st1/identity/reveal', { method: 'POST', body: { field: 'aadhaar', reason: 'why it is' } }],
+      ['students/st1', { method: 'DELETE', query: { reason: 3 } }],
+    ]);
+    expect(request.mock.calls).toEqual([
+      ['students/st1/identity', { method: 'PUT', body: { birthCertificateNumber: null } }],
+      ['students/st1/placement', { method: 'PATCH', body: { rollNumber: '2' } }],
+      ['students/st1/class', { method: 'PATCH', body: { classId: 'c', sectionId: 's' } }],
+    ]);
+  });
+});

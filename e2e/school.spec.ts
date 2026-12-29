@@ -264,7 +264,13 @@ const STUDENT = {
   firstName: 'Venkatanarasimha'.repeat(4).slice(0, 50),
   lastName: 'Lakshmipathi'.repeat(5).slice(0, 50),
   photoFileId: 'f9',
-  placement: { academicYearId: 'y1', classId: 'c6', sectionId: 's6', rollNumber: 'R'.repeat(20) },
+  placement: {
+    academicYearId: 'y1',
+    classId: 'c6',
+    sectionId: 's6',
+    rollNumber: 'R'.repeat(20),
+    startDate: '2026-06-01',
+  },
   isBlocked: true,
 };
 const PROFILE = {
@@ -1305,6 +1311,83 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
   expect(sent).toMatchObject([
     { institutionId: 'i1', firstName: 'Asha', photoFileId: 'f7', enrolment: { sectionId: 's6' } },
     { version: 1, nationality: 'Nepali' },
+  ]);
+});
+
+test('an Admin changes a student’s access, place and numbers, then deactivates them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let student = { ...PROFILE, isBlocked: false };
+  /** What was asked: how, under which path, and with what body or query. */
+  const note = (route: { request(): Request }) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    sent.push([
+      request.method(),
+      url.pathname.split('students/st1')[1],
+      url.search || (request.postDataJSON() ?? ''),
+    ]);
+  };
+  await mockApi(page, 'students/st1', () => envelope(student));
+  await mockApi(page, 'students/st1?*', (route) => {
+    note(route);
+    student = { ...student, status: 0 };
+    return envelope(null);
+  });
+  await mockApi(page, 'students/st1/block', (route) => {
+    note(route);
+    student = { ...student, isBlocked: true };
+    return envelope(student);
+  });
+  await mockApi(page, 'students/st1/placement', (route) => {
+    note(route);
+    return envelope(student);
+  });
+  await mockApi(page, 'students/st1/identity', (route) => {
+    note(route);
+    return envelope(student.identity);
+  });
+  await mockApi(page, 'students/st1/identity/reveal', () => envelope({ value: '234567890123' }));
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/school/students/view/?id=st1');
+  const dialog = page.getByRole('dialog');
+
+  await page.getByRole('button', { name: 'Block parent access' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Block parent access' }).click();
+  await expect(page.getByRole('button', { name: 'Restore parent access' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await dialog.getByLabel(/^Roll number/).fill('14');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'Show full number' }).click();
+  await dialog.getByLabel(/^Reason/).fill('Needed for the transfer form');
+  await dialog.getByRole('button', { name: 'Show number' }).click();
+  await expect(dialog.getByText('2345 6789 0123')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  // Esc closes it, and nothing of the number stays on the page.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('2345 6789 0123')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('radio', { name: 'Left the Institution' }).check();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Deactivated', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+
+  expect(sent).toEqual([
+    ['POST', '/block', ''],
+    ['PATCH', '/placement', { rollNumber: '14' }],
+    ['DELETE', '', '?reason=1'],
   ]);
 });
 

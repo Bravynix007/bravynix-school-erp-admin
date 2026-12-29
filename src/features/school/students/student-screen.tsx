@@ -1,15 +1,15 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { LinkButton } from '@/components/ui/link-button';
-import { Mono } from '@/components/ui/mono';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
 import { formatSchoolDate } from '@/lib/format/date';
-import { useWords, type Translate } from '@/words/words';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useWords } from '@/words/words';
+import { AccessCard } from '../access-card';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { useClasses } from '../classes/use-classes';
@@ -24,8 +24,11 @@ import { sectionName } from '../section-options';
 import { useSections } from '../sections/use-sections';
 import { SetupOnly } from '../setup-only';
 import { editStudentHref } from './student-href';
+import { StudentIdentity } from './student-identity';
+import { StudentManage } from './student-manage';
+import { StudentPhoto } from './student-photo';
 import type { Guardian, Placement, Student } from './types';
-import { useStudent } from './use-students';
+import { useStudent, useStudentAccess } from './use-students';
 
 /** School setup → Students → one student (STU-03), for Owners and Institution Admins. */
 export function StudentScreen() {
@@ -120,6 +123,8 @@ function Profile({
     [t('personNationality'), student.nationality],
   ]);
   const active = student.status === 1;
+  // What is done on the page can take away the button that did it.
+  const [page, keepFocus] = useFocusIfLost<HTMLDivElement>();
   return (
     <>
       <PageHeader
@@ -129,7 +134,10 @@ function Profile({
             <LinkButton href={editStudentHref(student.id)}>{t('studentEditTitle')}</LinkButton>
           ) : undefined
         }
-        leading={<PersonAvatar name={name} photoFileId={student.photoFileId} size="lg" />}
+        // An active student's photo has a card of its own below, where it is changed.
+        leading={
+          active ? undefined : <PersonAvatar name={name} photoFileId={student.photoFileId} size="lg" />
+        }
         title={name}
         breadcrumb={<StudentTrail name={name} />}
         status={
@@ -153,8 +161,9 @@ function Profile({
           </>
         }
       />
-      <div className="flex max-w-3xl flex-col gap-4">
+      <div ref={page} tabIndex={-1} className="flex max-w-3xl flex-col gap-4 rounded-md">
         {stale ? <RefreshFailed /> : null}
+        {active ? <StudentPhoto student={student} /> : null}
         {personal.length > 0 ? (
           <DetailCard>
             <KeyValueList items={personal} />
@@ -174,25 +183,44 @@ function Profile({
             ))}
           </ul>
         </DetailCard>
-        <DetailCard title={t('studentFormIdentity')}>
-          <KeyValueList
-            items={[
-              { label: t('studentAadhaar'), value: identity(student.identity.aadhaarMasked, t) },
-              {
-                label: t('studentBirthCertificate'),
-                value: identity(student.identity.birthCertificateNumber, t),
-              },
-            ]}
-          />
-        </DetailCard>
+        {/* A deactivated student's access and placement are not changed (STU-05 to STU-08 are 404). */}
+        {active ? (
+          <>
+            <StudentAccess student={student} />
+            <StudentManage student={student} onDeactivated={keepFocus} />
+          </>
+        ) : null}
+        <StudentIdentity student={student} />
       </div>
     </>
   );
 }
 
-/** An identity number as held, or that none is. */
-function identity(value: string | null, t: Translate): ReactNode {
-  return value ? <Mono className="wrap-anywhere">{value}</Mono> : t('studentProfileNotSet');
+/** STU-06 and STU-07: the guardians' access to this child. */
+function StudentAccess({ student }: { student: Student }) {
+  const t = useWords();
+  const change = useStudentAccess(student.id);
+  const name = fullName(student);
+  return (
+    <AccessCard
+      blocked={student.isBlocked}
+      change={change}
+      errors={{ INVALID_STATE: 'errorStudentAccessState', NOT_FOUND: 'errorStudentNotFound' }}
+      words={{
+        title: t('studentAccessTitle'),
+        active: t('studentAccessActive'),
+        blocked: t('studentAccessBlockedMessage'),
+        blockAction: t('studentBlockAction'),
+        unblockAction: t('studentUnblockAction'),
+        blockTitle: t('studentBlockTitle', { name }),
+        blockMessage: t('studentBlockMessage'),
+        unblockTitle: t('studentUnblockTitle', { name }),
+        unblockMessage: t('studentUnblockMessage'),
+        blockDone: t('studentBlockDone', { name }),
+        unblockDone: t('studentUnblockDone', { name }),
+      }}
+    />
+  );
 }
 
 function GuardianItem({ guardian }: { guardian: Guardian }) {
