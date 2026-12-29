@@ -92,6 +92,43 @@ const EXAMS = [
     version: 1,
   },
 ];
+/** A paper with every text as long as it may be, and one that says the least. */
+const PAPERS = [
+  {
+    id: 'pp1',
+    examId: 'x2',
+    sectionId: 's1',
+    sectionName: 'Saraswathi'.repeat(3),
+    className: 'Vivekananda'.repeat(6).slice(0, 60),
+    subject: { id: 'm', name: 'Mathematics'.repeat(10).slice(0, 100) },
+    examDate: '2026-07-20',
+    startTime: '10:00',
+    endTime: '12:30',
+    roomName: 'Examinationhall'.repeat(4).slice(0, 50),
+    maxMarks: 1000,
+    passingMarks: 1000,
+    subjectTeacher: { id: 'm1', displayName: 'Venkatanarasimha'.repeat(3) },
+    invigilator: { id: 'm1', displayName: 'Venkatanarasimha'.repeat(3) },
+    version: 1,
+  },
+  {
+    id: 'pp2',
+    examId: 'x2',
+    sectionId: 's6',
+    sectionName: 'A',
+    className: 'Class 6',
+    subject: { id: 'd', name: 'Drawing' },
+    examDate: '2026-07-21',
+    startTime: '10:00',
+    endTime: '11:00',
+    roomName: null,
+    maxMarks: 50,
+    passingMarks: 18,
+    subjectTeacher: null,
+    invigilator: null,
+    version: 2,
+  },
+];
 const PERIODS = [
   {
     id: 'p1',
@@ -694,6 +731,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'exams?*', () => envelope(EXAMS));
+  await mockApi(page, 'exams/x2/papers', () => envelope(PAPERS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1327,6 +1365,7 @@ const SCHOOL_PAGES = {
     'subjects',
     'grade-bands',
     'exams',
+    'exams/datesheet?institution=i1&year=y26&exam=x2',
     'fee-receipt',
     'classes',
     'classes/sections?institution=i1&class=c11',
@@ -1439,8 +1478,8 @@ for (const [width, height] of [
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
-          // Exams are measured with their rows.
-          if (path === 'exams') {
+          // Exams and a datesheet are measured with their rows.
+          if (path === 'exams' || path.startsWith('exams/datesheet')) {
             await expect(page.getByRole('main').getByRole('table')).toBeVisible();
           }
           // A week is measured with its lessons.
@@ -2052,6 +2091,98 @@ test('an Admin adds an exam, renames it and deactivates it', async ({ page }) =>
       },
     },
     { url: '/v1/exams/x2', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin makes a datesheet and publishes it', async ({ page }) => {
+  // What a phone on its side shows: the dialog has to scroll.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let exam: (typeof EXAMS)[number] = EXAMS[1]!;
+  let papers: Record<string, unknown>[] = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'exams?*', () => envelope([exam]));
+  await mockApi(page, 'exams/x2/papers', (route) => {
+    if (route.request().method() === 'GET') return envelope(papers);
+    record(route.request());
+    papers = [PAPERS[1]!];
+    return envelope(PAPERS[1]);
+  });
+  await mockApi(page, 'exam-papers/pp2', (route) => {
+    record(route.request());
+    papers = route.request().method() === 'DELETE' ? [] : [{ ...PAPERS[1]!, roomName: 'Art room' }];
+    return envelope(papers[0] ?? null);
+  });
+  await mockApi(page, 'exams/x2/datesheet/publish', (route) => {
+    record(route.request());
+    exam = { ...exam, datesheetPublishedAt: '2026-07-01T04:30:00.000Z' };
+    return envelope(exam);
+  });
+
+  await page.goto('/school/exams/');
+  await page.getByRole('link', { name: 'Datesheet' }).click();
+  await expect(page).toHaveTitle('Datesheet · Bravynix ERP');
+  await expect(page.getByText('No papers yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add paper' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('combobox', { name: /^Section/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByText('This field is required.')).toHaveCount(5);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('combobox', { name: /^Section/ }).selectOption('s6');
+  await dialog.getByRole('combobox', { name: /^Subject(?! teacher)/ }).selectOption('d');
+  await dialog.getByLabel(/^Day/).fill('2026-07-21');
+  await dialog.getByLabel(/^Starts/).fill('10:00');
+  await dialog.getByLabel(/^Ends/).fill('11:00');
+  await dialog.getByRole('textbox', { name: /^Maximum marks/ }).fill('50');
+  await dialog.getByRole('textbox', { name: /^Passing marks/ }).fill('18');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Paper saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Tuesday, 21-07-2026' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByRole('textbox', { name: /^Room/ }).fill('Art room');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Room: Art room')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Publish datesheet' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Publish datesheet' }).click();
+  await expect(page.getByRole('button', { name: 'Publish datesheet' })).toHaveCount(0);
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('No papers yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add paper' })).toBeFocused();
+
+  const details = {
+    examDate: '2026-07-21',
+    startTime: '10:00',
+    endTime: '11:00',
+    maxMarks: 50,
+    passingMarks: 18,
+    roomName: null,
+    subjectTeacherStaffMemberId: null,
+    invigilatorStaffMemberId: null,
+  };
+  expect(sent).toEqual([
+    { url: '/v1/exams/x2/papers', method: 'POST', body: { sectionId: 's6', subjectId: 'd', ...details } },
+    { url: '/v1/exam-papers/pp2', method: 'PATCH', body: { version: 2, ...details, roomName: 'Art room' } },
+    { url: '/v1/exams/x2/datesheet/publish', method: 'POST', body: null },
+    { url: '/v1/exam-papers/pp2', method: 'DELETE', body: null },
   ]);
 });
 

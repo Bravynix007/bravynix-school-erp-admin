@@ -7,7 +7,7 @@ import { examsApi } from './exams-api';
 import type { Exam, ExamFields } from './types';
 
 /** Every year's list of an Institution, so that a change is seen in whichever is opened next. */
-const examsKey = (institutionId: string) => [...currentYearKey(institutionId), 'exams'] as const;
+export const examsKey = (institutionId: string) => [...currentYearKey(institutionId), 'exams'] as const;
 
 /** EXM-01; `academicYearId` is empty for the current year. */
 export function useExams(institutionId: string, academicYearId: string) {

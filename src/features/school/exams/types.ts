@@ -20,3 +20,43 @@ export interface ExamFields {
   startDate: string;
   endDate: string;
 }
+
+/** A staff member named on a paper: its subject teacher, or the one who invigilates. */
+export interface PaperStaff {
+  id: string;
+  displayName: string;
+}
+
+/**
+ * One paper of an exam's datesheet (API design 9.8, EXM-05): a subject of one section on one day, from a time to a
+ * time (`HH:MM`), with its marks, and who marks and who watches it.
+ */
+export interface ExamPaper {
+  id: string;
+  examId: string;
+  sectionId: string;
+  sectionName: string | null;
+  className: string | null;
+  subject: { id: string; name: string };
+  examDate: string;
+  startTime: string;
+  endTime: string;
+  roomName: string | null;
+  maxMarks: number;
+  passingMarks: number;
+  subjectTeacher: PaperStaff | null;
+  invigilator: PaperStaff | null;
+  version: number;
+}
+
+/** What a paper is added or changed with; `null` is no room, teacher or invigilator. */
+export interface PaperDetails {
+  examDate: string;
+  startTime: string;
+  endTime: string;
+  maxMarks: number;
+  passingMarks: number;
+  roomName: string | null;
+  subjectTeacherStaffMemberId: string | null;
+  invigilatorStaffMemberId: string | null;
+}
