@@ -1,3 +1,16 @@
+import {
+  IconBallFootball,
+  IconBeach,
+  IconBuildingCarousel,
+  IconBus,
+  IconCalendarEvent,
+  IconConfetti,
+  IconFlask,
+  IconHeartHandshake,
+  IconMasksTheater,
+  IconUsersGroup,
+  IconWriting,
+} from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,6 +21,7 @@ import type * as MeModule from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
 import { inEnglish, WordsProvider } from '@/words/words';
 import { EventScreen } from './event-screen';
+import { eventIcon } from './event-text';
 import type * as ApiModule from './events-api';
 import { createEventsApi } from './events-api';
 import { EventsScreen } from './events-screen';
@@ -89,14 +103,23 @@ beforeEach(() => {
 
 function show(Screen: () => React.ReactNode = EventsScreen) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  render(
+  const page = () => (
     <QueryClientProvider client={client}>
       <WordsProvider>
         <Screen />
       </WordsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { client, reread: () => act(() => client.invalidateQueries()) };
+  const view = render(page());
+  return {
+    client,
+    reread: () => act(() => client.invalidateQueries()),
+    /** Another event's page, with what was read before still held. */
+    open: (id: string) => {
+      window.history.replaceState(null, '', `/school/events/view?id=${id}`);
+      view.rerender(page());
+    },
+  };
 }
 
 const showOne = (id = 'ev1') => {
@@ -121,7 +144,8 @@ describe('the events of a month', () => {
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Evening programme · Main ground');
     expect(within(rows[0]!).queryByText(inEnglish('eventHolidayTag'))).not.toBeInTheDocument();
-    expect(rows[1]).toHaveTextContent('3 Days Holiday');
+    // Without a place, nothing is left hanging after what the creator wrote.
+    expect(within(rows[1]!).getByText('3 Days Holiday')).toHaveTextContent(/^3 Days Holiday$/);
     expect(within(rows[1]!).getByText(inEnglish('eventHolidayTag'))).toBeInTheDocument();
   });
 
@@ -183,6 +207,8 @@ describe('the events of a month', () => {
     await press('retry');
 
     expect(await listed()).toBeInTheDocument();
+    // Try again went with the failure; the keyboard did not go to the top of the page.
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   it('keeps the month and says so when it cannot be read again', async () => {
@@ -246,6 +272,60 @@ describe('one event', () => {
     expect(fact('eventHolidayType')).toBe(inEnglish('eventHolidayVacation'));
     expect(fact('eventHolidayFor')).toBe(inEnglish('eventHolidayForBoth'));
     expect(fact('eventHolidayClasses')).toBe(inEnglish('eventHolidayEveryClass'));
+  });
+
+  it.each([
+    [2, 'eventAudienceStudents'],
+    [3, 'eventAudienceStaff'],
+  ] as const)('says whom audience %i is', async (audience, words) => {
+    api.get.mockResolvedValue(event({ audience }));
+    showOne();
+    await screen.findByRole('heading', { level: 1, name: 'Annual Day' });
+
+    expect(fact('eventAudience')).toBe(inEnglish(words));
+  });
+
+  it.each([
+    [1, 'eventHolidayPublic'],
+    [3, 'eventHolidayEvent'],
+    [4, 'eventHolidayOptional'],
+  ] as const)('says what kind holiday %i is', async (holidayType, words) => {
+    api.get.mockResolvedValue(vacation({ holidayType }));
+    showOne('ev2');
+    await screen.findByRole('heading', { level: 1, name: 'Dasara holidays' });
+
+    expect(fact('eventHolidayType')).toBe(inEnglish(words));
+  });
+
+  it('keeps the lines of what the creator wrote', async () => {
+    showOne();
+
+    const written = await screen.findByText(/Songs and a play/);
+
+    expect(written.textContent).toBe('Songs and a play.\nParents are welcome.');
+    expect(written).toHaveClass('whitespace-pre-line');
+  });
+
+  it('offers another try after a failed read, and keeps the keyboard', async () => {
+    api.get.mockRejectedValueOnce(ApiError.network(null));
+    showOne();
+    await screen.findByText(inEnglish('errorNetwork'));
+
+    await press('retry');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Annual Day' })).toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('reads each event for itself, never showing one for another', async () => {
+    const view = showOne('ev1');
+    await screen.findByRole('heading', { level: 1, name: 'Annual Day' });
+
+    api.get.mockResolvedValue(vacation());
+    view.open('ev2');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dasara holidays' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenLastCalledWith('ev2');
   });
 
   it.each([
@@ -323,6 +403,29 @@ describe('one event', () => {
 
     expect(screen.getByText("You don't have access to this.")).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('the picture of an event with none of its own', () => {
+  it.each([
+    ['assembly', IconUsersGroup],
+    ['celebration', IconConfetti],
+    ['cultural', IconMasksTheater],
+    ['exam', IconWriting],
+    ['festival', IconBuildingCarousel],
+    ['holiday', IconBeach],
+    ['meeting', IconHeartHandshake],
+    ['science', IconFlask],
+    ['sports', IconBallFootball],
+    ['trip', IconBus],
+  ])('is the preset %s it was given', (presetImageCode, icon) => {
+    expect(eventIcon({ presetImageCode, isHoliday: true })).toBe(icon);
+  });
+
+  it('is a beach for a holiday without one, else a calendar', () => {
+    expect(eventIcon({ presetImageCode: null, isHoliday: true })).toBe(IconBeach);
+    expect(eventIcon({ presetImageCode: null, isHoliday: false })).toBe(IconCalendarEvent);
+    expect(eventIcon({ presetImageCode: 'unheard-of', isHoliday: false })).toBe(IconCalendarEvent);
   });
 });
 

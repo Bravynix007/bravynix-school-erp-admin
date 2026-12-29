@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords, type Translate } from '@/words/words';
@@ -92,11 +93,8 @@ export function PromoteDialog({ scope, onClose }: { scope: PromotionScope; onClo
     from.classId !== '' &&
     (completes || (to.yearId !== '' && to.classId !== '' && to.sectionId !== ''));
 
-  // A Try again that works goes away, and the keyboard with it.
+  // Try again goes while the choices are read, and the keyboard stays in the dialog.
   const [panel, rescue] = useFocusIfLost<HTMLDivElement>();
-  useEffect(() => {
-    if (ready) rescue();
-  }, [ready, rescue]);
 
   if (done) {
     return <PromotionDone done={done} student={one?.student} onClose={onClose} />;
@@ -173,15 +171,15 @@ export function PromoteDialog({ scope, onClose }: { scope: PromotionScope; onClo
               .join(' · ')}
           </p>
         ) : null}
-        <div ref={panel} tabIndex={-1} className="rounded-md">
+        {/* Takes the keyboard only while there are no fields: a dialog that opens with them starts on the first. */}
+        <div ref={panel} tabIndex={ready ? undefined : -1} className="rounded-md">
           {failed ? (
             <ReadFailed
               error={options.error ?? years.error}
               notFound={t('errorInstitutionNotFound')}
-              onRetry={() => {
-                if (years.isError) void years.refetch();
-                options.retry();
-              }}
+              onRetry={() =>
+                void Promise.all([years.isError ? years.refetch() : null, options.retry()]).then(rescue)
+              }
             />
           ) : !ready ? (
             <CardsSkeleton />
@@ -190,6 +188,7 @@ export function PromoteDialog({ scope, onClose }: { scope: PromotionScope; onClo
               {one ? null : (
                 <Group title={t('promotionFrom')}>
                   <Select
+                    ref={focusOnArrival}
                     label={t('studentYear')}
                     requiredMark
                     placeholder={t('choiceNone')}
@@ -218,6 +217,8 @@ export function PromoteDialog({ scope, onClose }: { scope: PromotionScope; onClo
               )}
               <Group title={t('promotionTo')}>
                 <Checkbox
+                  // The first field where there is no class to move from.
+                  ref={one ? focusOnArrival : undefined}
                   label={t('promotionCompletes')}
                   hint={t('promotionCompletesHelper')}
                   checked={completes}

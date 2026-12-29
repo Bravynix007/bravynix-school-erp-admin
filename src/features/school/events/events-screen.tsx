@@ -7,6 +7,7 @@ import { LinkButton } from '@/components/ui/link-button';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { ROLE } from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState, useWrittenQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -84,17 +85,18 @@ function Month() {
 function List({ month, holidaysOnly }: { month: string; holidaysOnly: boolean }) {
   const t = useWords();
   const events = useEvents(month, holidaysOnly);
-  if (!events.data) {
-    return events.isError ? (
-      <ReadFailed error={events.error} onRetry={() => void events.refetch()} />
-    ) : (
-      <CardsSkeleton />
-    );
-  }
+  // Try again goes once the month is read.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   return (
-    <div className="flex flex-col gap-3">
-      {events.isError ? <RefreshFailed /> : null}
-      {events.data.length === 0 ? (
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-3 rounded-md">
+      {events.data && events.isError ? <RefreshFailed /> : null}
+      {!events.data ? (
+        events.isError ? (
+          <ReadFailed error={events.error} onRetry={() => void events.refetch().then(rescue)} />
+        ) : (
+          <CardsSkeleton />
+        )
+      ) : events.data.length === 0 ? (
         <EmptyState
           title={t(holidaysOnly ? 'eventsEmptyHolidaysTitle' : 'eventsEmptyTitle')}
           description={t('eventsEmptyMessage')}

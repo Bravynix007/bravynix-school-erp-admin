@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { ModalDialog } from './modal-dialog';
 
@@ -28,6 +28,16 @@ export function Dialog({
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const scrolls = useRef<HTMLDivElement>(null);
+  // A body too long for the screen scrolls, and a browser may open the dialog on what scrolls instead of on the
+  // first field. It runs after the effect that shows the dialog.
+  useEffect(() => {
+    if (open && document.activeElement === scrolls.current) {
+      scrolls.current
+        ?.querySelector<HTMLElement>('input:not([tabindex="-1"]), select, textarea, button')
+        ?.focus();
+    }
+  }, [open]);
   return (
     <ModalDialog
       open={open}
@@ -43,7 +53,7 @@ export function Dialog({
       )}
     >
       <div className="flex max-h-[calc(100dvh-4rem)] min-h-0 flex-col">
-        <div className="overflow-y-auto p-6 pb-4">
+        <div ref={scrolls} className="overflow-y-auto p-6 pb-4">
           <h2 id={titleId} className="text-h2 font-semibold wrap-anywhere">
             {title}
           </h2>

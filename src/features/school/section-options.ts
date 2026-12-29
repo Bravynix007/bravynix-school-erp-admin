@@ -48,6 +48,6 @@ export function useSectionOptions(institutionId: string) {
     /** Everything has been read: a section that is not listed is no longer offered. */
     ready,
     error: ready ? null : (failed[0]?.error ?? null),
-    retry: () => failed.forEach((query) => void query.refetch()),
+    retry: () => Promise.all(failed.map((query) => query.refetch())),
   };
 }

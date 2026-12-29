@@ -11,6 +11,7 @@ import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
 import { ROLE } from '@/lib/auth/me';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -79,32 +80,30 @@ function Heading({ event, actions }: { event?: SchoolEvent; actions?: ReactNode 
 
 function Event({ id, owner }: { id: string; owner: boolean }) {
   const query = useEvent(id);
+  // Try again goes once the event is read.
+  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
   // An event that was removed is not shown from what was read before.
   const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
-  if (!query.data || gone) {
-    return (
-      <>
-        <Heading />
-        {query.isError ? (
-          <ReadFailed error={query.error} words={EVENT_ERRORS} onRetry={() => void query.refetch()} />
-        ) : (
-          <CardsSkeleton />
-        )}
-      </>
-    );
-  }
+  const read = gone ? undefined : query.data;
   return (
-    <>
-      <Heading
-        event={query.data}
-        actions={query.data.canEdit ? <Actions event={query.data} owner={owner} /> : undefined}
-      />
-      <div className="flex max-w-3xl flex-col gap-4">
-        {query.isError ? <RefreshFailed /> : null}
-        <About event={query.data} />
-        <Facts event={query.data} />
-      </div>
-    </>
+    <div ref={page} tabIndex={-1} className="rounded-md">
+      <Heading event={read} actions={read?.canEdit ? <Actions event={read} owner={owner} /> : undefined} />
+      {read ? (
+        <div className="flex max-w-3xl flex-col gap-4">
+          {query.isError ? <RefreshFailed /> : null}
+          <About event={read} />
+          <Facts event={read} />
+        </div>
+      ) : query.isError ? (
+        <ReadFailed
+          error={query.error}
+          words={EVENT_ERRORS}
+          onRetry={() => void query.refetch().then(rescue)}
+        />
+      ) : (
+        <CardsSkeleton />
+      )}
+    </div>
   );
 }
 
