@@ -14,7 +14,7 @@ import { useFocusRefused } from '@/lib/hooks/use-focus-refused';
 import { useWords } from '@/words/words';
 import type { MasterEntry } from '../masters/masters-api';
 import { PlaceFields } from '../masters/place-fields';
-import { useMasterEntries } from '../masters/use-masters';
+import { useCountryChoice } from '../masters/use-masters';
 import { BOARD_CODES, boardName } from './board';
 import { FormSection } from '../form-section';
 import { WriteFailed } from '../write-failed';
@@ -66,12 +66,10 @@ export function InstitutionForm({
 }) {
   const t = useWords();
   const [values, setValues] = useState(() => valuesOf(existing));
-  const countries = useMasterEntries({ type: 'countries' });
+  const { ready: placeReady, countryId } = useCountryChoice(values.countryId);
   const server = useServerErrors(error);
   const form = useFocusRefused<HTMLFormElement>(error);
 
-  const sole = countries.data?.length === 1 ? countries.data[0]!.id : null;
-  const countryId = values.countryId === undefined ? sole : values.countryId;
   // A category the Institution offers stays in the list after it was hidden, so it can be kept.
   const categories = [
     ...shown,
@@ -100,7 +98,7 @@ export function InstitutionForm({
       onSubmit={(event) => {
         event.preventDefault();
         // The place is sent with the rest, so nothing is saved before its lists are read.
-        if (!saving && countries.data) onSave({ ...values, countryId });
+        if (!saving && placeReady) onSave({ ...values, countryId });
       }}
     >
       {error && !onlyFields(error, FIELDS) ? (
@@ -234,7 +232,7 @@ export function InstitutionForm({
         <LinkButton href={cancelHref} variant="secondary">
           {t('cancel')}
         </LinkButton>
-        <Button type="submit" loading={saving} aria-disabled={!countries.data || undefined}>
+        <Button type="submit" loading={saving} aria-disabled={!placeReady || undefined}>
           {t('institutionSave')}
         </Button>
       </div>

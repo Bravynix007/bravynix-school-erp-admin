@@ -3,7 +3,7 @@
 import { Select } from '@/components/ui/select';
 import { useWords } from '@/words/words';
 import { ReadFailed } from '../read-failed';
-import type { MasterEntry } from './masters-api';
+import { masterOptions } from './master-options';
 import { useMasterEntries } from './use-masters';
 
 export interface Place {
@@ -35,12 +35,6 @@ export function PlaceFields({
   const cities = useMasterEntries(value.stateId ? { type: 'cities', stateId: value.stateId } : null);
   const failed = [countries, states, cities].find((list) => list.isError);
 
-  const options = (entries: MasterEntry[] | undefined, chosen: string | null) => [
-    ...(chosen && !entries?.some((entry) => entry.id === chosen)
-      ? [{ value: chosen, label: entries ? t('masterEntryKept') : t('loading') }]
-      : []),
-    ...(entries ?? []).map((entry) => ({ value: entry.id, label: entry.name })),
-  ];
   const none = t('institutionBoardNone');
 
   return (
@@ -49,7 +43,7 @@ export function PlaceFields({
         label={t('placeCountry')}
         className={className}
         placeholder={none}
-        options={options(countries.data, value.countryId)}
+        options={masterOptions(t, countries.data, value.countryId)}
         value={value.countryId ?? ''}
         error={errors.countryId}
         onChange={(event) =>
@@ -60,7 +54,7 @@ export function PlaceFields({
         label={t('placeState')}
         className={className}
         placeholder={none}
-        options={options(states.data, value.stateId)}
+        options={masterOptions(t, states.data, value.stateId)}
         value={value.stateId ?? ''}
         error={errors.stateId}
         disabled={value.countryId === null}
@@ -72,7 +66,7 @@ export function PlaceFields({
         label={t('placeCity')}
         className={className}
         placeholder={none}
-        options={options(cities.data, value.cityId)}
+        options={masterOptions(t, cities.data, value.cityId)}
         value={value.cityId ?? ''}
         error={errors.cityId}
         disabled={value.stateId === null}

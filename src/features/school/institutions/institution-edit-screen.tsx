@@ -5,12 +5,10 @@ import { useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
-import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
+import { EditRecord } from '../edit-record';
 import type { MasterEntry } from '../masters/masters-api';
 import { useMasterEntries } from '../masters/use-masters';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { useEditRead } from '../use-edit-read';
@@ -36,15 +34,13 @@ export function InstitutionEditScreen() {
 function EditById({ id }: { id: string }) {
   const t = useWords();
   const query = useInstitution(id, { readAgain: true });
+  const edit = useEditRead(query);
   const categories = useMasterEntries({ type: 'class-categories' });
-  const { form, ...edit } = useEditRead(query);
-  const failed = [query, categories].find((read) => read.isError);
 
-  const title = t('institutionEditTitle');
   return (
     <>
       <PageHeader
-        title={title}
+        title={t('institutionEditTitle')}
         breadcrumb={
           <InstitutionTrail
             items={[
@@ -54,25 +50,12 @@ function EditById({ id }: { id: string }) {
           />
         }
       />
-      {edit.record && categories.data ? (
-        <div ref={form} className="flex flex-col gap-4">
-          {query.isError ? <RefreshFailed /> : null}
-          <EditForm
-            key={edit.key}
-            institution={edit.record}
-            categories={categories.data}
-            onReload={edit.startAgain}
-          />
-        </div>
-      ) : failed ? (
-        <ReadFailed
-          error={failed.error}
-          notFound={t('errorInstitutionNotFound')}
-          onRetry={() => void failed.refetch()}
-        />
-      ) : (
-        <CardsSkeleton />
-      )}
+      <EditRecord query={query} edit={edit} lists={[categories]} notFound={t('errorInstitutionNotFound')}>
+        {(institution, reload) => (
+          // The form is shown once the list it offers is read.
+          <EditForm institution={institution} categories={categories.data!} onReload={reload} />
+        )}
+      </EditRecord>
     </>
   );
 }
