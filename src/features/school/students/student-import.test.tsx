@@ -145,7 +145,7 @@ describe('the import form', () => {
       'SectionRequiredSuch as A',
       'GuardianNameRequiredParent or guardian',
       'GuardianPhoneRequired10 digits',
-      'GuardianEmailOptionalThe parent signs in with it',
+      'GuardianEmailRequiredThe parent signs in with it',
     ]);
     expect(screen.getByText('A CSV file, up to 5 MB.')).toBeInTheDocument();
     expect(year().value).toBe('y1');
@@ -504,6 +504,64 @@ describe('a start the server does not take', () => {
     await press('Add 10 students');
 
     expect(await card(inEnglish('importAddingStudentsTitle'))).toBeInTheDocument();
+    expect(screen.getByText(inEnglish('importStudentsLeave'))).toBeInTheDocument();
+  });
+
+  it('holds the choices while the check is on its way', async () => {
+    api.start.mockReturnValue(new Promise(() => {}));
+    await chosen();
+    await press('Check file');
+
+    await waitFor(() => expect(checkButton()).toHaveAttribute('aria-busy', 'true'));
+    expect(year()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Change file' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Remove file' })).toBeDisabled();
+  });
+
+  it('holds what was found while the rows are on their way', async () => {
+    api.start.mockResolvedValueOnce({ importId: 'run0' });
+    api.start.mockReturnValue(new Promise(() => {}));
+    await checked(run(), 'All 10 rows are ready');
+    await press('Add 10 students');
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Add 10 students' })).toHaveAttribute('aria-busy', 'true'),
+    );
+    expect(screen.getByRole('button', { name: 'Choose another file' })).toBeDisabled();
+  });
+
+  it('says in its own words that what it was started for is gone', async () => {
+    api.start.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await chosen();
+    await press('Check file');
+
+    expect(await banner()).toHaveTextContent(inEnglish('errorImportNotFound'));
+  });
+
+  it('says that the school is gone when a later read of its years finds none', async () => {
+    await chosen();
+    years.mockRejectedValue(refused(404, 'NOT_FOUND'));
+
+    await act(async () => {
+      await queryClient.invalidateQueries();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+
+    expect(await banner()).toHaveTextContent('This Institution could not be found.');
+    expect(screen.queryByRole('button', { name: 'Check file' })).not.toBeInTheDocument();
+  });
+
+  it('waits for a year when none is the current one', async () => {
+    years.mockResolvedValue(YEARS.map((one) => ({ ...one, isCurrent: false })));
+    show();
+    await screen.findByRole('button', { name: 'Check file' });
+    await choose(csv());
+    await screen.findByText('students.csv · 16 B');
+
+    expect(year().value).toBe('');
+    expect(checkButton()).toBeDisabled();
+    await userEvent.selectOptions(year(), 'y2');
+    await waitFor(() => expect(checkButton()).toBeEnabled());
   });
 
   it('keeps the form when the years cannot be read again', async () => {
@@ -537,6 +595,37 @@ describe('a start the server does not take', () => {
     await chosen();
     await userEvent.dblClick(checkButton());
     expect(api.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what a check found', () => {
+  it('offers nothing to add when the run failed, whatever it counted', async () => {
+    await checked(
+      run({ runStatus: 4, error: { code: 'CSV_UNREADABLE' } }, { importedRows: 3 }),
+      'The file could not be checked',
+    );
+
+    expect(screen.queryByRole('button', { name: /^Add / })).not.toBeInTheDocument();
+  });
+
+  it('says nothing about more rows when every refused one is listed', async () => {
+    await checked(
+      run({}, { importedRows: 9, skippedRows: 1, rowErrors: [mistake(2, 'Name', null)] }),
+      '9 rows are ready, 1 has a mistake',
+    );
+
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
+  });
+
+  it('marks what the file holds, not the same word in the sentence around it', async () => {
+    await checked(
+      run({}, { importedRows: 9, skippedRows: 1, rowErrors: [mistake(2, 'Class', 'file')] }),
+      '9 rows are ready, 1 has a mistake',
+    );
+
+    const held = screen.getByText('file', { selector: 'strong' });
+    expect(held.parentElement).toHaveTextContent('In your file: file');
+    expect(held.previousSibling).toHaveTextContent('In your file:');
   });
 });
 
