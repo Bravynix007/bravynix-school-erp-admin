@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { createAchievementsApi } from '../achievements/achievements-api';
 import type { Achievement, Stars } from '../achievements/types';
 import type { StudentSummary } from '../students/types';
@@ -114,8 +114,10 @@ const earned = (achievements: Achievement[] = [star(), theirs]): Stars => {
 
 const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
 
-function show(screenOf: 'list' | 'one' = 'list') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(
+  screenOf: 'list' | 'one' = 'list',
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const view = render(
     <QueryClientProvider client={queryClient}>
       <WordsProvider>{screenOf === 'list' ? <ClassroomScreen /> : <ClassroomStudentScreen />}</WordsProvider>
@@ -418,6 +420,81 @@ describe('a student’s stars', () => {
     expect(await screen.findByText('1 star')).toBeInTheDocument();
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+});
+
+describe('a student’s stars, while things change', () => {
+  const pending = () => new Promise<never>(() => {});
+
+  it('are not shown for the next student before theirs are read', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    window.history.replaceState(null, '', '/school/my-students/view?id=st1');
+    const first = show('one', queryClient);
+    await screen.findByText('2 stars');
+    first.unmount();
+
+    window.history.replaceState(null, '', '/school/my-students/view?id=st2');
+    api.getInClassroom.mockReturnValue(pending());
+    const waiting = show('one', queryClient);
+    expect(screen.queryByRole('heading', { name: 'Asha Rao' })).not.toBeInTheDocument();
+    waiting.unmount();
+
+    // A third one, whose profile arrives: the read of the second is still on its way.
+    window.history.replaceState(null, '', '/school/my-students/view?id=st3');
+    api.getInClassroom.mockResolvedValue({ ...profile, id: 'st3', firstName: 'Ravi' });
+    stars.list.mockReturnValue(pending());
+    show('one', queryClient);
+    await screen.findByRole('heading', { name: 'Ravi Rao' });
+    expect(screen.queryByText('2 stars')).not.toBeInTheDocument();
+  });
+
+  it('stay, with a warning, when reading them again fails', async () => {
+    window.history.replaceState(null, '', '/school/my-students/view?id=st1');
+    const { reread } = show('one');
+    await screen.findByText('2 stars');
+    stars.list.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByText('2 stars')).toBeInTheDocument();
+  });
+
+  it('say why the teacher may not read them', async () => {
+    stars.list.mockRejectedValue(refused(403, 'NOT_ASSIGNED'));
+    openProfile();
+
+    expect(await screen.findByText('This student is not in one of your sections.')).toBeInTheDocument();
+  });
+
+  it('take a reason of up to 500 characters, locked while it is sent', async () => {
+    stars.give.mockReturnValue(pending());
+    openProfile();
+    await screen.findByText('2 stars');
+    expect(why()).toHaveAttribute('maxlength', '500');
+    // Enter in a form, or a script, submits it whatever the button says.
+    await userEvent.type(why(), '  ');
+    fireEvent.submit(why().closest('form')!);
+
+    await userEvent.type(why(), 'Helped');
+    await userEvent.click(giveButton());
+
+    // The blank one was not sent.
+    await waitFor(() =>
+      expect(stars.give).toHaveBeenCalledExactlyOnceWith('st1', { tier: 1, description: 'Helped' }),
+    );
+    expect(why()).toHaveAttribute('readonly');
+  });
+
+  it('show that one is being taken back', async () => {
+    stars.remove.mockReturnValue(pending());
+    openProfile();
+    await screen.findByText('2 stars');
+    await userEvent.click(takeBack());
+
+    await userEvent.click(confirm());
+
+    expect(within(dialog()).getByRole('button', { name: /Take back/ })).toHaveAttribute('aria-busy', 'true');
   });
 });
 

@@ -8,7 +8,7 @@ import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
 import type { RoleContext } from '@/lib/auth/auth-api';
 import type * as MeModule from '@/lib/auth/me';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { OwnRecordScreen } from './own-record-screen';
 import { createStaffApi } from './staff-api';
 import { member, summary } from '@/test/staff';
@@ -74,10 +74,15 @@ const page = (items: StaffSummary[]) => ({
 
 const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
 
-function show(screenOf: 'list' | 'one' | 'own' = 'list') {
-  if (screenOf === 'one') window.history.replaceState(null, '', '/school/staff/view?id=m1');
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+function show(
+  screenOf: 'list' | 'one' | 'own' = 'list',
+  {
+    id = 'm1',
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  }: { id?: string; queryClient?: QueryClient } = {},
+) {
+  if (screenOf === 'one') window.history.replaceState(null, '', `/school/staff/view?id=${id}`);
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>
@@ -92,7 +97,15 @@ function show(screenOf: 'list' | 'one' | 'own' = 'list') {
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { reread: () => act(() => queryClient.invalidateQueries()) };
+  return {
+    unmount: view.unmount,
+    // What a read settles to is told to the screen on the next tick.
+    reread: () =>
+      act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve));
+      }),
+  };
 }
 
 const table = () => screen.findByRole('table', { name: 'Teachers / Staff' });
@@ -263,6 +276,50 @@ describe('a staff profile', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers to change a photo there is, and says nothing of uploading while it is taken off', async () => {
+    api.get.mockResolvedValue(member({ photoFileId: 'f1' }));
+    api.setPhoto.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await opened();
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeInTheDocument();
+
+    await press('Remove photo');
+
+    await waitFor(() => expect(api.setPhoto).toHaveBeenCalledWith('m1', null));
+    expect(screen.queryByText('Uploading photo')).not.toBeInTheDocument();
+  });
+
+  it('marks the primary contact and no other', async () => {
+    show('one');
+    await opened();
+    const contact = (name: RegExp) => screen.getByRole('heading', { level: 3, name }).closest('li')!;
+    expect(contact(/^Arun/)).toHaveTextContent('Primary');
+    expect(contact(/^Latha/)).not.toHaveTextContent('Primary');
+  });
+
+  it('keeps the record, with a warning, when reading it again fails', async () => {
+    const { reread } = show('one');
+    await opened();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+  });
+
+  it('does not show one member while the next is read', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = show('one', { queryClient });
+    await opened();
+    first.unmount();
+    api.get.mockReturnValue(new Promise(() => {}));
+
+    show('one', { id: 'm2', queryClient });
+
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
   it('blocks their access after asking, and offers to restore it', async () => {
     api.block.mockResolvedValue(member({ isBlocked: true }));
     show('one');
@@ -386,6 +443,49 @@ describe('the staff member’s Aadhaar number', () => {
         'This Aadhaar number is already recorded for someone in this Society.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('comes before the access card, with Deactivate last of all', async () => {
+    show('one');
+    await opened();
+    const [change, block, deactivate] = ['Change number', 'Block access', 'Deactivate'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    const before = (one: Node, other: Node) =>
+      (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(before(change!, block!)).toBe(true);
+    expect(before(block!, deactivate!)).toBe(true);
+  });
+
+  it('says a refusal of the number under its field', async () => {
+    api.setAadhaar.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'x', null, [
+        { field: 'aadhaar', code: 'INVALID_VALUE', message: 'Not a number we take.' },
+      ]),
+    );
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    await waitFor(() =>
+      expect(within(dialog()).getByLabelText(/^Aadhaar number/)).toHaveAccessibleDescription(
+        /Not a number we take\./,
+      ),
+    );
+    expect(within(dialog()).queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+  });
+
+  it('says that no number is held, when another cleared it', async () => {
+    api.revealAadhaar.mockRejectedValue(refused(404, 'NOT_SET'));
+    show('one');
+    await opened();
+    await press('Show full number');
+    await type(/^Reason/, 'Checking the record');
+    await confirm('Show number');
+
+    expect(await within(dialog()).findByText(inEnglish('errorAadhaarNotSet'))).toBeInTheDocument();
   });
 
   it('is cleared after asking', async () => {
