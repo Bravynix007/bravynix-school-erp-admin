@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
 import { WordsProvider } from '@/words/words';
+import { AcademicYearsScreen } from '../academic-years/academic-years-screen';
 import { createTimeSlotsApi } from './time-slots-api';
 import { TimeSlotsScreen } from './time-slots-screen';
 import type { TimeSlot } from './types';
@@ -21,6 +22,9 @@ vi.mock('./time-slots-api', async (original) => ({
   ...(await original<object>()),
   timeSlotsApi: api,
 }));
+
+const years = vi.hoisted(() => ({ list: vi.fn(), makeCurrent: vi.fn() }));
+vi.mock('../academic-years/academic-years-api', () => ({ academicYearsApi: years }));
 
 const institutions = vi.hoisted(() => vi.fn());
 vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: { list: institutions } }));
@@ -68,14 +72,15 @@ const lunch = slot({
 const refused = (status: number, code: string, field?: string) =>
   new ApiError(status, code, 'refused', 'req-1', field ? [{ field, code, message: 'refused' }] : []);
 
-function show() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** Draws a page, over what `queryClient` has read on the pages before it. */
+function show(
+  page = <TimeSlotsScreen />,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <WordsProvider>
-          <TimeSlotsScreen />
-        </WordsProvider>
+        <WordsProvider>{page}</WordsProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -220,6 +225,44 @@ describe('the list', () => {
     show();
     expect(screen.getByRole('heading', { name: /access to this/ })).toBeInTheDocument();
     expect(institutions).not.toHaveBeenCalled();
+  });
+});
+
+describe('what is kept', () => {
+  it('shows no periods of another Institution while this one’s are read', async () => {
+    institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.list.mockImplementation((id: string) =>
+      id === 'i1' ? Promise.resolve([lunch]) : new Promise(() => {}),
+    );
+    show();
+    await listed();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    expect(screen.queryByText('Lunch')).not.toBeInTheDocument();
+    expect(api.list).toHaveBeenLastCalledWith('i2');
+  });
+
+  it('drops the periods once another year is made current', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const next = { id: 'y27', name: '2027-2028', isCurrent: false, version: 1 };
+    years.list.mockResolvedValue([{ ...next, startDate: '2027-06-01', endDate: '2028-04-30' }]);
+    years.makeCurrent.mockResolvedValue(null);
+
+    const before = show(<TimeSlotsScreen />, queryClient);
+    await listed();
+    before.unmount();
+
+    const between = show(<AcademicYearsScreen />, queryClient);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make current' }));
+    await waitFor(() => expect(years.list).toHaveBeenCalledTimes(2));
+    between.unmount();
+
+    api.list.mockReturnValue(new Promise(() => {}));
+    show(<TimeSlotsScreen />, queryClient);
+    await screen.findByText('Sri Vidya High School');
+    expect(screen.queryByText('Lunch')).not.toBeInTheDocument();
+    expect(api.list).toHaveBeenCalledTimes(2);
   });
 });
 
