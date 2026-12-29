@@ -12,7 +12,7 @@ import {
   typedText,
   type PersonValues,
 } from '../person-values';
-import type { Student } from './types';
+import type { Guardian, Student } from './types';
 
 /** PRD 7.6: a student has one to five parents or guardians. */
 export const MAX_GUARDIANS = 5;
@@ -62,6 +62,30 @@ export const newGuardian = (key: number, isPrimary = false): GuardianValues => (
   isEmergencyContact: false,
 });
 
+/** A guardian as the record holds them, to be changed. */
+export const guardianValues = (guardian: Guardian): GuardianValues => ({
+  key: 0,
+  firstName: guardian.firstName,
+  lastName: guardian.lastName ?? '',
+  relation: String(guardian.relation),
+  countryCode: guardian.phone.countryCode,
+  number: guardian.phone.number,
+  alternatePhone: guardian.alternatePhone ?? '',
+  email: guardian.email ?? '',
+  occupation: guardian.occupation ?? '',
+  isPrimary: guardian.isPrimary,
+  isEmergencyContact: guardian.isEmergencyContact,
+});
+
+/** What a guardian's fields mark as required and have not been given; `prefix` places them in a larger form. */
+export const guardianProblems = (t: Translate, guardian: GuardianValues, prefix = '') => ({
+  [`${prefix}firstName`]: required(t, guardian.firstName),
+  [`${prefix}relation`]: required(t, guardian.relation),
+  [`${prefix}phone.number`]: required(t, guardian.number),
+  // The primary guardian signs in for the child, so theirs is the email that must be given.
+  [`${prefix}email`]: guardian.isPrimary && required(t, guardian.email),
+});
+
 /** A blank form that starts in `academicYearId`, or the one that changes `student`. */
 export function studentValues(student?: Student, academicYearId = ''): StudentValues {
   return {
@@ -103,12 +127,9 @@ export function studentProblems(
     'enrolment.classId': required(t, values.classId),
     'enrolment.sectionId': required(t, values.sectionId),
     'enrolment.rollNumber': required(t, values.rollNumber),
-    ...Object.fromEntries(
-      values.guardians.flatMap((guardian, index) => [
-        [`guardians[${index}].firstName`, required(t, guardian.firstName)],
-        [`guardians[${index}].relation`, required(t, guardian.relation)],
-        [`guardians[${index}].phone.number`, required(t, guardian.number)],
-      ]),
+    ...Object.assign(
+      {},
+      ...values.guardians.map((guardian, index) => guardianProblems(t, guardian, `guardians[${index}].`)),
     ),
     'identity.aadhaarNumber':
       values.aadhaar.trim() !== '' && !aadhaarDigits(values.aadhaar) && t('errorAadhaarInvalid'),
@@ -123,7 +144,8 @@ const ownBody = (values: StudentValues) => ({
   contactEmail: typedText(values.contactEmail),
 });
 
-const guardianBody = (guardian: GuardianValues) => ({
+/** A row of STU-02 and the body of GDN-02: what is empty is left out. */
+export const guardianBody = (guardian: GuardianValues) => ({
   firstName: guardian.firstName.trim(),
   relation: Number(guardian.relation),
   phone: typedPhone(guardian.countryCode, guardian.number),
@@ -136,6 +158,26 @@ const guardianBody = (guardian: GuardianValues) => ({
     occupation: typedText(guardian.occupation),
   }),
 });
+
+/**
+ * GDN-03: a field left empty is cleared, and the primary mark is sent only to give it, since it is taken from one
+ * guardian by giving it to another.
+ */
+export const guardianChange = (guardian: GuardianValues, version: number) => ({
+  version,
+  firstName: guardian.firstName.trim(),
+  relation: Number(guardian.relation),
+  phone: typedPhone(guardian.countryCode, guardian.number),
+  ...(guardian.isPrimary ? { isPrimary: true } : {}),
+  isEmergencyContact: guardian.isEmergencyContact,
+  lastName: typedText(guardian.lastName),
+  alternatePhone: typedDigits(guardian.alternatePhone),
+  email: typedText(guardian.email),
+  occupation: typedText(guardian.occupation),
+});
+
+export type NewGuardian = ReturnType<typeof guardianBody>;
+export type GuardianChange = ReturnType<typeof guardianChange>;
 
 /** STU-02: what is set is sent; what is empty is left out. */
 export function newStudent(values: StudentValues, institutionId: string) {

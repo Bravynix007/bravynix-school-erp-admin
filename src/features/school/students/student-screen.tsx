@@ -1,6 +1,7 @@
 'use client';
 
 import { IconCalendarCheck } from '@tabler/icons-react';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
@@ -18,17 +19,17 @@ import { DetailCard, given, personalFacts, phoneText } from '../details';
 import { fullName } from '../display-name';
 import { useAddressText } from '../masters/use-masters';
 import { PersonAvatar } from '../person-avatar';
-import { relationName } from '../person-names';
 import { ReadFailed } from '../read-failed';
 import { RecordLink } from '../record-link';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
+import { StudentGuardians } from './student-guardians';
 import { editStudentHref, studentAttendanceHref } from './student-href';
 import { StudentIdentity } from './student-identity';
 import { StudentManage } from './student-manage';
 import { StudentPhoto } from './student-photo';
 import { StudentPlace } from './student-place';
-import type { Guardian, Student } from './types';
+import type { Student } from './types';
 import { useStudent, useStudentAccess } from './use-students';
 
 /** School setup → Students → one student (STU-03), for Owners and Institution Admins. */
@@ -79,16 +80,18 @@ function OneStudent({ id }: { id: string }) {
       </>
     );
   }
-  return <Profile student={query.data} stale={query.isError} />;
+  return <Profile student={query.data} stale={query.isError} readAgain={query.refetch} />;
 }
 
 function Profile({
   student,
   stale,
+  readAgain,
 }: {
   student: Student;
   /** Reading it again failed. */
   stale: boolean;
+  readAgain: UseQueryResult<Student>['refetch'];
 }) {
   const t = useWords();
   const name = fullName(student);
@@ -168,13 +171,7 @@ function Profile({
             <p className="text-body">{t('studentProfileNoContact')}</p>
           )}
         </DetailCard>
-        <DetailCard title={t('studentFormGuardians')}>
-          <ul className="flex flex-col divide-y divide-line-subtle">
-            {student.guardians.map((guardian) => (
-              <GuardianItem key={guardian.id} guardian={guardian} />
-            ))}
-          </ul>
-        </DetailCard>
+        <StudentGuardians student={student} readAgain={readAgain} onClosed={keepFocus} />
         {/* A deactivated student's access and placement are not changed (STU-05 to STU-08 are 404). */}
         {active ? <StudentAccess student={student} /> : null}
         <StudentManage student={student} onClosed={keepFocus} />
@@ -208,30 +205,5 @@ function StudentAccess({ student }: { student: Student }) {
         unblockDone: t('studentUnblockDone', { name }),
       }}
     />
-  );
-}
-
-function GuardianItem({ guardian }: { guardian: Guardian }) {
-  const t = useWords();
-  const relation = relationName(t, guardian.relation);
-  return (
-    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-body font-semibold wrap-anywhere">{fullName(guardian)}</h3>
-        {guardian.isPrimary ? <StatusChip tone="info" label={t('studentGuardianPrimary')} wrap /> : null}
-        {guardian.isEmergencyContact ? (
-          <StatusChip tone="warning" label={t('studentGuardianEmergency')} wrap />
-        ) : null}
-        {relation ? <p className="w-full text-caption text-ink-secondary">{relation}</p> : null}
-      </div>
-      <KeyValueList
-        items={given([
-          [t('personMobile'), phoneText(guardian.phone)],
-          [t('personAlternateNumber'), guardian.alternatePhone],
-          [t('studentGuardianEmail'), guardian.email],
-          [t('studentGuardianOccupation'), guardian.occupation],
-        ])}
-      />
-    </li>
   );
 }

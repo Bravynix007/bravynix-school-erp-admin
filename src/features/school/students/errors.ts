@@ -15,6 +15,19 @@ export const STUDENT_ERRORS: ErrorWords = {
   REFERENCE_INACTIVE: 'errorReferenceInactive',
 };
 
+/** The codes GDN-02 to GDN-04 add (API design 10.6). */
+export const GUARDIAN_ERRORS: ErrorWords = {
+  ALREADY_GUARDIAN: 'errorGuardianAlready',
+  GUARDIAN_LIMIT_REACHED: 'errorGuardianLimit',
+  PRIMARY_GUARDIAN_REQUIRED: 'errorGuardianIsPrimary',
+  LAST_GUARDIAN: 'errorGuardianLast',
+  ROLE_CONFLICT: 'errorGuardianRoleConflict',
+  ACCOUNT_BLOCKED: 'errorGuardianBlocked',
+  INVALID_STATE: 'errorGuardianInactive',
+  EMAIL_IN_USE: 'errorGuardianEmailInUse',
+  NOT_FOUND: 'errorGuardianNotFound',
+};
+
 /** The second looks a write can ask for; one this version does not know is left out. */
 const STUDENT_WARNINGS: Partial<Record<string, WordKey>> = {
   SECTION_OVER_CAPACITY: 'studentWarnOverCapacity',

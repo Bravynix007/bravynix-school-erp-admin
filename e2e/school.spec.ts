@@ -304,6 +304,21 @@ const PROFILE = {
       occupation: 'Agriculturist',
       isPrimary: true,
       isEmergencyContact: true,
+      version: 1,
+    },
+    // No login yet, and not the primary, so the card says so and offers to remove them.
+    {
+      id: 'g2',
+      firstName: 'Venkata',
+      lastName: 'Subrahmanyeswara'.repeat(3),
+      relation: 1,
+      phone: { countryCode: '91', number: '9000000004' },
+      alternatePhone: null,
+      email: null,
+      occupation: null,
+      isPrimary: false,
+      isEmergencyContact: false,
+      version: 1,
     },
   ],
   identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
@@ -2167,6 +2182,7 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
   await guardian.getByLabel(/^First name/).fill('Meena');
   await guardian.getByRole('combobox', { name: /^Relation/ }).selectOption('2');
   await guardian.getByLabel(/^Mobile/).fill('9000000003');
+  await guardian.getByLabel(/^Email/).fill('meena@school.test');
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(/added Another Institution of the Society holds/)).toBeVisible();
@@ -2193,6 +2209,95 @@ test('an Admin adds a student with a photo, then edits them', async ({ page }) =
     { institutionId: 'i1', firstName: 'Asha', photoFileId: 'f7', enrolment: { sectionId: 's6' } },
     { version: 1, nationality: 'Nepali' },
   ]);
+});
+
+test('an Admin adds a guardian, moves their login and removes them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const [primary] = PROFILE.guardians;
+  let guardians: object[] = [primary!];
+  const sent: unknown[] = [];
+  const note = (route: { request(): Request }) => {
+    const request = route.request();
+    const body: unknown = request.postDataJSON() ?? '';
+    sent.push([request.method(), new URL(request.url()).pathname, body]);
+    return body as object;
+  };
+  await mockApi(page, 'students/st1', () => envelope({ ...PROFILE, guardians }));
+  await mockApi(page, 'students/st1/guardians', (route) => {
+    guardians = [primary!, { ...note(route), id: 'g9', lastName: null, alternatePhone: null, version: 1 }];
+    return envelope(null);
+  });
+  await mockApi(page, 'guardians/g9', (route) => {
+    const change = note(route);
+    guardians =
+      route.request().method() === 'DELETE'
+        ? [primary!]
+        : [primary!, { ...guardians[1], ...change, version: 2 }];
+    return envelope(null);
+  });
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('button', { name: 'Add guardian' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add guardian' });
+  await dialog.getByLabel(/^First name/).fill('Lata');
+  await dialog.getByRole('combobox', { name: /^Relation/ }).selectOption('2');
+  await dialog.getByLabel(/^Mobile/).fill('9000000005');
+  await dialog.getByLabel(/^Email/).fill('lata@school.test');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Lata' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit Lata' }).click();
+  await page
+    .getByRole('dialog')
+    .getByLabel(/^Email/)
+    .fill('lata.rao@school.test');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const asked = page.getByRole('dialog', { name: 'Change their login email?' });
+  await expect(asked).toContainText('lata.rao@school.test');
+  expect(await axeViolations(page)).toEqual([]);
+  await asked.getByRole('button', { name: 'Change email' }).click();
+  await expect(page.getByText('lata.rao@school.test', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove Lata' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Lata' })).toHaveCount(0);
+
+  expect(sent).toMatchObject([
+    ['POST', '/v1/students/st1/guardians', { firstName: 'Lata', relation: 2, isPrimary: false }],
+    ['PATCH', '/v1/guardians/g9', { version: 1, email: 'lata.rao@school.test' }],
+    ['DELETE', '/v1/guardians/g9', ''],
+  ]);
+});
+
+test('on a narrow phone, Reload goes under the words that say someone else saved first', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'guardians/g1', () => failure(409, 'VERSION_CONFLICT'), 409);
+  await page.goto('/school/students/view/?id=st1');
+  // Telugu has the longest words here.
+  await page.getByRole('banner').getByRole('combobox').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  await page
+    .getByRole('main')
+    .locator(`button[aria-label$="${'Meena'.repeat(10)}"]`)
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('button[type="submit"]').click();
+  const banner = dialog.getByRole('alert');
+  const words = await banner.locator('p').first().boundingBox();
+  const reload = await banner.getByRole('button').boundingBox();
+  expect(reload!.y).toBeGreaterThanOrEqual(words!.y + words!.height);
+  // The words have the width of the box, not a sliver beside the button.
+  expect(words!.width).toBeGreaterThan(150);
+  expect(await banner.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('an Admin changes a student’s access, place and numbers, then deactivates them', async ({ page }) => {
