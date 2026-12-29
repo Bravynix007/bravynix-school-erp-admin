@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -208,6 +208,11 @@ describe('adding a guardian', () => {
   it.each([
     ['ALREADY_GUARDIAN', 409, 'This person is already a guardian of this student.'],
     ['NOT_FOUND', 404, 'This guardian or student is no longer available.'],
+    ['GUARDIAN_LIMIT_REACHED', 409, 'A student can have at most five guardians.'],
+    ['ACCOUNT_BLOCKED', 409, "This email belongs to a blocked account, so it can't be a parent's login."],
+    ['INVALID_STATE', 409, "This email belongs to an inactive account, so it can't be a parent's login."],
+    ['EMAIL_IN_USE', 409, 'This email was taken a moment ago. Try again.'],
+    ['ROLE_CONFLICT', 409, "A guardian's email belongs to a platform account, which can't also be a parent."],
   ])('says %s in the app’s words and keeps what was typed', async (code, status, words) => {
     api.addGuardian.mockRejectedValue(refused(status, code));
     await show();
@@ -217,6 +222,55 @@ describe('adding a guardian', () => {
 
     expect(await within(dialog()).findByText(words)).toBeInTheDocument();
     expect(field(/^First name/)).toHaveValue(' Lata ');
+    // Reading again is offered only when someone else saved first.
+    expect(within(dialog()).queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('sends the emergency mark and the last name, and names them in full', async () => {
+    await show();
+    await press('Add guardian');
+    await fillNew();
+    await type(/^Last name/, 'Rao');
+    await userEvent.click(within(dialog()).getByRole('switch', { name: 'Emergency contact' }));
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.addGuardian.mock.lastCall![1]).toMatchObject({ lastName: 'Rao', isEmergencyContact: true });
+    expect(await screen.findByText('Lata Rao added')).toBeInTheDocument();
+  });
+
+  it('sends once however often Save is pressed, and shows that it is busy', async () => {
+    let answer = () => {};
+    api.addGuardian.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+    await show();
+    await press('Add guardian');
+    await fillNew();
+    const form = dialog().querySelector('form')!;
+
+    // Both before the screen is drawn busy, as a double press can be.
+    act(() => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('button', { name: /Save/ })).toHaveAttribute('aria-busy', 'true'),
+    );
+    await act(async () => answer());
+    await dialogGone();
+    expect(api.addGuardian).toHaveBeenCalledOnce();
+  });
+
+  it('says a refused relation under its field alone', async () => {
+    api.addGuardian.mockRejectedValue(refused(400, 'VALIDATION_FAILED', 'relation'));
+    await show();
+    await press('Add guardian');
+    await fillNew();
+    await press('Save', dialog());
+
+    await waitFor(() => expect(field(/^Relation/)).toHaveAccessibleDescription('as the server says'));
+    // Not over the form as well.
+    expect(within(dialog()).queryByText('VALIDATION_FAILED')).toBeNull();
   });
 
   it('says a refused field under it until it is typed in again', async () => {
@@ -264,6 +318,66 @@ describe('changing a guardian', () => {
       occupation: null,
     });
     expect(await screen.findByText('Meena saved')).toBeInTheDocument();
+  });
+
+  it('keeps everything the record holds when nothing is changed', async () => {
+    const filled = guardian({
+      phone: { countryCode: '44', number: '7700900123' },
+      alternatePhone: '9000000009',
+      isEmergencyContact: true,
+    });
+    await show([filled]);
+    await press('Edit Meena Rao');
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.updateGuardian).toHaveBeenCalledExactlyOnceWith('g1', {
+      version: 3,
+      firstName: 'Meena',
+      lastName: 'Rao',
+      relation: 2,
+      phone: { countryCode: '44', number: '7700900123' },
+      alternatePhone: '9000000009',
+      email: 'meena@school.test',
+      occupation: 'Teacher',
+      isPrimary: true,
+      isEmergencyContact: true,
+    });
+  });
+
+  it('sends a name without the spaces around it', async () => {
+    await show();
+    await press('Edit Meena Rao');
+    await type(/^First name/, '  Meenakshi  ');
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.updateGuardian.mock.lastCall![1]).toMatchObject({ firstName: 'Meenakshi' });
+    expect(await screen.findByText('Meenakshi Rao saved')).toBeInTheDocument();
+  });
+
+  it('closes the question and says why when a new address is refused', async () => {
+    api.updateGuardian.mockRejectedValue(refused(409, 'ACCOUNT_BLOCKED'));
+    await show();
+    await press('Edit Meena Rao');
+    await type(/^Email/, 'new@school.test');
+    await press('Save', dialog());
+    await press('Change email', screen.getByRole('dialog', { name: 'Change their login email?' }));
+
+    expect(await screen.findByText(/belongs to a blocked account/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Change their login email?' })).toBeNull();
+    expect(field(/^Email/)).toHaveValue('new@school.test');
+  });
+
+  it('starts the question that takes a login away on Cancel', async () => {
+    const uncle = guardian({ id: 'g3', firstName: 'Asha’s', lastName: 'uncle', isPrimary: false });
+    await show([guardian(), uncle]);
+    await press('Edit Asha’s uncle');
+    await type(/^Email/, '');
+    await press('Save', dialog());
+
+    const asked = screen.getByRole('dialog', { name: 'Remove their login?' });
+    expect(within(asked).getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
 
   it('asks for the email of a primary guardian saved without one', async () => {
@@ -340,6 +454,46 @@ describe('changing a guardian', () => {
     expect(api.updateGuardian.mock.lastCall![1]).toMatchObject({ version: 4, occupation: 'Banker' });
   });
 
+  it('says when Reload could not read the record, and can be asked again', async () => {
+    api.updateGuardian.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    await show();
+    await press('Edit Meena Rao');
+    await type(/^Occupation/, 'Doctor');
+    api.get.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await press('Save', dialog());
+    await within(dialog()).findByRole('button', { name: 'Reload' });
+    expect(within(dialog()).queryByText(/Could not refresh/)).toBeNull();
+
+    await press('Reload', dialog());
+
+    expect(await within(dialog()).findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(field(/^Occupation/)).toHaveValue('Doctor');
+    api.get.mockResolvedValue(student([guardian({ occupation: 'Banker', version: 4 }), ravi]));
+    await press('Reload', dialog());
+
+    await waitFor(() => expect(field(/^Occupation/)).toHaveValue('Banker'));
+    expect(within(dialog()).queryByText(/Could not refresh/)).toBeNull();
+    expect(within(dialog()).queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('holds Save and Cancel while the record is read again', async () => {
+    api.updateGuardian.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    await show();
+    await press('Edit Meena Rao');
+    await press('Save', dialog());
+    await within(dialog()).findByRole('button', { name: 'Reload' });
+    let answer = (_: Student) => {};
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    await press('Reload', dialog());
+
+    expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.click(within(dialog()).getByRole('button', { name: /Save/ }));
+    expect(api.updateGuardian).toHaveBeenCalledOnce();
+    await act(async () => answer(student([guardian({ version: 4 }), ravi])));
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toBeEnabled());
+  });
+
   it('closes on Reload when someone else removed them', async () => {
     api.updateGuardian.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
     await show();
@@ -372,6 +526,32 @@ describe('removing a guardian', () => {
     expect(await screen.findByText('Ravi Rao removed')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3, name: 'Ravi Rao' })).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('shows that it is busy while the server is asked', async () => {
+    let answer = () => {};
+    api.removeGuardian.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+    await show();
+    await press('Remove Ravi Rao');
+    await press('Remove', dialog());
+
+    const button = within(dialog()).getByRole('button', { name: /Remove/ });
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
+    await userEvent.click(button);
+    await act(async () => answer());
+    await dialogGone();
+    expect(api.removeGuardian).toHaveBeenCalledOnce();
+  });
+
+  it('says why when they were the last one by now', async () => {
+    api.removeGuardian.mockRejectedValue(refused(409, 'LAST_GUARDIAN'));
+    await show();
+    await press('Remove Ravi Rao');
+    await press('Remove', dialog());
+
+    expect(
+      await within(dialog()).findByText('A student must keep at least one guardian.'),
+    ).toBeInTheDocument();
   });
 
   it('says why when they are the primary by now', async () => {

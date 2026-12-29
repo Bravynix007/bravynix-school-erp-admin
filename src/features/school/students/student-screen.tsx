@@ -1,5 +1,6 @@
 'use client';
 
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
@@ -77,16 +78,18 @@ function OneStudent({ id }: { id: string }) {
       </>
     );
   }
-  return <Profile student={query.data} stale={query.isError} />;
+  return <Profile student={query.data} stale={query.isError} readAgain={query.refetch} />;
 }
 
 function Profile({
   student,
   stale,
+  readAgain,
 }: {
   student: Student;
   /** Reading it again failed. */
   stale: boolean;
+  readAgain: UseQueryResult<Student>['refetch'];
 }) {
   const t = useWords();
   const name = fullName(student);
@@ -161,7 +164,7 @@ function Profile({
             <p className="text-body">{t('studentProfileNoContact')}</p>
           )}
         </DetailCard>
-        <StudentGuardians student={student} onClosed={keepFocus} />
+        <StudentGuardians student={student} readAgain={readAgain} onClosed={keepFocus} />
         {/* A deactivated student's access and placement are not changed (STU-05 to STU-08 are 404). */}
         {active ? <StudentAccess student={student} /> : null}
         <StudentManage student={student} onClosed={keepFocus} />

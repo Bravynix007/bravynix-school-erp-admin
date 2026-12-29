@@ -1,5 +1,6 @@
 'use client';
 
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/inline-alert';
@@ -23,7 +24,16 @@ import { useRemoveGuardian } from './use-students';
  * and removes one who is not the primary (GDN-04). A dialog stays while the profile is read again, which may show the
  * student deactivated: what it has to say is then still said.
  */
-export function StudentGuardians({ student, onClosed }: { student: Student; onClosed: () => void }) {
+export function StudentGuardians({
+  student,
+  readAgain,
+  onClosed,
+}: {
+  student: Student;
+  /** Reads the student again, for a change that someone else got in ahead of. */
+  readAgain: UseQueryResult<Student>['refetch'];
+  onClosed: () => void;
+}) {
   const t = useWords();
   const toast = useSchoolToast();
   const remove = useRemoveGuardian();
@@ -40,10 +50,14 @@ export function StudentGuardians({ student, onClosed }: { student: Student; onCl
     // The button that opened it may be gone.
     onClosed();
   };
-  const reload = (id: string) => {
-    const guardian = student.guardians.find((one) => one.id === id);
+  /** Starts the change again from what is stored now; false when that could not be read. */
+  const reload = async (id: string) => {
+    const read = await readAgain();
+    if (!read.isSuccess) return false;
+    const guardian = read.data.guardians.find((one) => one.id === id);
     if (guardian) setOpen({ dialog: 'edit', guardian });
     else close();
+    return true;
   };
   return (
     <DetailCard title={t('studentFormGuardians')}>
@@ -104,7 +118,8 @@ export function StudentGuardians({ student, onClosed }: { student: Student; onCl
           studentId={student.id}
           held={open.dialog === 'edit' ? open.guardian : undefined}
           onClose={close}
-          onReload={() => open.dialog === 'edit' && reload(open.guardian.id)}
+          // Only a change can be refused for being out of date.
+          onReload={() => reload(open.dialog === 'edit' ? open.guardian.id : '')}
         />
       ) : null}
       {open?.dialog === 'remove' ? (

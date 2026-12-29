@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formProblems, onlyFields } from '@/lib/api/field-errors';
 import { ApiError } from '@/lib/api/api-error';
+import { reveal } from '@/lib/dom/reveal';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { fullName } from '../display-name';
 import { boundFields } from '../person-fields';
 import { typedText } from '../person-values';
+import { RefreshFailed } from '../refresh-failed';
 import { useSchoolToast } from '../toast';
 import { useSchoolForm } from '../use-school-form';
 import { WriteFailed } from '../write-failed';
@@ -50,8 +52,8 @@ export function GuardianDialog({
   /** The guardian as they were when the change was asked for; none when one is added. */
   held?: Guardian;
   onClose: () => void;
-  /** Starts again from the record as it is now, after someone else saved first. */
-  onReload: () => void;
+  /** Starts again from the record as it is now, after someone else saved first; false when it could not be read. */
+  onReload: () => Promise<boolean>;
 }) {
   const t = useWords();
   const toast = useSchoolToast();
@@ -61,6 +63,8 @@ export function GuardianDialog({
   const attempt = useGuardedWrite();
   const [values, setValues] = useState(() => (held ? guardianValues(held) : newGuardian(0)));
   const [asking, setAsking] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [unread, setUnread] = useState(false);
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, GUARDIAN_ERRORS);
   const edit = (patch: Partial<GuardianValues>, ...fields: string[]) => {
     setValues((now) => ({ ...now, ...patch }));
@@ -84,6 +88,14 @@ export function GuardianDialog({
       },
     );
 
+  const reload = async () => {
+    setUnread(false);
+    setReading(true);
+    const read = await onReload();
+    setReading(false);
+    setUnread(!read);
+  };
+
   const conflict = form.error instanceof ApiError && form.error.code === 'VERSION_CONFLICT';
   return (
     <>
@@ -91,7 +103,8 @@ export function GuardianDialog({
         title={held ? t('guardianEditTitle') : t('studentAddGuardian')}
         submitLabel={t('formSave')}
         dismissLabel={t('cancel')}
-        write={{ pending: save.isPending, error: null }}
+        // Nothing is sent or closed while the record is read again: what is held is out of date.
+        write={{ pending: save.isPending || reading, error: null }}
         onClose={onClose}
         onSubmit={() => {
           if (!form.accept(formProblems(guardianProblems(t, values)))) return;
@@ -114,12 +127,17 @@ export function GuardianDialog({
             words={GUARDIAN_ERRORS}
             action={
               conflict ? (
-                <Button variant="secondary" size="sm" onClick={onReload}>
+                <Button variant="secondary" size="sm" loading={reading} onClick={() => void reload()}>
                   {t('institutionReload')}
                 </Button>
               ) : undefined
             }
           />
+        ) : null}
+        {unread ? (
+          <div ref={reveal}>
+            <RefreshFailed />
+          </div>
         ) : null}
       </FormDialog>
       <ConfirmDialog

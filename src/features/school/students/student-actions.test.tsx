@@ -881,7 +881,7 @@ describe('the calls', () => {
     const added = { firstName: 'Ravi', relation: 1 } as Parameters<typeof students.addGuardian>[1];
     await students.addGuardian('st1', added);
     await students.updateGuardian('g1', { version: 2 } as Parameters<typeof students.updateGuardian>[1]);
-    await students.removeGuardian('g1');
+    await students.removeGuardian('g/1');
 
     expect(data.mock.calls).toEqual([
       ['students/st1/block', { method: 'POST' }],
@@ -890,7 +890,7 @@ describe('the calls', () => {
       ['students/st1', { method: 'DELETE', query: { reason: 3 } }],
       ['students/st1/guardians', { method: 'POST', body: added }],
       ['guardians/g1', { method: 'PATCH', body: { version: 2 } }],
-      ['guardians/g1', { method: 'DELETE' }],
+      ['guardians/g%2F1', { method: 'DELETE' }],
     ]);
     expect(request.mock.calls).toEqual([
       ['students/st1/identity', { method: 'PUT', body: { birthCertificateNumber: null } }],
