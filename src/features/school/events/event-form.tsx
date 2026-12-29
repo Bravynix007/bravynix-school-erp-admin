@@ -121,7 +121,10 @@ export function EventForm({
       halves: halfTypedDates(body.current, t('webDateIncomplete')),
     });
     if (!form.accept(problems)) return;
-    onSave(eventFields(values, classes), values.scope === 2 ? { scope: 2, institutionId } : { scope: 1 });
+    onSave(
+      eventFields(values, classes, existing),
+      values.scope === 2 ? { scope: 2, institutionId } : { scope: 1 },
+    );
   }
 
   // A refusal of one class names its place in the list.

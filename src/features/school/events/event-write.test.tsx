@@ -9,6 +9,7 @@ import type * as MeModule from '@/lib/auth/me';
 import type * as DateModule from '@/lib/format/date';
 import { addDays, formatSchoolDate, todayIst } from '@/lib/format/date';
 import { inEnglish, WordsProvider } from '@/words/words';
+import { STUDENT_KEY } from '../attendance/use-attendance';
 import { EventAddScreen } from './event-add-screen';
 import { EventEditScreen } from './event-edit-screen';
 import { EventScreen } from './event-screen';
@@ -113,10 +114,12 @@ beforeEach(() => {
   uploadPhoto.mockResolvedValue('file-1');
 });
 
-function show(Screen: () => React.ReactNode) {
-  const client = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
   });
+
+function show(Screen: () => React.ReactNode, client = newClient()) {
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -149,6 +152,15 @@ const openDetail = async (overrides: Partial<SchoolEvent> = {}) => {
   await screen.findByRole('heading', { level: 1, name: 'Annual Day' });
   return client;
 };
+
+/** What else a change to an event shows in, as if it had been read before. */
+const ELSEWHERE = [
+  ['school', 'events', 'month', '2027-01', false],
+  ['school', 'home', 'i1'],
+  [...STUDENT_KEY, 'st1'],
+];
+const seedElsewhere = (client: QueryClient) => ELSEWHERE.forEach((key) => client.setQueryData(key, []));
+const readAgain = (client: QueryClient) => ELSEWHERE.map((key) => client.getQueryState(key)?.isInvalidated);
 
 type Word = Parameters<typeof inEnglish>[0];
 const field = (name: Word) => screen.getByLabelText<HTMLInputElement>(new RegExp(`^${inEnglish(name)}`));
@@ -384,11 +396,111 @@ describe('adding an event', () => {
     await tick('eventIsHoliday');
     await choose('eventHolidayType', '1');
     await tick('eventHolidayForStaff');
+    await tick('eventHolidayForStudents');
+    await tick({ label: 'Class 1' });
     await tick('eventIsHoliday');
     await save();
 
     await waitFor(() => expect(api.create).toHaveBeenCalledOnce());
-    expect(created()).toMatchObject({ isHoliday: false, holidayType: null, holidayForStaff: false });
+    expect(created()).toMatchObject({
+      isHoliday: false,
+      holidayType: null,
+      holidayForStaff: false,
+      holidayForStudents: false,
+      holidayPredefinedClassIds: [],
+    });
+  });
+
+  it('leaves out a class ticked and unticked again', async () => {
+    await openAdd();
+    await fill();
+    await tick('eventIsHoliday');
+    await choose('eventHolidayType', '1');
+    await tick('eventHolidayForStudents');
+    await tick({ label: 'Class 1' });
+    await tick({ label: 'Class 1' });
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalledOnce());
+    expect(created()).toMatchObject({ holidayPredefinedClassIds: [] });
+  });
+
+  it('takes no title or duration of spaces alone, and sends neither with spaces around it', async () => {
+    await openAdd();
+    await userEvent.type(field('eventFieldTitle'), '   ');
+    await userEvent.type(field('eventFieldDuration'), '   ');
+    await save();
+    expect(field('eventFieldTitle')).toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
+    expect(field('eventFieldDuration')).toHaveAccessibleDescription(
+      expect.stringContaining(inEnglish('errorFieldRequired')),
+    );
+    expect(api.create).not.toHaveBeenCalled();
+
+    await userEvent.type(field('eventFieldTitle'), 'Sports Day ');
+    await userEvent.type(field('eventFieldDuration'), 'Full day  ');
+    await save();
+    await waitFor(() => expect(api.create).toHaveBeenCalledOnce());
+    expect(created()).toMatchObject({ title: 'Sports Day', durationLabel: 'Full day' });
+  });
+
+  it('says only that the start is missing, not that the end is before it', async () => {
+    await openAdd();
+    await fill();
+    day('eventFieldStart', '');
+    await save();
+
+    expect(field('eventFieldStart')).toHaveAccessibleDescription(inEnglish('chooseDate'));
+    expect(field('eventFieldEnd')).not.toHaveAccessibleDescription();
+  });
+
+  it('asks for the rest of a date typed in part', async () => {
+    await openAdd();
+    await fill();
+    Object.defineProperty(field('eventFieldEnd'), 'validity', {
+      configurable: true,
+      value: { badInput: true },
+    });
+    await save();
+
+    expect(field('eventFieldEnd')).toHaveAccessibleDescription(inEnglish('webDateIncomplete'));
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a picture sent for the Society when it moves to the Institution it went through', async () => {
+    signedIn.roleCode = 2;
+    await openAdd();
+    await fill();
+    await sendPicture();
+    await screen.findByRole('img', { name: inEnglish('eventPictureLabel') });
+    await choose('eventScope', '2');
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalledOnce());
+    expect(created()).toMatchObject({ scope: 2, institutionId: 'i1', imageFileId: 'file-1' });
+  });
+
+  it('reads the Institutions again after a refusal, as one may have been withdrawn', async () => {
+    api.create.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    await openAdd();
+    await fill();
+    await save();
+    await waitFor(() => expect(institutions.list).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ['assembly', 'Assembly'],
+    ['celebration', 'Celebration'],
+    ['cultural', 'Cultural'],
+    ['exam', 'Exam'],
+    ['festival', 'Festival'],
+    ['holiday', 'Holiday'],
+    ['meeting', 'Meeting'],
+    ['science', 'Science'],
+    ['sports', 'Sports'],
+    ['trip', 'Trip'],
+  ])('offers the app’s picture %s as %s', async (code, words) => {
+    await openAdd();
+    expect(within(preset()).getByRole('option', { name: words })).toHaveValue(code);
   });
 
   it('takes a picture of the app, or one of one’s own, the last choice winning', async () => {
@@ -435,6 +547,8 @@ describe('adding an event', () => {
 
     expect(screen.getByText(inEnglish('eventUploadingWait'))).toBeInTheDocument();
     await save();
+    // Nor by the Enter key, which submits the form itself.
+    fireEvent.submit(field('eventFieldTitle').closest('form')!);
     expect(api.create).not.toHaveBeenCalled();
 
     await choosePreset('exam');
@@ -534,6 +648,30 @@ describe('adding an event', () => {
     const group = screen.getByRole('group', { name: inEnglish('eventHolidayClasses') });
     expect(await within(group).findByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Class 1' })).not.toBeInTheDocument());
+    // Said until the classes are changed.
+    await tick({ label: 'Class 2' });
+    expect(within(group).queryByText(inEnglish('errorReferenceInactive'))).not.toBeInTheDocument();
+  });
+
+  it('keeps the server’s words for a value refused on any other field than the Institution', async () => {
+    api.create.mockRejectedValue(fieldRefused('title', 'INVALID_VALUE', 'Not that title.'));
+    await openAdd();
+    await fill();
+    await save();
+    await waitFor(() => expect(field('eventFieldTitle')).toHaveAccessibleDescription('Not that title.'));
+  });
+
+  it('says a refusal of the picture under it, until the picture is taken off', async () => {
+    api.create.mockRejectedValue(fieldRefused('imageFileId', 'INVALID_VALUE', 'Not that picture.'));
+    await openAdd();
+    await fill();
+    await sendPicture();
+    await screen.findByRole('img', { name: inEnglish('eventPictureLabel') });
+    await save();
+    expect(await screen.findByText('Not that picture.')).toBeInTheDocument();
+
+    await userEvent.click(button('filesRemovePhoto'));
+    expect(screen.queryByText('Not that picture.')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -608,9 +746,31 @@ describe('changing an event', () => {
       holidayType: 3,
       holidayForStudents: true,
       holidayForStaff: false,
-      // A class the form no longer offers is not sent back.
-      holidayPredefinedClassIds: ['pc2'],
     });
+  });
+
+  it.each([[['gone']], [['pc2', 'gone']]])(
+    'leaves untouched classes as they are stored, also ones no longer offered: %o',
+    async (holidayPredefinedClassIds) => {
+      await openEdit({ ...stored, holidayPredefinedClassIds });
+      // Ticked and unticked again is untouched.
+      await tick({ label: 'Class 1' });
+      await tick({ label: 'Class 1' });
+      await save();
+      await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+      expect(api.update.mock.calls[0]![1]).not.toHaveProperty('holidayPredefinedClassIds');
+    },
+  );
+
+  it.each([
+    ['Class 1', ['pc1', 'pc2']],
+    ['Class 2', []],
+  ])('sends the classes once %s is touched, only ones it offers', async (label, sent) => {
+    await openEdit(stored);
+    await tick({ label });
+    await save();
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    expect(api.update.mock.calls[0]![1]).toMatchObject({ holidayPredefinedClassIds: sent });
   });
 
   it('takes the stored picture off, and sends a new one through the event’s Institution', async () => {
@@ -630,6 +790,79 @@ describe('changing an event', () => {
     expect(field('eventFieldStart')).toHaveAttribute('min', old);
     await save();
     await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+  });
+
+  it('sends a new picture through the event’s own Institution, not the first there is', async () => {
+    signedIn.roleCode = 2;
+    institutions.list.mockResolvedValue([SCHOOL, COLLEGE]);
+    await openEdit({ institutionId: 'i2' });
+    await sendPicture();
+    expect(uploadPhoto).toHaveBeenCalledWith({ purpose: 10, institutionId: 'i2' }, picture);
+  });
+
+  it('takes an end further ahead than a new event’s, when the event has it', async () => {
+    const far = addDays(today, 900);
+    await openEdit({ endDate: far });
+    expect(field('eventFieldEnd')).toHaveAttribute('max', far);
+    await save();
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+  });
+
+  it('asks the server on opening, whatever was read a moment ago', async () => {
+    const client = newClient();
+    client.setQueryData(['school', 'events', 'one', 'ev1'], event({ version: 1 }));
+    window.history.replaceState(null, '', '/school/events/edit?id=ev1');
+    show(EventEditScreen, client);
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    await save();
+
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    expect(api.update.mock.calls[0]![1]).toMatchObject({ version: 3 });
+  });
+
+  it('waits for the Institutions for an event of the whole Society', async () => {
+    signedIn.roleCode = 2;
+    institutions.list.mockReturnValue(new Promise(() => {}));
+    api.get.mockResolvedValue(event({ scope: 1, institutionId: null }));
+    open('/school/events/edit?id=ev1', EventEditScreen);
+    // The event and the classes have arrived by then.
+    await screen.findByRole('link', { name: 'Annual Day' });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(noButton('formSave')).not.toBeInTheDocument();
+  });
+
+  it('does not wait for them for an Institution’s own event', async () => {
+    institutions.list.mockReturnValue(new Promise(() => {}));
+    await openEdit();
+    expect(button('formSave')).toBeInTheDocument();
+  });
+
+  it('can be sent again after a refusal', async () => {
+    api.update.mockRejectedValueOnce(refused(422, 'REFERENCE_INACTIVE'));
+    await openEdit();
+    await save();
+    expect(await screen.findByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(api.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('leads back to the event’s own month', async () => {
+    await openEdit({ startDate: '2027-03-05', endDate: '2027-03-05' });
+    expect(screen.getByRole('link', { name: inEnglish('eventsTitle') })).toHaveAttribute(
+      'href',
+      '/school/events?month=2027-03',
+    );
+  });
+
+  it('has the month lists, Home and the students’ days read again, and keeps the saved event', async () => {
+    const client = await openEdit();
+    seedElsewhere(client);
+    await save();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await waitFor(() => expect(readAgain(client)).toEqual([true, true, true]));
+    expect(client.getQueryData(['school', 'events', 'one', 'ev1'])).toMatchObject({ version: 4 });
   });
 
   it('sends a picture for a Society event through one of the Owner’s Institutions', async () => {
@@ -679,6 +912,8 @@ describe('changing an event', () => {
     const client = await openEdit();
     api.get.mockResolvedValue(event({ title: 'Changed by someone else', version: 9 }));
     await act(() => client.invalidateQueries());
+    // Drawn with what was read.
+    await screen.findByRole('link', { name: 'Changed by someone else' });
     await save();
 
     await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
@@ -692,6 +927,8 @@ describe('changing an event', () => {
     await save();
     await waitFor(() => expect(noButton('formSave')).not.toBeInTheDocument());
     expect(screen.getByText(inEnglish('errorEventNotFound'))).toBeInTheDocument();
+    // The keyboard was on Save, which went with the form.
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 });
 
@@ -730,6 +967,44 @@ describe('what is done with one event', () => {
     expect(api.get).toHaveBeenCalledOnce();
   });
 
+  it('has the month lists, Home and the students’ days read again once it is deleted', async () => {
+    const client = await openDetail();
+    seedElsewhere(client);
+    await userEvent.click(button('eventDelete'));
+    await confirm();
+    await waitFor(() => expect(readAgain(client)).toEqual([true, true, true]));
+  });
+
+  it('can be deleted at the second try', async () => {
+    api.remove.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await openDetail();
+    await userEvent.click(button('eventDelete'));
+    await confirm();
+    await dialog().findByRole('alert');
+    await confirm();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(api.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps saying why, when the event has been taken out of the person’s hands', async () => {
+    api.remove.mockRejectedValue(refused(403, 'SCOPE_NOT_ALLOWED'));
+    await openDetail();
+    // An Owner has just moved it to the Society.
+    api.get.mockResolvedValue(event({ scope: 1, institutionId: null, canEdit: false }));
+    await userEvent.click(button('eventDelete'));
+    await confirm();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: inEnglish('eventEdit') })).not.toBeInTheDocument(),
+    );
+    expect(dialog().getByText(inEnglish('errorEventScopeNotAllowed'))).toBeInTheDocument();
+
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(noButton('eventDelete')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
   it('sends one delete, however often it is confirmed', async () => {
     await openDetail();
     await userEvent.click(button('eventDelete'));
@@ -760,6 +1035,7 @@ describe('what is done with one event', () => {
     await confirm();
     expect(await screen.findByText(inEnglish('errorEventNotFound'))).toBeInTheDocument();
     expect(noButton('eventDelete')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
   const openMove = async (overrides: Partial<SchoolEvent> = {}) => {
@@ -844,6 +1120,33 @@ describe('what is done with one event', () => {
     expect(api.move).toHaveBeenCalledOnce();
     await userEvent.click(again);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows an event gone by the time it is moved, keeping the keyboard on the page', async () => {
+    api.move.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await openMove();
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await move();
+
+    expect(await screen.findByText(inEnglish('errorEventNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('offers to read the event again when the move finds it gone and it can still be read', async () => {
+    api.move.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await openMove();
+    await move();
+    expect(await dialog().findByRole('button', { name: inEnglish('eventScopeReload') })).toBeInTheDocument();
+  });
+
+  it('lets go of what it asked about the Institution when the scope changes', async () => {
+    const scope = await openMove({ scope: 1, institutionId: null });
+    await userEvent.selectOptions(scope, '2');
+    await move();
+    await userEvent.selectOptions(scope, '1');
+    await userEvent.selectOptions(scope, '2');
+    expect(institutionChoice()).not.toHaveAccessibleDescription();
   });
 
   it('offers to read the Institutions again', async () => {

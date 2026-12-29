@@ -11,7 +11,7 @@ import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
 import { ROLE } from '@/lib/auth/me';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -80,14 +80,23 @@ function Heading({ event, actions }: { event?: SchoolEvent; actions?: ReactNode 
 
 function Event({ id, owner }: { id: string; owner: boolean }) {
   const query = useEvent(id);
-  // Try again goes once the event is read.
-  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
+  const [asked, setAsked] = useState<Asked>(null);
   // An event that was removed is not shown from what was read before.
   const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
   const read = gone ? undefined : query.data;
+  // A dialog stays until it is closed, also when a refusal has shown that the person may no longer change the event:
+  // it says why.
+  const acting = read !== undefined && (read.canEdit || asked !== null);
+  // The keyboard stays on the page when the buttons go, and when Try again does.
+  const [page, rescue] = useFocusWhenGone<HTMLDivElement>(acting);
   return (
     <div ref={page} tabIndex={-1} className="rounded-md">
-      <Heading event={read} actions={read?.canEdit ? <Actions event={read} owner={owner} /> : undefined} />
+      <Heading
+        event={read}
+        actions={
+          acting ? <Actions event={read} owner={owner} asked={asked} setAsked={setAsked} /> : undefined
+        }
+      />
       {read ? (
         <div className="flex max-w-3xl flex-col gap-4">
           {query.isError ? <RefreshFailed /> : null}
@@ -107,34 +116,50 @@ function Event({ id, owner }: { id: string; owner: boolean }) {
   );
 }
 
+/** The dialog that is open. */
+type Asked = 'delete' | 'move' | null;
+
 /** Edit and Delete, and for an Owner where the event belongs. */
-function Actions({ event, owner }: { event: SchoolEvent; owner: boolean }) {
+function Actions({
+  event,
+  owner,
+  asked,
+  setAsked,
+}: {
+  event: SchoolEvent;
+  owner: boolean;
+  asked: Asked;
+  setAsked: (asked: Asked) => void;
+}) {
   const t = useWords();
   const router = useRouter();
   const toast = useSchoolToast();
   const remove = useDeleteEvent(event.id);
   const oneAtATime = useOneAtATime();
-  const [asked, setAsked] = useState<'delete' | 'move' | null>(null);
   const close = () => setAsked(null);
   return (
     <>
-      <LinkButton href={eventEditHref(event.id)} variant="secondary">
-        {t('eventEdit')}
-      </LinkButton>
-      {owner ? (
-        <Button variant="secondary" onClick={() => setAsked('move')}>
-          {t('eventScopeChange')}
-        </Button>
+      {event.canEdit ? (
+        <>
+          <LinkButton href={eventEditHref(event.id)} variant="secondary">
+            {t('eventEdit')}
+          </LinkButton>
+          {owner ? (
+            <Button variant="secondary" onClick={() => setAsked('move')}>
+              {t('eventScopeChange')}
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              remove.reset();
+              setAsked('delete');
+            }}
+          >
+            {t('eventDelete')}
+          </Button>
+        </>
       ) : null}
-      <Button
-        variant="secondary"
-        onClick={() => {
-          remove.reset();
-          setAsked('delete');
-        }}
-      >
-        {t('eventDelete')}
-      </Button>
       {asked === 'move' ? <EventScopeDialog event={event} onClose={close} /> : null}
       <DeactivateDialog
         open={asked === 'delete'}

@@ -697,6 +697,8 @@ async function schoolApi(page: Page) {
         : [
             { id: 'p6', name: 'Class 6' },
             { id: 'p7', name: 'Class 7' },
+            // As long as a name may be, with nowhere to break it.
+            { id: 'p8', name: 'Vidyaratna'.repeat(6) },
           ],
     ),
   );
@@ -1806,6 +1808,27 @@ test('an Admin adds classes one at a time and several at once', async ({ page })
       body: { institutionId: 'i1', classes: [{ predefinedClassId: 'p6' }, { predefinedClassId: 'p7' }] },
     },
   ]);
+});
+
+test('a dialog too long for the screen opens on the first box that can be ticked', async ({ page }) => {
+  // What a phone on its side shows.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'classes?*', () => envelope([CLASSES[0]]));
+
+  await page.goto('/school/classes/');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'Class 6' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
+
+  // Opened again, the choices are there from the start.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
 });
 
 test('an Admin opens a class’s sections from the menu and adds one', async ({ page }) => {
