@@ -627,6 +627,106 @@ describe('moving a student', () => {
 });
 
 describe('what a move sends and says', () => {
+  const open = async (of: Partial<Student> = {}) => {
+    api.get.mockResolvedValue(student(of));
+    show();
+    await opened();
+    await press('Move');
+    await within(dialog()).findByRole('combobox', { name: /^Section/ });
+  };
+  const select = (label: RegExp) =>
+    within(dialog()).getByRole<HTMLSelectElement>('combobox', { name: label });
+  const offered = () =>
+    within(select(/^Section/))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+  const save = () => within(dialog()).getByRole('button', { name: 'Save' });
+  const retype = async (roll: string) => {
+    await userEvent.clear(field(/^Roll number/));
+    if (roll) await userEvent.type(field(/^Roll number/), roll);
+  };
+
+  it('offers the sections of the chosen class alone', async () => {
+    await open();
+    expect(offered()).toEqual(['Not set', 'Class 5 · A', 'Class 5 · B']);
+
+    await userEvent.selectOptions(select(/^Class/), 'c6');
+
+    expect(offered()).toEqual(['Not set', 'Class 6 · A']);
+  });
+
+  it('trims the roll number, and sends no day when none is chosen', async () => {
+    api.move.mockResolvedValue({ data: student(), warnings: [] });
+    await open();
+    await retype(' 3 ');
+
+    await press('Save', dialog());
+
+    await dialogGone();
+    expect(api.move).toHaveBeenCalledExactlyOnceWith('st1', {
+      sectionId: undefined,
+      rollNumber: '3',
+      effectiveDate: undefined,
+    });
+    expect(api.move.mock.calls[0]![1]).toHaveProperty('effectiveDate', undefined);
+  });
+
+  it('wants a roll number', async () => {
+    await open();
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+
+    await retype('   ');
+
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('allows no day after the first one of a place that has not begun', async () => {
+    const startDate = addDays(todayIst(), 40);
+    await open({ placement: { ...student().placement!, startDate } });
+
+    expect(field(/^From/)).toHaveAttribute('max', startDate);
+  });
+
+  it('forgets the day when the class is changed', async () => {
+    await open();
+    await userEvent.type(field(/^From/), '2026-07-01');
+    await userEvent.selectOptions(select(/^Class/), 'c6');
+
+    await userEvent.selectOptions(select(/^Class/), 'c5');
+
+    expect(field(/^From/).value).toBe('');
+  });
+
+  it.each([
+    ['CLASS_UNCHANGED', 422, 'The student is in this class already. Change the section instead.'],
+    ['TARGET_CLASS_BELOW_SOURCE', 422, 'The student cannot be put in a class below the one they came from.'],
+    ['NO_CURRENT_PLACEMENT', 422, 'The student is not in a class this year.'],
+    ['NOT_FOUND', 404, 'This student could not be found. They may have been deactivated.'],
+  ])('says %s in the app’s words', async (code, status, words) => {
+    api.move.mockRejectedValue(refused(status, code));
+    await open();
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+
+    await press('Save', dialog());
+
+    expect(await banner(dialog())).toHaveTextContent(words);
+  });
+
+  it.each([
+    ['sectionId', /^Section/],
+    ['classId', /^Class/],
+    ['rollNumber', /^Roll number/],
+  ])('says a refusal of %s under its field alone', async (name, label) => {
+    api.move.mockRejectedValue(refused(400, 'VALIDATION_FAILED', { field: name }));
+    await open();
+    await userEvent.selectOptions(select(/^Section/), 's5b');
+
+    await press('Save', dialog());
+
+    await waitFor(() => expect(within(dialog()).getByLabelText(label)).toHaveAccessibleDescription(/\S/));
+    await banner(dialog());
+  });
+
   it.each([
     ['another class', 'c6', 's6a'],
     ['another section', 'c5', 's5b'],
@@ -655,6 +755,49 @@ describe('what a move sends and says', () => {
       effectiveDate: undefined,
     });
     expect(api.correctClass).not.toHaveBeenCalled();
+  });
+});
+
+describe('deactivating a student', () => {
+  it('wants a reason, then shows them as deactivated with nothing left to change', async () => {
+    api.deactivate.mockResolvedValue(null);
+    show();
+    await opened();
+    await press('Deactivate');
+    expect(dialog()).toHaveTextContent('Deactivate Asha Rao?');
+    await press('Deactivate', dialog());
+    expect(api.deactivate).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Added by mistake' }));
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+
+    await press('Deactivate', dialog());
+
+    await dialogGone();
+    expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('st1', 2);
+    expect(await screen.findByText('Asha Rao deactivated')).toBeInTheDocument();
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    for (const name of ['Move', 'Deactivate', 'Block parent access', 'Change photo', 'Change number']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    // A number can still be shown for a student who left (STU-11).
+    expect(screen.getByRole('button', { name: 'Show full number' })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('still says why when someone else deactivated them first, over the profile as it now is', async () => {
+    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Deactivate');
+    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Left the Institution' }));
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+
+    await press('Deactivate', dialog());
+
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    expect(await banner(dialog())).toHaveTextContent(/They may have been deactivated/);
+    await press('Cancel', dialog());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
   it('keeps the keyboard when the profile turns out to be deactivated', async () => {
