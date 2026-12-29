@@ -120,6 +120,7 @@ const fillRequired = async () => {
   await type(/^First name/, 'Meena', guardian(1));
   await userEvent.selectOptions(field(/^Relation/, guardian(1)), '2');
   await type(/^Mobile/, '9000000003', guardian(1));
+  await type(/^Email/, 'meena@school.test', guardian(1));
 };
 
 beforeEach(() => {
@@ -170,6 +171,7 @@ describe('adding a student', () => {
           firstName: 'Meena',
           relation: 2,
           phone: { countryCode: '91', number: '9000000003' },
+          email: 'meena@school.test',
           isPrimary: true,
           isEmergencyContact: false,
         },
@@ -190,10 +192,37 @@ describe('adding a student', () => {
       expect(screen.getAllByLabelText(label)[0]).toHaveAccessibleDescription('This field is required.');
     }
     expect(field(/^Relation/, guardian(1))).toHaveAccessibleDescription('This field is required.');
+    expect(field(/^Email/, guardian(1))).toHaveAccessibleDescription('This field is required.');
     expect(field(/^Aadhaar number/)).toHaveAccessibleDescription(/not a valid Aadhaar number/);
     expect(api.create).not.toHaveBeenCalled();
     // The keyboard goes to the first of them.
     expect(document.activeElement).toBe(screen.getAllByLabelText(/^First name/)[0]);
+  });
+
+  it('asks for the login email of the primary guardian alone', async () => {
+    await addForm();
+    await fillRequired();
+    await userEvent.click(screen.getByRole('button', { name: 'Add guardian' }));
+    await type(/^First name/, 'Ravi', guardian(2));
+    await userEvent.selectOptions(field(/^Relation/, guardian(2)), '1');
+    await type(/^Mobile/, '9000000004', guardian(2));
+    expect(field(/^Email/, guardian(1))).toHaveAttribute('aria-required', 'true');
+    expect(field(/^Email/, guardian(2))).not.toHaveAttribute('aria-required', 'true');
+
+    await userEvent.click(within(guardian(2)).getByRole('switch', { name: 'Primary guardian' }));
+    expect(field(/^Email/, guardian(1))).not.toHaveAttribute('aria-required', 'true');
+    await save();
+
+    expect(field(/^Email/, guardian(2))).toHaveAccessibleDescription('This field is required.');
+    expect(api.create).not.toHaveBeenCalled();
+    await type(/^Email/, 'ravi@school.test', guardian(2));
+    await userEvent.clear(field(/^Email/, guardian(1)));
+    await save();
+
+    await waitFor(() => expect(api.create).toHaveBeenCalled());
+    const [first, second] = api.create.mock.lastCall![0].guardians;
+    expect(first).not.toHaveProperty('email', expect.anything());
+    expect(second).toMatchObject({ email: 'ravi@school.test', isPrimary: true });
   });
 
   it('does not save a date typed in part as no date', async () => {

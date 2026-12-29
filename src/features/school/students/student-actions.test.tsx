@@ -878,12 +878,19 @@ describe('the calls', () => {
     await students.move('st1', { rollNumber: '2' });
     await students.correctClass('st1', { classId: 'c', sectionId: 's' });
     await students.deactivate('st1', 3);
+    const added = { firstName: 'Ravi', relation: 1 } as Parameters<typeof students.addGuardian>[1];
+    await students.addGuardian('st1', added);
+    await students.updateGuardian('g1', { version: 2 } as Parameters<typeof students.updateGuardian>[1]);
+    await students.removeGuardian('g/1');
 
     expect(data.mock.calls).toEqual([
       ['students/st1/block', { method: 'POST' }],
       ['students/st1/unblock', { method: 'POST' }],
       ['students/st1/identity/reveal', { method: 'POST', body: { field: 'aadhaar', reason: 'why it is' } }],
       ['students/st1', { method: 'DELETE', query: { reason: 3 } }],
+      ['students/st1/guardians', { method: 'POST', body: added }],
+      ['guardians/g1', { method: 'PATCH', body: { version: 2 } }],
+      ['guardians/g%2F1', { method: 'DELETE' }],
     ]);
     expect(request.mock.calls).toEqual([
       ['students/st1/identity', { method: 'PUT', body: { birthCertificateNumber: null } }],
