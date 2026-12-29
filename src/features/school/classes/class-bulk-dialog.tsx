@@ -41,10 +41,13 @@ export function ClassBulkDialog({
   const offered = (choices.data ?? []).filter((choice) => !allowsStream(choice));
   // One added meanwhile is not sent, though it was ticked.
   const chosen = offered.filter((choice) => ticked.has(choice.id) && !added.has(choice.id));
-  // Where the keyboard starts, also when the choices arrive after the dialog opened.
-  const first = categoriesOf(offered)
-    .flatMap(({ members }) => members)
-    .find((choice) => !added.has(choice.id));
+  // Where the keyboard starts, also when the choices arrive after the dialog opened. Held from then on: a box that is
+  // added meanwhile must not send the keyboard to the next one.
+  const [first, setFirst] = useState<string>();
+  if (first === undefined && choices.data) {
+    const listed = categoriesOf(offered).flatMap(({ members }) => members);
+    setFirst(listed.find((choice) => !added.has(choice.id))?.id ?? '');
+  }
 
   const tick = (id: string, on: boolean) => {
     const next = new Set(ticked);
@@ -98,7 +101,7 @@ export function ClassBulkDialog({
               {members.map((choice) => (
                 <Checkbox
                   key={choice.id}
-                  ref={choice === first ? focusOnArrival : undefined}
+                  ref={choice.id === first ? focusOnArrival : undefined}
                   label={<span className="wrap-anywhere">{choice.name}</span>}
                   hint={added.has(choice.id) ? t('classBulkAlready') : undefined}
                   disabled={added.has(choice.id)}
