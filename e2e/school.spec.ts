@@ -1398,12 +1398,33 @@ test('an Admin changes a student’s access, place and numbers, then deactivates
   await expect(dialog).toBeHidden();
   await expect(page.getByText('2345 6789 0123')).toHaveCount(0);
 
+  // The longest code an error can carry stays inside its box on the narrowest screen.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockApi(page, 'students/st1/identity', () => failure(409, 'AADHAAR_DUPLICATE_IN_INSTITUTION'), 409);
+  await page
+    .getByRole('group', { name: 'Aadhaar number' })
+    .getByRole('button', { name: 'Change number' })
+    .click();
+  await dialog.getByLabel(/^Aadhaar number/).fill('234567890123');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('AADHAAR_DUPLICATE_IN_INSTITUTION');
+  expect(
+    await dialog.evaluate((element) =>
+      Math.max(...[...element.querySelectorAll('div')].map((box) => box.scrollWidth - box.clientWidth)),
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
   await page.getByRole('button', { name: 'Deactivate' }).click();
   await dialog.getByRole('radio', { name: 'Left the Institution' }).check();
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Deactivate' }).click();
   await expect(page.getByText('Deactivated', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+  // The cards that held the button are gone: the keyboard is not left on the page's body.
+  await expect(page.getByText(/ deactivated$/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
 
   expect(sent).toEqual([
     ['POST', '/block', ''],

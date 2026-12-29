@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { KeyValueList } from '@/components/ui/key-value-list';
@@ -125,6 +126,12 @@ function Profile({
   const active = student.status === 1;
   // What is done on the page can take away the button that did it.
   const [page, keepFocus] = useFocusIfLost<HTMLDivElement>();
+  // Deactivated, here or by someone else: the cards with buttons go, and the keyboard with them.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (wasActive.current && !active) keepFocus();
+    wasActive.current = active;
+  }, [active, keepFocus]);
   return (
     <>
       <PageHeader
@@ -184,12 +191,8 @@ function Profile({
           </ul>
         </DetailCard>
         {/* A deactivated student's access and placement are not changed (STU-05 to STU-08 are 404). */}
-        {active ? (
-          <>
-            <StudentAccess student={student} />
-            <StudentManage student={student} onDeactivated={keepFocus} />
-          </>
-        ) : null}
+        {active ? <StudentAccess student={student} /> : null}
+        <StudentManage student={student} onClosed={keepFocus} />
         <StudentIdentity student={student} />
       </div>
     </>

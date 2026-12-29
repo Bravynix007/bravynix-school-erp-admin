@@ -483,6 +483,35 @@ describe('deactivating a student', () => {
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
+  it('still says why when someone else deactivated them first, over the profile as it now is', async () => {
+    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Deactivate');
+    await userEvent.click(within(dialog()).getByRole('radio', { name: 'Left the Institution' }));
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+
+    await press('Deactivate', dialog());
+
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    expect(await banner(dialog())).toHaveTextContent(/They may have been deactivated/);
+    await press('Cancel', dialog());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('keeps the keyboard when the profile turns out to be deactivated', async () => {
+    api.block.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await opened();
+    await press('Block parent access');
+    api.get.mockResolvedValue(student({ status: 0, placement: null }));
+
+    await press('Block parent access', dialog());
+
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('says when someone else deactivated them first', async () => {
     api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
     show();

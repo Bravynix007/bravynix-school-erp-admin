@@ -6,7 +6,8 @@ import { Mono } from './mono';
 /** The stable API error code in mono, so support can quote it (API design 8). */
 export function CodeTag({ code }: { code: string }) {
   return (
-    <Mono className="inline-block rounded-sm bg-surface/70 px-1.5 text-caption text-ink-secondary">
+    // A long code breaks, so it stays inside its box on a narrow screen.
+    <Mono className="inline-block max-w-full rounded-sm bg-surface/70 px-1.5 text-caption wrap-anywhere text-ink-secondary">
       {code}
     </Mono>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 /**
  * A change can take away the button that made it, which would drop the keyboard to the top of the page. Call the
@@ -6,11 +6,17 @@ import { useCallback, useRef, type RefObject } from 'react';
  */
 export function useFocusIfLost<T extends HTMLElement>(): [RefObject<T | null>, () => void] {
   const ref = useRef<T>(null);
-  const rescue = useCallback(() => {
-    // After the render and the dialog that are closing, which may put the keyboard back themselves.
-    window.setTimeout(() => {
+  const [asked, setAsked] = useState(0);
+  // Looked at once what was changed with the call is on the page: a dialog that was closing is gone by then, and may
+  // have put the keyboard back itself. A timer alone can fire before React has drawn that; the turn after the drawing
+  // also lets in what is drawn from a re-read.
+  useEffect(() => {
+    if (asked === 0) return;
+    const timer = window.setTimeout(() => {
       if (document.activeElement === document.body) ref.current?.focus();
     });
-  }, []);
+    return () => window.clearTimeout(timer);
+  }, [asked]);
+  const rescue = useCallback(() => setAsked((times) => times + 1), []);
   return [ref, rescue];
 }
