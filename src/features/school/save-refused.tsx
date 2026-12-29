@@ -7,6 +7,8 @@ import { useWords } from '@/words/words';
 import type { ErrorWords } from './errors';
 import { WriteFailed } from './write-failed';
 
+const STALE: ReadonlySet<string> = new Set(['VERSION_CONFLICT']);
+
 /**
  * What a form says above its buttons of a refused save: nothing when its fields say all of it. No endpoint reads
  * one record of these lists, so a stale one is picked again from the list, which has been read again.
@@ -15,12 +17,15 @@ export function SaveRefused({
   error,
   fields,
   words,
+  stale = STALE,
   onBackToList,
 }: {
   error: unknown;
   /** The fields a refusal can name. */
   fields: ReadonlySet<string>;
   words: ErrorWords;
+  /** The codes that say the record is not as it was picked. */
+  stale?: ReadonlySet<string>;
   /** For a record picked from a list, where a stale one is picked again. */
   onBackToList?: () => void;
 }) {
@@ -31,7 +36,7 @@ export function SaveRefused({
       error={error}
       words={words}
       action={
-        onBackToList && error instanceof ApiError && error.code === 'VERSION_CONFLICT' ? (
+        onBackToList && error instanceof ApiError && stale.has(error.code) ? (
           <Button variant="secondary" size="sm" onClick={onBackToList}>
             {t('backToList')}
           </Button>

@@ -8,6 +8,7 @@ import {
   IconReceipt,
   IconClock,
   IconHome,
+  IconNotebook,
   IconSchool,
   IconUserCircle,
   IconUsers,
@@ -24,20 +25,20 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
     { label: t('inboxTitle'), href: '/school/notifications', icon: IconBell },
     { label: t('profileTitle'), href: '/school/profile', icon: IconUserCircle },
   ];
-  const attendance = {
-    label: t('attendanceTitle'),
-    href: '/school/attendance',
-    icon: IconCalendarCheck,
-  } as const;
+  // The daily work of a school, which its staff do.
+  const daily = [
+    { label: t('attendanceTitle'), href: '/school/attendance', icon: IconCalendarCheck },
+    { label: t('diaryTitle'), href: '/school/diary', icon: IconNotebook },
+  ] as const;
   if (roleCode === ROLE.teacherStaff) {
     everyone.splice(
       1,
       0,
       { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers },
-      attendance,
+      ...daily,
     );
   } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
-    everyone.splice(1, 0, attendance);
+    everyone.splice(1, 0, ...daily);
   }
   const groups: NavGroup[] = [{ items: everyone }];
   if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {

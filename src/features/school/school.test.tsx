@@ -188,9 +188,11 @@ describe('the school frame and Profile', () => {
     ['an Institution Admin', 3, true],
     ['a teacher', 4, true],
     ['a parent', 5, false],
-  ])('lists Attendance for %s: %s', (_who, roleCode, listed) => {
+  ])('lists the daily work for %s: %s', (_who, roleCode, listed) => {
     const pages = schoolNavigation(inEnglish, roleCode).flatMap((group) => group.items);
-    expect(pages.some((page) => page.href === '/school/attendance')).toBe(listed);
+    for (const href of ['/school/attendance', '/school/diary']) {
+      expect(pages.some((page) => page.href === href)).toBe(listed);
+    }
   });
 
   const withRecord: RoleContext = { ...teacher, staffMemberId: 'm1' };
@@ -220,6 +222,7 @@ describe('the school frame and Profile', () => {
     expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Home',
       'Attendance',
+      'Diary',
       'Notifications',
       'Profile',
       'Institutions',

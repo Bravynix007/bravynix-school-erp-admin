@@ -1,13 +1,18 @@
+import type { Route } from 'next';
+import Link from 'next/link';
 import { Children, useId, type ReactNode } from 'react';
 
 /** One block of Home: a title over its rows, or `empty` when there are none. Each child is one row. */
 export function HomeSection({
   title,
   empty,
+  more,
   children,
 }: {
   title: string;
   empty?: string;
+  /** Where the whole of it is, under the rows. */
+  more?: { href: Route; label: string };
   children: ReactNode;
 }) {
   const id = useId();
@@ -28,6 +33,16 @@ export function HomeSection({
           ))}
         </ul>
       )}
+      {more ? (
+        <Link
+          href={more.href}
+          // Each says which block it is the whole of.
+          aria-label={`${more.label}: ${title}`}
+          className="mt-3 inline-block text-label font-semibold break-words text-primary hover:underline"
+        >
+          {more.label}
+        </Link>
+      ) : null}
     </section>
   );
 }

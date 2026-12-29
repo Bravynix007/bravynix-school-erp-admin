@@ -20,7 +20,9 @@ export function TeacherTiles({
       {lessons ? (
         <KpiTile label={t('homeTilePeriods')} value={String(lessons.filter((l) => !l.isBreak).length)} />
       ) : null}
-      {diaryDue === null ? null : <KpiTile label={t('homeTileDiaryDue')} value={String(diaryDue)} />}
+      {diaryDue === null ? null : (
+        <KpiTile label={t('homeTileDiaryDue')} value={String(diaryDue)} href="/school/diary" />
+      )}
     </div>
   );
 }

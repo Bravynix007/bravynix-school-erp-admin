@@ -28,7 +28,12 @@ export function DiaryCard({
       .join(' · ');
   };
   return (
-    <HomeSection title={title} empty={t('homeDiaryNone')}>
+    <HomeSection
+      title={title}
+      empty={t('homeDiaryNone')}
+      // A teacher's card leads to the diary; a parent has no diary page yet.
+      more={byTeacher ? undefined : { href: '/school/diary', label: t('homeSeeAll') }}
+    >
       {entries.map((entry) => {
         const meta = about(entry);
         return (
