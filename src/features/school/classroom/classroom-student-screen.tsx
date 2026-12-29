@@ -93,23 +93,25 @@ function Profile({
         title={name}
         breadcrumb={<ClassroomTrail name={name} />}
       />
-      {stale ? <RefreshFailed /> : null}
-      <DetailCard>
-        <KeyValueList
-          items={given([
-            [
-              t('studentFormPlacement'),
-              <StudentPlace
-                key="place"
-                institutionId={student.institutionId}
-                placement={student.placement}
-              />,
-            ],
-            ...personalFacts(t, student),
-          ])}
-        />
-      </DetailCard>
-      {personId ? <StarsSection studentId={student.id} personId={personId} /> : null}
+      <div className="flex flex-col gap-4">
+        {stale ? <RefreshFailed /> : null}
+        <DetailCard>
+          <KeyValueList
+            items={given([
+              [
+                t('studentFormPlacement'),
+                <StudentPlace
+                  key="place"
+                  institutionId={student.institutionId}
+                  placement={student.placement}
+                />,
+              ],
+              ...personalFacts(t, student),
+            ])}
+          />
+        </DetailCard>
+        {personId ? <StarsSection studentId={student.id} personId={personId} /> : null}
+      </div>
     </>
   );
 }
