@@ -138,13 +138,6 @@ export interface Home {
   isPartial: boolean;
 }
 
-/** One row of INS-01. */
-export interface InstitutionOption {
-  id: string;
-  name: string;
-  logoUrl: string | null;
-}
-
 /** One row of SOC-02, which only a Society Owner reads. */
 export interface SocietyBlock {
   id: string;

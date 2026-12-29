@@ -1,4 +1,4 @@
-import { axeViolations, envelope, expect, failure, mockApi, signIn, test } from './fixtures';
+import { axeViolations, envelope, expect, failure, mockApi, signIn, test, PNG } from './fixtures';
 
 const actor = { id: 'p1', displayName: 'A. Rao', roleName: 'Super Admin' };
 const stamps = {
@@ -194,12 +194,6 @@ test('an Institution’s Dues tab lists its dues, and offers no new due once it 
   await expect(page.getByRole('button', { name: 'Raise a due' })).toHaveCount(0);
   expect(await axeViolations(page)).toEqual([]);
 });
-
-/** A 1×1 PNG: the smallest picture a browser can decode. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWkVfQAAAABJRU5ErkJggg==',
-  'base64',
-);
 
 test('Super Admin marks a due paid with a proof, then previews and saves it', async ({ page }) => {
   const violations: string[] = [];

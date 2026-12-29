@@ -13,5 +13,6 @@
   "webOffline": "You're offline. Changes can't be saved.",
   "webUnreachableBody": "We couldn't check your sign-in. Check your connection and try again.",
   "webAds": "Advertisements",
-  "webChildFeesOnly": "{child} has left the school. Fees are shown in the phone app."
+  "webChildFeesOnly": "{child} has left the school. Fees are shown in the phone app.",
+  "webBreadcrumb": "Breadcrumb"
 }

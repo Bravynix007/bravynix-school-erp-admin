@@ -10,9 +10,9 @@ export interface Crumb {
 }
 
 /** Societies › Sri Vidya Educational Society › Green Valley School (DESIGN.md 13). Names wrap, never truncate. */
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+export function Breadcrumbs({ items, label = 'Breadcrumb' }: { items: Crumb[]; label?: string }) {
   return (
-    <nav aria-label="Breadcrumb">
+    <nav aria-label={label}>
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption wrap-anywhere text-ink-secondary">
         {items.map((item, index) => {
           const last = index === items.length - 1;

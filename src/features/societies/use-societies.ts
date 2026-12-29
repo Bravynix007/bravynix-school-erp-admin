@@ -1,8 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { shrinkImage } from '@/lib/files/shrink-image';
-import { uploadFile } from '@/lib/files/upload-file';
+import { uploadLogo } from '@/lib/files/upload-logo';
 import { deletionApi } from './deletion-api';
 import { societiesApi, type SocietyListQuery } from './societies-api';
 import type { NewPerson } from '@/features/users/types';
@@ -86,9 +85,6 @@ export const useScheduleDeletion = (id: string) =>
 
 export const useCancelDeletion = (id: string) => useSocietyWrite(() => deletionApi.cancel(id));
 
-/** The longest side a logo is stored at: sharp in every place it is shown, and small in the store. */
-export const LOGO_MAX_SIDE = 512;
-
 /** FIL-01 purpose 1, a Society's logo (API design 15.2). */
 const SOCIETY_LOGO = 1;
 
@@ -99,11 +95,7 @@ const SOCIETY_LOGO = 1;
 export const useSetSocietyLogo = (id: string) =>
   useSocietyWrite(async (file: File | null) => {
     if (file === null) return societiesApi.setLogo(id, null);
-    const uploaded = await uploadFile(
-      { purpose: SOCIETY_LOGO, societyId: id },
-      await shrinkImage(file, LOGO_MAX_SIDE),
-    );
-    return societiesApi.setLogo(id, uploaded.id);
+    return societiesApi.setLogo(id, await uploadLogo({ purpose: SOCIETY_LOGO, societyId: id }, file));
   });
 
 /** An Owner seat changes the Society's Owners and the Users list. */

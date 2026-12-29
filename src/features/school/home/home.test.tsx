@@ -13,7 +13,9 @@ import { HomeScreen } from './home-screen';
 import { standingsAt } from './timetable-card';
 import type { HomeCards, HomeLesson } from './types';
 
-const homeApi = vi.hoisted(() => ({ home: vi.fn(), institutions: vi.fn(), societyBlocks: vi.fn() }));
+const homeApi = vi.hoisted(() => ({ home: vi.fn(), societyBlocks: vi.fn() }));
+const institutionsApi = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: institutionsApi }));
 vi.mock('./home-api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   homeApi,
@@ -202,7 +204,7 @@ beforeEach(() => {
   window.localStorage.clear();
   act(() => setLanguage('en'));
   homeApi.societyBlocks.mockResolvedValue([]);
-  homeApi.institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'Primary School')]);
+  institutionsApi.list.mockResolvedValue([school('i1', 'High School'), school('i2', 'Primary School')]);
 });
 
 describe('the Home of an Owner or an Admin', () => {
@@ -243,14 +245,14 @@ describe('the Home of an Owner or an Admin', () => {
   });
 
   it('says so when the Society has no Institution yet', async () => {
-    homeApi.institutions.mockResolvedValue([]);
+    institutionsApi.list.mockResolvedValue([]);
     renderHome(me(owner));
     expect(await screen.findByText('No Institutions yet')).toBeInTheDocument();
     expect(homeApi.home).not.toHaveBeenCalled();
   });
 
   it('offers Try again when the Institutions cannot be read', async () => {
-    homeApi.institutions.mockRejectedValueOnce(ApiError.network(null));
+    institutionsApi.list.mockRejectedValueOnce(ApiError.network(null));
     homeApi.home.mockResolvedValue(answer(adminCards));
     renderHome(me(owner));
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
@@ -294,7 +296,7 @@ describe('the Home of an Owner or an Admin', () => {
     expect(await screen.findByText('Reason: Dues pending')).toBeInTheDocument();
     expect(screen.getByText('Blocked on 20-12-2026 10:00')).toBeInTheDocument();
     expect(homeApi.home).not.toHaveBeenCalled();
-    expect(homeApi.institutions).not.toHaveBeenCalled();
+    expect(institutionsApi.list).not.toHaveBeenCalled();
   });
 });
 
@@ -305,7 +307,7 @@ describe('the Home of a teacher', () => {
 
     expect(await screen.findByText('Class teacher · 6 A')).toBeInTheDocument();
     expect(homeApi.home).toHaveBeenLastCalledWith({ institutionId: 'i-home' });
-    expect(homeApi.institutions).not.toHaveBeenCalled();
+    expect(institutionsApi.list).not.toHaveBeenCalled();
     expect(homeApi.societyBlocks).not.toHaveBeenCalled();
     expect(within(section("Today's timetable")).getByText('09:00 to 09:45')).toBeInTheDocument();
     expect(screen.getByText('Diary entries due')).toBeInTheDocument();
