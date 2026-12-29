@@ -14,7 +14,7 @@ describe('securityHeaders (SDD 13.1)', () => {
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       `img-src 'self' data: blob: https://school-files.bravynix.example ${STORE_ORIGIN}`,
-      `frame-src ${STORE_ORIGIN}`,
+      `frame-src blob: ${STORE_ORIGIN}`,
       "font-src 'self'",
       `connect-src 'self' https://api.bravynix.example ${STORE_ORIGIN}`,
       "object-src 'none'",
@@ -43,7 +43,9 @@ describe('securityHeaders (SDD 13.1)', () => {
     expect(headers['Content-Security-Policy']).toContain(
       "img-src 'self' data: blob: http://localhost:3000 https:",
     );
-    expect(headers['Content-Security-Policy']).toContain(`frame-src http://localhost:3000 ${STORE_ORIGIN};`);
+    expect(headers['Content-Security-Policy']).toContain(
+      `frame-src blob: http://localhost:3000 ${STORE_ORIGIN};`,
+    );
   });
 
   it('refuses a deployed build that does not name the public file address', () => {

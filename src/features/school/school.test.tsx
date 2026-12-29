@@ -199,6 +199,7 @@ describe('the school frame and Profile', () => {
       'Period timings',
       'Subjects',
       'Grade bands',
+      'Fee receipt',
       'Classes',
     ]);
     expect(await header.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument();

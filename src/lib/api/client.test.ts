@@ -265,4 +265,48 @@ describe('ApiClient', () => {
     expect(headers['Idempotency-Key']).toBe('key-1');
     expect(headers['Content-Type']).toBe('application/json');
   });
+
+  describe('a call that answers with a file', () => {
+    const pdf = () => new Response('%PDF', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    const refusal = (status: number, code: string) =>
+      new Response(JSON.stringify(fail(status, code).body), { status });
+    const answers = (...responses: Response[]) => vi.fn(async () => responses.shift()!);
+
+    it('answers with the file, sending the token', async () => {
+      tokenStore.set('access-1');
+      const fetch = answers(pdf());
+      const client = new ApiClient({ baseUrl: BASE, fetch });
+      const file = await client.file('institutions/i1/fee-receipt/preview', {
+        method: 'POST',
+        body: { a: 1 },
+      });
+      expect(await file.text()).toBe('%PDF');
+      expect(file.type).toBe('application/pdf');
+      expect(headersOf(fetch.mock.calls[0]!).Authorization).toBe('Bearer access-1');
+    });
+
+    it('reads a refusal from the envelope', async () => {
+      const client = new ApiClient({ baseUrl: BASE, fetch: answers(refusal(404, 'NOT_FOUND')) });
+      await expect(client.file('x')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    });
+
+    it('refreshes an expired token and asks again', async () => {
+      tokenStore.set('old');
+      const fetch = answers(
+        refusal(401, 'TOKEN_EXPIRED'),
+        new Response(JSON.stringify(ok({ accessToken: 'new' }).body), { status: 200 }),
+        pdf(),
+      );
+      const client = new ApiClient({ baseUrl: BASE, fetch });
+      expect(await (await client.file('x')).text()).toBe('%PDF');
+      expect(headersOf(fetch.mock.calls[2]!).Authorization).toBe('Bearer new');
+    });
+
+    it('says the server could not be reached when the file is cut off', async () => {
+      const cut = pdf();
+      vi.spyOn(cut, 'blob').mockRejectedValue(new TypeError('terminated'));
+      const client = new ApiClient({ baseUrl: BASE, fetch: answers(cut) });
+      await expect(client.file('x')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    });
+  });
 });

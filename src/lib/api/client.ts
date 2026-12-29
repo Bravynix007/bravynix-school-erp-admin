@@ -118,10 +118,20 @@ export class ApiClient {
     this.onSessionEnded = handler;
   }
 
-  async request<T>(path: string, options: RequestOptions = {}): Promise<ApiEnvelope<T>> {
+  request<T>(path: string, options: RequestOptions = {}): Promise<ApiEnvelope<T>> {
+    return this.withSession(options, () => this.send<T>(path, options));
+  }
+
+  /** For the calls that answer with a file instead of the envelope; a refusal still comes in one. */
+  file(path: string, options: RequestOptions = {}): Promise<Blob> {
+    return this.withSession(options, () => this.receive(path, options));
+  }
+
+  /** Makes a call, refreshing an expired access token once and making it again. */
+  private async withSession<R>(options: RequestOptions, call: () => Promise<R>): Promise<R> {
     const usedToken = tokenStore.get();
     try {
-      return await this.send<T>(path, options);
+      return await call();
     } catch (error) {
       if (!(error instanceof ApiError) || options.anonymous) throw error;
       if (error.status === 401 && error.code === 'TOKEN_EXPIRED') {
@@ -135,7 +145,7 @@ export class ApiClient {
           const result = await this.refresh();
           if (!result.ok) this.endSession(result.error);
         }
-        return this.retry<T>(path, options);
+        return this.retry(call);
       }
       if (error.isSessionEnded) this.endSession(error);
       throw error;
@@ -185,9 +195,9 @@ export class ApiClient {
   }
 
   /** The repeat after a refresh: any 401 now is final, and so is the session (API design 8.2). */
-  private async retry<T>(path: string, options: RequestOptions): Promise<ApiEnvelope<T>> {
+  private async retry<R>(call: () => Promise<R>): Promise<R> {
     try {
-      return await this.send<T>(path, options);
+      return await call();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) this.endSession(error);
       throw error;
@@ -201,8 +211,28 @@ export class ApiClient {
   }
 
   private async send<T>(path: string, options: RequestOptions): Promise<ApiEnvelope<T>> {
+    const response = await this.exchange(path, options, 'application/json');
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw toApiError(response, body);
+    if (!isEnvelope(body)) throw toApiError(response, body);
+    return body as ApiEnvelope<T>;
+  }
+
+  private async receive(path: string, options: RequestOptions): Promise<Blob> {
+    const response = await this.exchange(path, options, '*/*');
+    if (!response.ok) throw toApiError(response, await response.json().catch(() => null));
+    try {
+      return await response.blob();
+    } catch (error) {
+      // The connection was lost part of the way.
+      throw ApiError.network(error);
+    }
+  }
+
+  /** One request and its answer, whatever the answer says. */
+  private async exchange(path: string, options: RequestOptions, accept: string): Promise<Response> {
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: accept,
       'Accept-Language': this.config.language?.() ?? 'en',
       'X-Request-Id': crypto.randomUUID(),
       ...options.headers,
@@ -215,9 +245,8 @@ export class ApiClient {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
-    let response: Response;
     try {
-      response = await this.fetchImpl(buildUrl(this.config.baseUrl, path, options.query), {
+      return await this.fetchImpl(buildUrl(this.config.baseUrl, path, options.query), {
         method: options.method ?? 'GET',
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -229,11 +258,6 @@ export class ApiClient {
     } catch (error) {
       throw ApiError.network(error);
     }
-
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw toApiError(response, body);
-    if (!isEnvelope(body)) throw toApiError(response, body);
-    return body as ApiEnvelope<T>;
   }
 }
 

@@ -160,6 +160,25 @@ const SECTIONS = [
     version: 1,
   },
 ];
+const RECEIPT = {
+  version: 2,
+  showLogo: true,
+  showAddress: true,
+  // As long as an address may be, with nowhere to break it.
+  address: 'Venkateshwara'.repeat(23),
+  showPhone: true,
+  phone: null,
+  profile: { address: null, phone: '+91 90000 00000', logoUrl: null, logoPrintable: false },
+};
+/** A one page PDF, enough for a viewer to draw. */
+const PDF = [
+  '%PDF-1.4',
+  '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+  '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+  '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj',
+  'trailer<</Root 1 0 R>>',
+  '%%EOF',
+].join('\n');
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -287,6 +306,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
+  await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
   await mockApi(page, 'masters/class-categories', () => envelope([PRIMARY, PRE_UNIVERSITY]));
   await mockApi(page, 'masters/predefined-classes?*', (route) =>
@@ -444,6 +464,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Period timings',
     'Subjects',
     'Grade bands',
+    'Fee receipt',
     'Classes',
   ]);
   await page.goto('/');
@@ -539,6 +560,7 @@ for (const [width, height] of [
       'period-timings',
       'subjects',
       'grade-bands',
+      'fee-receipt',
       'classes',
       'classes/sections?institution=i1&class=c11',
     ]) {
@@ -553,7 +575,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(9);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(10);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -1113,4 +1135,61 @@ test('an Admin opens a class’s sections from the menu and adds one', async ({ 
 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Classes' }).click();
   await expect(page.getByRole('table', { name: 'Classes' })).toBeVisible();
+});
+
+test('an Admin previews the fee receipt and saves what it shows', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let stored = RECEIPT;
+  await mockApi(page, 'institutions/i1/fee-receipt', (route) => {
+    if (route.request().method() === 'PUT') {
+      sent.push(route.request().postDataJSON());
+      stored = { ...RECEIPT, version: 3, showLogo: false, address: null as unknown as string };
+    }
+    return envelope(stored);
+  });
+  // The one call that answers with a file.
+  await page.route('**/v1/institutions/i1/fee-receipt/preview', (route) => {
+    const cors = {
+      'Access-Control-Allow-Origin': 'http://localhost:3001',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': '*',
+    };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, headers: cors, contentType: 'application/pdf', body: PDF });
+  });
+  const blocked: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) blocked.push(message.text());
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Fee receipt' }).click();
+  await expect(page).toHaveTitle('Fee receipt · Bravynix ERP');
+  const address = page.getByRole('textbox', { name: 'Address on the receipt' });
+  await expect(address).toHaveValue(RECEIPT.address);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await address.fill('');
+  await page.getByRole('switch', { name: 'School logo' }).click();
+  await page.getByRole('button', { name: 'Preview receipt' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Receipt preview' });
+  await expect(dialog).toBeVisible();
+  // Where the browser can show a PDF it is framed, and otherwise offered as a file.
+  if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+    await expect(dialog.locator('iframe')).toHaveAttribute('src', /^blob:/);
+  } else {
+    await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /^blob:/);
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved. New receipts will follow this choice.')).toBeVisible();
+  const choice = { showLogo: false, showAddress: true, address: null, showPhone: true, phone: null };
+  expect(sent).toEqual([choice, { ...choice, version: 2 }]);
+  expect(blocked).toEqual([]);
 });
