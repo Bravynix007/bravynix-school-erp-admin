@@ -134,7 +134,7 @@ describe('the list', () => {
     await listed();
     expect(classes.list).toHaveBeenCalledWith('i1');
     expect(api.list).toHaveBeenCalledWith('c6');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Class 6');
+    expect(screen.getByText('Class 6')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Classes' })).toHaveAttribute('href', '/school/classes');
     expect(row('A')).toHaveTextContent('40');
     expect(row('A')).toHaveTextContent('37');

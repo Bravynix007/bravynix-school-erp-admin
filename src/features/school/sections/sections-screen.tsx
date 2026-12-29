@@ -49,10 +49,7 @@ function Heading({ name }: { name?: string }) {
       breadcrumb={
         <Breadcrumbs
           label={t('webBreadcrumb')}
-          items={[
-            { label: t('classesTitle'), href: '/school/classes' },
-            { label: name ?? t('sectionsTitle') },
-          ]}
+          items={[{ label: t('classesTitle'), href: '/school/classes' }, { label: t('sectionsTitle') }]}
         />
       }
     />
