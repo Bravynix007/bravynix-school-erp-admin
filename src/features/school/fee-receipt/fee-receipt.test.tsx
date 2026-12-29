@@ -48,8 +48,11 @@ const UNCHANGED = {
 const refused = (status: number, code: string, field?: string) =>
   new ApiError(status, code, 'refused', 'req-1', field ? [{ field, code, message: 'refused' }] : []);
 
-function show() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** With `staleTime`, what was read stays fresh a while, as it does in the app. */
+const newQueryClient = (staleTime = 0) =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
+
+function show(queryClient = newQueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
@@ -144,16 +147,71 @@ describe('the form', () => {
     await waitFor(() => expect(phone().value).toBe('080 2222 3333'));
   });
 
-  it('keeps what was saved for a line that is switched off', async () => {
-    api.save.mockResolvedValue(settings({ version: 3, showPhone: false }));
+  it('keeps what was saved for a line that is switched off, whatever was typed into it', async () => {
+    api.get.mockResolvedValue(settings({ address: 'Gate 2' }));
+    api.save.mockResolvedValue(settings({ version: 3, showAddress: false, showPhone: false }));
     show();
     await opened();
+    await userEvent.type(address(), ', Mysuru');
     await userEvent.clear(phone());
     await userEvent.type(phone(), '111');
+    await userEvent.click(toggle('Address'));
     await userEvent.click(toggle('Phone number'));
+    expect(screen.queryByLabelText('Address on the receipt')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Phone on the receipt')).not.toBeInTheDocument();
     await press('Save');
-    expect(api.save).toHaveBeenCalledWith('i1', { ...UNCHANGED, showPhone: false }, 2);
+    expect(api.save).toHaveBeenCalledWith(
+      'i1',
+      { ...UNCHANGED, showAddress: false, address: 'Gate 2', showPhone: false },
+      2,
+    );
+  });
+
+  it('says a refusal of a line that is switched off above the buttons', async () => {
+    api.save.mockRejectedValue(refused(400, 'INVALID_FORMAT', 'phone'));
+    show();
+    await opened();
+    await userEvent.click(toggle('Phone number'));
+    await press('Save');
+    // There is no field to say it under.
+    expect(await banner()).toHaveTextContent('INVALID_FORMAT');
+  });
+
+  it('starts from a read made since the page opened, not from the copy of an earlier visit', async () => {
+    const queryClient = newQueryClient(30_000);
+    const { unmount } = show(queryClient);
+    await opened();
+    unmount();
+    let answer = (_: ReceiptSettings) => {};
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    show(queryClient);
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    answer(settings({ version: 3, address: 'Newer address' }));
+    await opened();
+    expect(address().value).toBe('Newer address');
+  });
+
+  it('shows nothing of another Institution when this one’s cannot be read', async () => {
+    const school = (id: string, name: string) => ({
+      id,
+      name,
+      code: id,
+      place: null,
+      boardCode: null,
+      logoUrl: null,
+    });
+    institutions.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.get.mockImplementation((id: string) =>
+      id === 'i1' ? Promise.resolve(settings()) : Promise.reject(refused(503, 'SERVICE_UNAVAILABLE')),
+    );
+    show();
+    await opened();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
   it('does not send a number a receipt cannot print', async () => {
@@ -238,6 +296,8 @@ describe('the form', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
     expect(address().value).toBe('12 Temple Road, Mysuru');
     expect(screen.getByText(/Someone else changed this/)).toBeInTheDocument();
+    // What is on screen is from the earlier read, and says so.
+    expect(screen.getByText(/Could not refresh/)).toBeInTheDocument();
   });
 
   it('says an Institution the person no longer reaches was not found', async () => {

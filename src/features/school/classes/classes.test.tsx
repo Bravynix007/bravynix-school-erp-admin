@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -82,8 +82,9 @@ const refused = (status: number, code: string, field?: string) =>
     field ? [{ field, code, message: 'as the server says' }] : [],
   );
 
-function show() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** With `staleTime`, what was read stays fresh a while, as it does in the app. */
+function show({ staleTime = 0 } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
@@ -205,6 +206,26 @@ describe('the list', () => {
     expect(screen.queryByRole('button', { name: 'Add several' })).not.toBeInTheDocument();
   });
 
+  it('shows no classes of another Institution while this one’s are read', async () => {
+    const school = (id: string, name: string) => ({
+      id,
+      name,
+      code: id,
+      place: null,
+      boardCode: null,
+      logoUrl: null,
+    });
+    institutions.list.mockResolvedValue([school('i1', 'High School'), school('i2', 'College')]);
+    api.list.mockImplementation((id: string) =>
+      id === 'i1' ? Promise.resolve([schoolClass()]) : new Promise(() => {}),
+    );
+    show();
+    await listed();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(api.list).toHaveBeenLastCalledWith('i2');
+  });
+
   it('says why a class with students stays', async () => {
     api.deactivate.mockRejectedValue(refused(409, 'HAS_STUDENTS'));
     show();
@@ -252,12 +273,27 @@ describe('adding a class', () => {
     expect(button('Save')).not.toHaveAttribute('aria-disabled');
   });
 
-  it('asks for a class before anything is sent', async () => {
+  it('asks for a class before anything is sent, until one is picked', async () => {
     show();
-    await openAdd();
+    const choice = await openAdd();
     await userEvent.click(button('Save'));
     expect(within(dialog()).getByText('Choose a class', { selector: 'p' })).toBeInTheDocument();
     expect(api.create).not.toHaveBeenCalled();
+    await userEvent.selectOptions(choice, 'p7');
+    expect(within(dialog()).queryByText('Choose a class', { selector: 'p' })).not.toBeInTheDocument();
+  });
+
+  it('asks again what can be added each time, since a category may have been ticked since', async () => {
+    show({ staleTime: 30_000 });
+    await openAdd();
+    await userEvent.click(button('Cancel'));
+    institutions.get.mockResolvedValue({ id: 'i1', classesOffered: [puc] });
+    await userEvent.click(screen.getByRole('button', { name: 'Add class' }));
+    const choice = await picker();
+    await waitFor(() =>
+      expect(within(choice).queryByRole('option', { name: 'Class 7' })).not.toBeInTheDocument(),
+    );
+    expect(institutions.get).toHaveBeenCalledTimes(2);
   });
 
   it('asks for a stream only of Pre-University, and sends none of one typed before the change of mind', async () => {
@@ -357,6 +393,26 @@ describe('adding several', () => {
     await userEvent.click(button('Add 2 classes'));
     expect(api.createMany).toHaveBeenCalledWith('i1', ['p7', 'p8']);
     expect(await screen.findByText('2 classes added')).toBeInTheDocument();
+  });
+
+  it('says when there is nothing left to add this way', async () => {
+    institutions.get.mockResolvedValue({ id: 'i1', classesOffered: [puc] });
+    show();
+    await listed();
+    await userEvent.click(screen.getByRole('button', { name: 'Add several' }));
+    expect(await within(dialog()).findByText(/is already added, or needs a stream/)).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('leaves the keyboard on its button after closing, in a browser that gives a click no focus', async () => {
+    show();
+    await listed();
+    const several = screen.getByRole('button', { name: 'Add several' });
+    // As Safari does: the dialog then has no control to give the keyboard back to.
+    fireEvent.click(several);
+    await userEvent.click(await within(dialog()).findByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(several).toHaveFocus());
   });
 
   it('names the class a refusal is about, and reads the list again', async () => {
