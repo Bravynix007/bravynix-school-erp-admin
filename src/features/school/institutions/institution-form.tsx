@@ -1,7 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useServerErrors } from '@/components/shell/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -102,6 +102,7 @@ export function InstitutionForm({
     onChange: (event: { target: { value: string } }) => change({ [key]: event.target.value }, name),
   });
   const categoriesError = server.of('classesOffered');
+  const categoriesErrorId = useId();
 
   return (
     <form
@@ -158,7 +159,7 @@ export function InstitutionForm({
       </Section>
 
       <Section title={t('institutionClassesOffered')}>
-        <fieldset className="min-w-0 sm:col-span-2" aria-invalid={categoriesError ? true : undefined}>
+        <fieldset className="min-w-0 sm:col-span-2">
           <legend className="sr-only">{t('institutionClassesOffered')}</legend>
           {categories.length === 0 ? (
             <p className="text-body">{t('institutionNoCategories')}</p>
@@ -166,6 +167,9 @@ export function InstitutionForm({
             categories.map((category) => (
               <Checkbox
                 key={category.id}
+                // Marked on the boxes: a refused save takes the focus to the first, and a group cannot take it.
+                aria-invalid={categoriesError ? true : undefined}
+                aria-describedby={categoriesError ? categoriesErrorId : undefined}
                 label={<span className="wrap-anywhere">{category.name}</span>}
                 checked={values.classesOffered.includes(category.id)}
                 onChange={(event) =>
@@ -182,7 +186,7 @@ export function InstitutionForm({
             ))
           )}
           {categoriesError ? (
-            <p role="alert" className="text-caption text-error">
+            <p id={categoriesErrorId} role="alert" className="text-caption text-error">
               {categoriesError}
             </p>
           ) : null}

@@ -13,6 +13,7 @@ import { WordsProvider, type Translate } from '@/words/words';
 import { logoErrorMessage } from '../errors';
 import { createSchoolMastersApi, type MasterList } from '../masters/masters-api';
 import { schoolNavigation } from '../school-navigation';
+import { SchoolRoot } from '../school-root';
 import { InstitutionAddScreen } from './institution-add-screen';
 import { InstitutionEditScreen } from './institution-edit-screen';
 import { InstitutionScreen } from './institution-screen';
@@ -667,6 +668,56 @@ describe('adding an Institution', () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
   });
 
+  it('takes the keyboard to the classes when the server refuses them', async () => {
+    api.create.mockRejectedValue(refusedFields(['classesOffered', 'Choose at least one category.']));
+    show(<InstitutionAddScreen />);
+    await ready();
+    await save();
+    const first = screen.getByRole('checkbox', { name: 'Primary' });
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(first).toHaveAccessibleDescription('Choose at least one category.');
+  });
+
+  it('marks required fields, and names the close button, in the person’s language', async () => {
+    api.create.mockResolvedValue(institution({ id: 'i9' }));
+    setLanguage('hi');
+    show(
+      <SchoolRoot>
+        <InstitutionAddScreen />
+      </SchoolRoot>,
+    );
+    expect((await screen.findAllByText('ज़रूरी')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Required')).not.toBeInTheDocument();
+    const send = await screen.findByRole('button', { name: 'सेव करें' });
+    await waitFor(() => expect(send).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(send);
+    expect(await screen.findByRole('button', { name: 'खारिज करें' })).toBeInTheDocument();
+  });
+
+  it('keeps the saved one and reads the list again', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions'], [institution()]);
+    api.create.mockResolvedValue(institution({ id: 'i9' }));
+    show(<InstitutionAddScreen />, queryClient);
+    await ready();
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(queryClient.getQueryData(['school', 'institutions', 'i9'])).toEqual(institution({ id: 'i9' }));
+    expect(queryClient.getQueryState(['school', 'institutions'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['school', 'institutions', 'i9'])?.isInvalidated).toBe(false);
+  });
+
+  it('brings the reason of a refused save into sight', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    api.create.mockRejectedValue(new ApiError(409, 'CATEGORY_IN_USE', 'in use', 'req-5'));
+    show(<InstitutionAddScreen />);
+    await ready();
+    await save();
+    await screen.findByText('CATEGORY_IN_USE');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    scroll.mockRestore();
+  });
+
   it('says why a field the form does not have was refused above it', async () => {
     api.create.mockRejectedValue(refusedFields(['classesOffered.0', 'bad id']));
     show(<InstitutionAddScreen />);
@@ -767,6 +818,28 @@ describe('editing an Institution', () => {
     expect(router.replace).toHaveBeenCalledWith('/school/institutions/view?id=i1');
   });
 
+  it('starts from a fresh read, not from what was read before', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions', 'i1'], institution({ name: 'Old name' }));
+    api.get.mockResolvedValue(institution({ version: 2, name: 'New name' }));
+    show(<InstitutionEditScreen />, queryClient);
+    await ready();
+    expect(box(/^Name/).value).toBe('New name');
+  });
+
+  it('opens no form on an old copy when the fresh read fails', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(['school', 'institutions', 'i1'], institution(), { updatedAt: 0 });
+    api.get.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broken', 'req-6'));
+    show(<InstitutionEditScreen />, queryClient);
+    expect(await banner()).toHaveTextContent('INTERNAL_ERROR');
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+    api.get.mockResolvedValue(institution({ version: 2 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await ready();
+  });
+
   it('empties the state and the city when another country or state is chosen', async () => {
     api.get.mockResolvedValue(institution());
     show(<InstitutionEditScreen />);
@@ -805,6 +878,7 @@ describe('editing an Institution', () => {
     api.get.mockResolvedValue(institution({ version: 2, name: 'Theirs' }));
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(box(/^Name/).value).toBe('Theirs'));
+    expect(box(/^Name/)).toHaveFocus();
     expect(screen.queryByText('VERSION_CONFLICT')).not.toBeInTheDocument();
   });
 
@@ -821,6 +895,7 @@ describe('editing an Institution', () => {
     const reads = api.get.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(reads + 1));
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
     expect(box(/^Name/).value).toBe('Mine');
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
@@ -921,6 +996,31 @@ describe('deactivating', () => {
     expect(router.replace).toHaveBeenCalledWith('/school/institutions');
   });
 
+  it('takes it out of the list, reads the list again and does not read the closing page', async () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(
+      ['school', 'institutions'],
+      [institution(), institution({ id: 'i2', name: 'Other' })],
+    );
+    api.get.mockResolvedValue(institution());
+    api.deactivate.mockResolvedValue(null);
+    const warned = vi.spyOn(console, 'warn');
+    show(<InstitutionScreen />, queryClient);
+    const dialog = await ask();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Institution' }));
+    await screen.findByText('Institution deactivated');
+
+    expect(queryClient.getQueryData(['school', 'institutions'])).toEqual([
+      institution({ id: 'i2', name: 'Other' }),
+    ]);
+    expect(queryClient.getQueryState(['school', 'institutions'])?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(['school', 'institutions', 'i1'])?.isInvalidated).toBe(true);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    // Said after the question has closed, so that it is read out.
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
   it('shows one that is gone as gone when the answer is lost', async () => {
     api.get.mockResolvedValueOnce(institution()).mockRejectedValue(notFound);
     api.deactivate.mockRejectedValue(ApiError.network(new TypeError('lost')));
@@ -943,6 +1043,8 @@ describe('deactivating', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     dialog = await ask();
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Deactivate Institution' }));
+    await waitFor(() => expect(api.deactivate).toHaveBeenCalledTimes(2));
   });
 });
 
