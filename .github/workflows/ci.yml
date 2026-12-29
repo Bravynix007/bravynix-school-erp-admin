@@ -41,9 +41,14 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: Browser tests (Playwright, Chromium, Firefox, WebKit)
+    name: Browser tests (Playwright, ${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # One job for each browser: together they no longer fit one job's time.
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -53,12 +58,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build:local
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
           retention-days: 7

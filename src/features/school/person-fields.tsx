@@ -1,5 +1,6 @@
 'use client';
 
+import { DateField } from '@/components/ui/date-field';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { addDays, todayIst } from '@/lib/format/date';
@@ -28,9 +29,8 @@ export function PersonalFields({ field }: { field: (key: PersonText, name?: stri
         options={GENDERS.map((code) => ({ value: String(code), label: genderName(t, code)! }))}
         {...field('gender')}
       />
-      <TextField
+      <DateField
         label={t('personDateOfBirth')}
-        type="date"
         name="dateOfBirth"
         min="1900-01-01"
         max={addDays(todayIst(), -1)}
