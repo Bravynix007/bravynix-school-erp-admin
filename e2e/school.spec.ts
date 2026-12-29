@@ -489,6 +489,17 @@ const OCTOBER_DAY = {
   lastCorrectedAt: null,
 };
 
+/** A diary entry whose words are as long as they may be, with nowhere to break them. */
+const DIARY_ENTRY = {
+  id: 'd1',
+  version: 1,
+  sectionId: 's1',
+  subject: { id: 'sub1', name: 'EnvironmentalScience'.repeat(5) },
+  diaryDate: '2026-12-28',
+  description: `Read pages 12 to 14.\n${'Photosynthesis'.repeat(20)}`,
+  teacher: { id: 'm1', displayName: 'Chandrashekharaiah'.repeat(3) },
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -557,6 +568,8 @@ async function schoolApi(page: Page) {
     envelope([{ classId: 'c11', className: 'Class 11', sections: [{ id: 's1', displayName: 'A' }] }]),
   );
   await mockApi(page, 'attendance/roster?*', () => envelope(ROSTER));
+  await mockApi(page, 'diary-entries?*', () => envelope([DIARY_ENTRY]));
+  await mockApi(page, 'diary-subjects?*', () => envelope([DIARY_ENTRY.subject]));
   await mockApi(page, 'students/st1/attendance?*', () => envelope(OCTOBER));
   await mockApi(page, 'students/st1/attendance/days/*', () => envelope(OCTOBER_DAY));
   await mockApi(page, 'students?*', () => ({
@@ -732,6 +745,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText([
     'Home',
     'Attendance',
+    'Diary',
     'Notifications',
     'Profile',
     'Institutions',
@@ -828,7 +842,7 @@ const SCHOOL_PAGES = {
     'my-students/attendance/?id=st1&month=2026-10',
     'my-details',
   ],
-  daily: ['attendance'],
+  daily: ['attendance', 'diary?section=s1'],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -893,6 +907,10 @@ for (const [width, height] of [
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
+          // A diary is measured with its entry.
+          if (path.startsWith('diary')) {
+            await expect(page.getByRole('main').getByRole('article')).toBeVisible();
+          }
           // A month is measured with its days.
           if (path.includes('/attendance/?')) {
             await expect(page.getByRole('main').getByRole('listitem').getByRole('button')).toHaveCount(31);
@@ -908,7 +926,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(13);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(14);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -1658,6 +1676,68 @@ test('an Admin reads a student’s month and goes from a day to its register', a
   await expect(page).toHaveURL(/school\/attendance\/\?institution=i1&section=s1&date=2026-10-05/);
   await expect(main.getByLabel('Date')).toHaveValue('2026-10-05');
   await expect(main.getByRole('group', { name: 'Asha Rao' })).toBeVisible();
+});
+
+test('an Admin writes a diary entry, changes it and deletes it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T03:45:00Z'));
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const subject = { id: 'sub1', name: 'Mathematics' };
+  let held: (typeof DIARY_ENTRY)[] = [];
+  await mockApi(page, 'diary-subjects?*', () => envelope([subject]));
+  await mockApi(page, 'diary-entries?*', () => envelope(held));
+  await mockApi(
+    page,
+    'diary-entries',
+    (route) => {
+      const body = route.request().postDataJSON() as { description: string };
+      held = [{ ...DIARY_ENTRY, subject, description: body.description }];
+      return envelope(held[0]);
+    },
+    201,
+  );
+  const changes: unknown[] = [];
+  await mockApi(page, 'diary-entries/d1', (route) => {
+    if (route.request().method() === 'DELETE') {
+      held = [];
+      return envelope({ id: 'd1', status: 0 });
+    }
+    changes.push(route.request().postDataJSON());
+    held = [{ ...held[0]!, version: 2, description: 'Page 14' }];
+    return envelope(held[0]);
+  });
+
+  await page.goto('/school/diary/');
+  const main = page.getByRole('main');
+  await main.getByLabel('Class').selectOption('c11');
+  await main.getByLabel('Section').selectOption('s1');
+  await expect(main.getByText('No diary entries')).toBeVisible();
+
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  const form = page.getByRole('dialog', { name: 'Add diary entry' });
+  await form.getByLabel('Subject').selectOption('sub1');
+  await form.getByLabel('Description').fill('Fractions, page 12');
+  expect(await axeViolations(page)).toEqual([]);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(main.getByText('Fractions, page 12')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Add entry' })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await main.getByRole('button', { name: 'Edit entry: Mathematics' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit diary entry' });
+  await edit.getByLabel('Description').fill('Page 14');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(main.getByText('Page 14')).toBeVisible();
+  // The version that was read, and only what was changed.
+  expect(changes).toEqual([{ version: 1, description: 'Page 14' }]);
+
+  await main.getByRole('button', { name: 'Delete entry: Mathematics' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete this entry?' });
+  expect(await axeViolations(page)).toEqual([]);
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(main.getByText('No diary entries')).toBeVisible();
 });
 
 test('a teacher opens one of their students, gives a star and takes it back', async ({ page }) => {

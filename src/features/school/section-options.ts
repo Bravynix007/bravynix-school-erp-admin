@@ -10,6 +10,8 @@ export interface SectionChoice {
   id: string;
   classId: string;
   name: string;
+  /** The section's own name, for a list beside which the class is already chosen. */
+  ownName: string;
 }
 
 /** A section named with its class: "Class 5 · A". */
@@ -40,6 +42,7 @@ export function useSectionOptions(institutionId: string) {
         id: section.id,
         classId: schoolClass.id,
         name: sectionName(schoolClass.displayName, section.displayName),
+        ownName: section.displayName,
       })),
     ),
     /** Everything has been read: a section that is not listed is no longer offered. */
