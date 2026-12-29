@@ -430,6 +430,33 @@ describe('adding a note', () => {
 });
 
 describe('editing a note', () => {
+  /** Edits the note, has the save refused, and leaves the form for the note's page as Cancel does. */
+  async function refusedThenLeft(refusal: ApiError, stored: Note[]) {
+    const client = newClient();
+    const form = show('/school/notes/edit?id=n1', NoteEditScreen, client);
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    api.update.mockRejectedValue(refusal);
+    api.list.mockResolvedValue(stored);
+    await userEvent.type(contentField(), ' Today.');
+    await save();
+    await waitFor(() => expect(button('formSave')).not.toHaveAttribute('aria-disabled'));
+    // The form keeps what was typed.
+    expect(contentField().value).toMatch(/Today\.$/);
+    form.unmount();
+    show('/school/notes/view?id=n1', NoteScreen, client);
+  }
+
+  it('reads the note again when a save whose answer was lost is given up on', async () => {
+    await refusedThenLeft(refused(500, 'INTERNAL_ERROR'), [note({ content: 'Stored after all' })]);
+    expect(await screen.findByText('Stored after all')).toBeInTheDocument();
+  });
+
+  it('does not show a note that a save found gone', async () => {
+    await refusedThenLeft(refused(404, 'NOT_FOUND'), []);
+    expect(await screen.findByText(inEnglish('errorNoteNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: inEnglish('noteDelete') })).not.toBeInTheDocument();
+  });
+
   it('starts from the note as it is read now, and takes a title away', async () => {
     await openEdit();
     expect(field('noteFieldTitle')).toHaveValue('Parent meeting');

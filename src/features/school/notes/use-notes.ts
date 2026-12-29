@@ -31,28 +31,35 @@ export function useNote(id: string, { readAgain = false } = {}) {
 }
 
 /**
- * A change to one note, made or refused: the list is read again, as its order goes by what changed last. With
- * `rereadOnRefusal` the note is too, so that the page it was changed on says it is gone.
+ * A change to one note, made or refused: the list is read again, as its order goes by what changed last. A refused one
+ * leaves what was read of the note out of date too, as only the answer may have been lost: `reread` says whether it
+ * is asked for again now, so that a note gone says so, or when the note is next opened.
  */
-function useNoteChange<T>(change: (input: T) => Promise<Note>, rereadOnRefusal?: string) {
+function useNoteChange<T>(
+  change: (input: T) => Promise<Note>,
+  id?: string,
+  reread: 'active' | 'none' = 'active',
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
     onSuccess: (saved) => queryClient.setQueryData(oneKey(saved.id), saved),
     onError: () => {
-      if (rereadOnRefusal) void queryClient.invalidateQueries({ queryKey: oneKey(rereadOnRefusal) });
+      if (id) void queryClient.invalidateQueries({ queryKey: oneKey(id), refetchType: reread });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: LIST_KEY }),
   });
 }
 
 /**
- * NOTE-02, or NOTE-03 when `id` is given. A refused change does not read the note again: finding it gone would take
- * away the form, and what was typed in it.
+ * NOTE-02, or NOTE-03 when `id` is given. A refused change does not read the note again while its form is open:
+ * finding it gone would take away the form, and what was typed in it.
  */
 export function useSaveNote(id?: string) {
-  return useNoteChange((fields: NoteFields) =>
-    id === undefined ? notesApi.create(fields) : notesApi.update(id, fields),
+  return useNoteChange(
+    (fields: NoteFields) => (id === undefined ? notesApi.create(fields) : notesApi.update(id, fields)),
+    id,
+    'none',
   );
 }
 
