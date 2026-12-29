@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { DateField } from '@/components/ui/date-field';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -11,6 +11,7 @@ import { formProblems } from '@/lib/api/field-errors';
 import { halfTypedDates } from '@/lib/dom/half-typed';
 import { reveal } from '@/lib/dom/reveal';
 import { addDays, formatSchoolDate, todayIst } from '@/lib/format/date';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords, type Translate } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -60,6 +61,11 @@ export function MoveDialog({
   const [rollNumber, setRollNumber] = useState(placement.rollNumber);
   const [from, setFrom] = useState('');
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, MOVE_ERRORS);
+  // A Try again that works goes away, and the keyboard with it.
+  const [panel, rescue] = useFocusIfLost<HTMLDivElement>();
+  useEffect(() => {
+    if (options.ready) rescue();
+  }, [options.ready, rescue]);
 
   const correcting = classId !== placement.classId;
   const roll = rollNumber.trim();
@@ -114,65 +120,71 @@ export function MoveDialog({
           ' · ',
         )}
       </p>
-      {options.ready ? (
-        <div ref={body} className="flex flex-col gap-4">
-          <Select
-            label={t('studentClass')}
-            requiredMark
-            value={classId}
-            error={form.errorOf('classId')}
-            onChange={(event) => chooseClass(event.target.value)}
-            options={options.classes.map((one) => ({ value: one.id, label: one.name }))}
-          />
-          <Select
-            label={t('studentSection')}
-            requiredMark
-            // Shown while the section they sit in is not one that can be chosen any more.
-            placeholder={t('choiceNone')}
-            value={sectionId}
-            error={form.errorOf('sectionId')}
-            onChange={(event) => {
-              setSectionId(event.target.value);
-              form.edit('sectionId');
-            }}
-            options={options.sections
-              .filter((section) => section.classId === classId)
-              .map((section) => ({ value: section.id, label: section.name }))}
-          />
-          <TextField
-            label={t('studentRollNumber')}
-            requiredMark
-            maxLength={20}
-            value={rollNumber}
-            error={form.errorOf('rollNumber')}
-            onChange={(event) => {
-              setRollNumber(event.target.value);
-              form.edit('rollNumber');
-            }}
-          />
-          {correcting ? (
-            <p className="text-caption text-ink-secondary">{t('studentMoveCorrectHelper')}</p>
-          ) : (
-            <DateField
-              label={t('studentMoveFrom')}
-              name="effectiveDate"
-              hint={t('studentMoveFromHelper')}
-              min={placement.startDate}
-              max={latest}
-              value={from}
-              error={form.errorOf('effectiveDate')}
+      <div ref={panel} tabIndex={-1} className="rounded-md">
+        {options.ready ? (
+          <div ref={body} className="flex flex-col gap-4">
+            <Select
+              label={t('studentClass')}
+              requiredMark
+              value={classId}
+              error={form.errorOf('classId')}
+              onChange={(event) => chooseClass(event.target.value)}
+              options={options.classes.map((one) => ({ value: one.id, label: one.name }))}
+            />
+            <Select
+              label={t('studentSection')}
+              requiredMark
+              // Shown while the section they sit in is not one that can be chosen any more.
+              placeholder={t('choiceNone')}
+              value={sectionId}
+              error={form.errorOf('sectionId')}
               onChange={(event) => {
-                setFrom(event.target.value);
-                form.edit('effectiveDate');
+                setSectionId(event.target.value);
+                form.edit('sectionId');
+              }}
+              options={options.sections
+                .filter((section) => section.classId === classId)
+                .map((section) => ({ value: section.id, label: section.name }))}
+            />
+            <TextField
+              label={t('studentRollNumber')}
+              requiredMark
+              maxLength={20}
+              value={rollNumber}
+              error={form.errorOf('rollNumber')}
+              onChange={(event) => {
+                setRollNumber(event.target.value);
+                form.edit('rollNumber');
               }}
             />
-          )}
-        </div>
-      ) : options.error ? (
-        <ReadFailed error={options.error} notFound={t('errorInstitutionNotFound')} onRetry={options.retry} />
-      ) : (
-        <CardsSkeleton />
-      )}
+            {correcting ? (
+              <p className="text-caption text-ink-secondary">{t('studentMoveCorrectHelper')}</p>
+            ) : (
+              <DateField
+                label={t('studentMoveFrom')}
+                name="effectiveDate"
+                hint={t('studentMoveFromHelper')}
+                min={placement.startDate}
+                max={latest}
+                value={from}
+                error={form.errorOf('effectiveDate')}
+                onChange={(event) => {
+                  setFrom(event.target.value);
+                  form.edit('effectiveDate');
+                }}
+              />
+            )}
+          </div>
+        ) : options.error ? (
+          <ReadFailed
+            error={options.error}
+            notFound={t('errorInstitutionNotFound')}
+            onRetry={options.retry}
+          />
+        ) : (
+          <CardsSkeleton />
+        )}
+      </div>
       <MoveRefused t={t} error={form.error} onClose={onClose} />
     </FormDialog>
   );
