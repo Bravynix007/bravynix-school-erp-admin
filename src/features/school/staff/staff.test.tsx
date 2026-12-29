@@ -33,7 +33,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
 
-const institutions = vi.hoisted(() => ({ list: vi.fn() }));
+const institutions = vi.hoisted(() => ({ list: vi.fn(), admins: vi.fn() }));
 vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: institutions }));
 
 const subjects = vi.hoisted(() => ({ list: vi.fn() }));
@@ -136,6 +136,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/school/staff');
   signedIn.role = admin;
   institutions.list.mockResolvedValue([{ id: 'i1', name: 'Sri Vidya High School' }]);
+  // The Admin access card is tested on its own; here they are nobody’s Admin.
+  institutions.admins.mockResolvedValue({ items: [], meta: { totalPages: 0 } });
   masters.mockImplementation(async ({ type }: { type: string }) => {
     if (type === 'designations') return [{ id: 'd1', name: 'Senior Teacher' }];
     if (type === 'class-categories') return [{ id: 'cat1', name: 'High School' }];
@@ -1222,12 +1224,28 @@ describe('the other Institutions they may see', () => {
     expect(await screen.findByRole('checkbox', { name: inEnglish('masterEntryKept') })).toBeChecked();
   });
 
+  it('stand beside their Admin access, which is the Society Owner’s to give', async () => {
+    show('one');
+
+    expect(await screen.findByRole('heading', { name: 'Admin access' })).toBeInTheDocument();
+  });
+
   it('are not an Institution Admin’s to choose', async () => {
     signedIn.role = admin;
     show('one');
     await screen.findByRole('heading', { name: 'Subjects they can teach' });
 
     expect(screen.queryByRole('heading', { name: 'Other Institutions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin access' })).not.toBeInTheDocument();
+    expect(institutions.admins).not.toHaveBeenCalled();
+  });
+
+  it('have no Admin access once they are deactivated', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('one');
+    await opened();
+
+    expect(screen.queryByRole('heading', { name: 'Admin access' })).not.toBeInTheDocument();
   });
 });
 
