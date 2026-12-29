@@ -22,6 +22,11 @@ export function writeQuery(patch: Record<string, string | null>): void {
   );
 }
 
+/** Takes every parameter out of the address, such as when what they narrowed is no longer on screen. */
+export function clearQuery(): void {
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.hash}`);
+}
+
 /**
  * One query parameter as state. It is read once, when the screen opens; after that the state is the source
  * and the URL follows it. `isValid` guards against a hand-edited value, which falls back to `fallback`.

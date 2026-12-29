@@ -144,7 +144,7 @@ const CLASSES = [
     // As long as a name and a code may be, with nowhere to break them.
     displayName: 'Vivekananda'.repeat(6).slice(0, 60),
     code: 'PUCSCIENCE'.repeat(5),
-    sectionCount: 0,
+    sectionCount: 1,
     version: 1,
   },
 ];
@@ -256,6 +256,53 @@ const NOTICES = [
 ];
 
 /** A school user with two roles. ME-01 answers with the role chosen and the language saved so far. */
+const STUDENT = {
+  id: 'st1',
+  institutionId: 'i1',
+  // As long as an ID, a name and a roll number may be, with nowhere to break them.
+  admissionNo: 'SVHPHS'.repeat(6).slice(0, 30),
+  firstName: 'Venkatanarasimha'.repeat(4).slice(0, 50),
+  lastName: 'Lakshmipathi'.repeat(5).slice(0, 50),
+  photoFileId: 'f9',
+  placement: { academicYearId: 'y1', classId: 'c6', sectionId: 's6', rollNumber: 'R'.repeat(20) },
+  isBlocked: true,
+};
+const PROFILE = {
+  ...STUDENT,
+  gender: 1,
+  dateOfBirth: '2015-04-09',
+  bloodGroup: 'AB+',
+  nationality: 'Indian',
+  admissionDate: '2021-06-01',
+  contactEmail: 'a.very.long.family.address.for.the.school@school.test',
+  mobile: { countryCode: '91', number: '9000000001' },
+  alternateNumber: '9000000002',
+  address: {
+    line1: '12 Temple Road, Near the Government Lake',
+    line2: null,
+    countryId: 'in',
+    stateId: 'ka',
+    cityId: 'blr',
+    pincode: '560066',
+  },
+  guardians: [
+    {
+      id: 'g1',
+      firstName: 'Meena'.repeat(10),
+      lastName: null,
+      relation: 4,
+      phone: { countryCode: '91', number: '9000000003' },
+      alternatePhone: null,
+      email: 'grandparent.of.the.student.with.a.long.name@school.test',
+      occupation: 'Agriculturist',
+      isPrimary: true,
+      isEmergencyContact: true,
+    },
+  ],
+  identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
+  status: 1,
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -308,6 +355,16 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
+  await mockApi(page, 'classes/c6/sections', () => envelope([{ ...SECTIONS[0], id: 's6', classId: 'c6' }]));
+  await mockApi(page, 'students?*', () => ({
+    ...envelope([STUDENT]),
+    meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
+  }));
+  await mockApi(page, 'students/st1', () => envelope(PROFILE));
+  await mockApi(page, 'files/f9/download', () => envelope({ url: 'https://cdn.test/photo.png' }));
+  await page.route('https://cdn.test/photo.png', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
+  );
   await mockApi(page, 'masters/class-categories', () => envelope([PRIMARY, PRE_UNIVERSITY]));
   await mockApi(page, 'masters/predefined-classes?*', (route) =>
     envelope(
@@ -563,12 +620,20 @@ for (const [width, height] of [
       'fee-receipt',
       'classes',
       'classes/sections?institution=i1&class=c11',
+      'students',
+      // The longest class and section chosen, in the lists and in the chips that say what is applied.
+      'students?class=c11&section=s1',
+      'students/view/?id=st1',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
         await page.getByRole('banner').getByRole('combobox').selectOption(language);
         await expect(page.locator('html')).toHaveAttribute('lang', language);
         await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+        // The list's filters are as wide as their longest choice, so measure them once the choices are read.
+        if (path === 'students' || path.startsWith('students?')) {
+          await expect(page.getByRole('main').locator('option[value="s1"]')).toBeAttached();
+        }
         expect(await overflow(page), `${path} ${language} at ${width}`).toBeLessThanOrEqual(0);
         expect(await cutTables(page), `${path} ${language} at ${width}`).toBe(0);
       }
@@ -1135,6 +1200,43 @@ test('an Admin opens a class’s sections from the menu and adds one', async ({ 
 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Classes' }).click();
   await expect(page.getByRole('table', { name: 'Classes' })).toBeVisible();
+});
+
+test('an Admin narrows the students and opens one', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/v1/students') asked.push(url.search);
+  });
+
+  await page.goto('/school/students/');
+  await expect(page).toHaveTitle('Students · Bravynix ERP');
+  const list = page.getByRole('table', { name: 'Students' });
+  await expect(list.getByRole('cell', { name: 'Class 6 · SaraswathiSaraswathiSaraswathi' })).toBeVisible();
+  await expect(list.locator('img')).toHaveAttribute('src', 'https://cdn.test/photo.png');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('combobox', { name: 'Class' }).selectOption('c6');
+  await page.getByRole('searchbox', { name: 'Search name or ID' }).fill('venkat');
+  await expect.poll(() => asked.at(-1)).toContain('q=venkat');
+  expect(asked.at(-1)).toContain('classId=c6');
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Next' }).click();
+  await expect.poll(() => asked.at(-1)).toContain('page=2');
+
+  await list.getByRole('button').first().click();
+  await expect(page).toHaveTitle('Student · Bravynix ERP');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Venkatanarasimha');
+  await expect(page.getByText('12 Temple Road')).toContainText('Bengaluru Urban, Karnataka, India');
+  expect(await axeViolations(page)).toEqual([]);
+
+  // Back to the list as it was left.
+  await page.goBack();
+  await expect(page.getByRole('searchbox')).toHaveValue('venkat');
+  await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
 });
 
 test('an Admin previews the fee receipt and saves what it shows', async ({ page }) => {

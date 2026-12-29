@@ -14,3 +14,21 @@ export function useMasterEntries(list: MasterList | null) {
     staleTime: FRESH_FOR_MS,
   });
 }
+
+/** The places of an address as they are read out, "Bengaluru, Karnataka, India"; '' until their lists are read. */
+export function usePlaceNames({
+  countryId,
+  stateId,
+  cityId,
+}: {
+  countryId: string | null;
+  stateId: string | null;
+  cityId: string | null;
+}): string {
+  const countries = useMasterEntries(countryId ? { type: 'countries' } : null);
+  const states = useMasterEntries(countryId && stateId ? { type: 'states', countryId } : null);
+  const cities = useMasterEntries(stateId && cityId ? { type: 'cities', stateId } : null);
+  const name = (list: typeof countries, id: string | null) =>
+    list.data?.find((entry) => entry.id === id)?.name;
+  return [name(cities, cityId), name(states, stateId), name(countries, countryId)].filter(Boolean).join(', ');
+}

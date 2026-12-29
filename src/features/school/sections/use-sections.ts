@@ -11,11 +11,14 @@ import type { Section, SectionFields } from './types';
  * sections it has.
  */
 
+/** What reads the sections of one class, for one query or many. */
+export const sectionsQuery = (institutionId: string, classId: string) => ({
+  queryKey: [...classesKey(institutionId), 'sections', classId],
+  queryFn: () => sectionsApi.list(classId),
+});
+
 export function useSections(institutionId: string, classId: string) {
-  return useQuery({
-    queryKey: [...classesKey(institutionId), 'sections', classId],
-    queryFn: () => sectionsApi.list(classId),
-  });
+  return useQuery(sectionsQuery(institutionId, classId));
 }
 
 /** SEC-02, or SEC-03 when `section` is given. */

@@ -36,6 +36,8 @@ export interface DataTableProps<Row> {
   loading?: boolean;
   /** A refetch: old rows stay, dimmed (DESIGN.md 17). */
   refreshing?: boolean;
+  /** What a refetch is announced as, on a page that is not in English. */
+  refreshingLabel?: string;
   sort?: { key: string; direction: SortDirection };
   onSort?: (key: string) => void;
   selectedId?: string;
@@ -68,6 +70,7 @@ export function DataTable<Row>({
   getRowId,
   loading,
   refreshing,
+  refreshingLabel = 'Refreshing the list',
   sort,
   onSort,
   selectedId,
@@ -102,7 +105,7 @@ export function DataTable<Row>({
   return (
     <div className="overflow-clip rounded-lg border border-line bg-surface">
       <div role="status" className="sr-only">
-        {refreshing ? 'Refreshing the list' : ''}
+        {refreshing ? refreshingLabel : ''}
       </div>
       {onSort && sortable.length > 0 ? <SortControl columns={sortable} sort={sort} onSort={onSort} /> : null}
       {/* Explicit roles survive the display changes below md, which can drop native table semantics in WebKit. */}

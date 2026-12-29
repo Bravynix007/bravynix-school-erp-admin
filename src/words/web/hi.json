@@ -21,5 +21,12 @@
   "webTime": "समय",
   "webRange": "दायरा",
   "webCategory": "श्रेणी",
-  "webOpenInNewTab": "नए टैब में खोलें"
+  "webOpenInNewTab": "नए टैब में खोलें",
+  "webAppliedFilters": "लगाए गए फ़िल्टर",
+  "webRemoveFilter": "फ़िल्टर हटाएँ {filter}: {value}",
+  "webPages": "पेज",
+  "webShownRange": "{total} में से {from} से {to} दिख रहे हैं",
+  "webPreviousPage": "पिछला",
+  "webNextPage": "अगला",
+  "webPageOf": "पेज {page} / {total}"
 }

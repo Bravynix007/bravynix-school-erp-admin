@@ -21,5 +21,12 @@
   "webTime": "సమయం",
   "webRange": "పరిధి",
   "webCategory": "వర్గం",
-  "webOpenInNewTab": "కొత్త ట్యాబ్‌లో తెరవండి"
+  "webOpenInNewTab": "కొత్త ట్యాబ్‌లో తెరవండి",
+  "webAppliedFilters": "వర్తింపజేసిన ఫిల్టర్‌లు",
+  "webRemoveFilter": "ఫిల్టర్ తీసివేయండి {filter}: {value}",
+  "webPages": "పేజీలు",
+  "webShownRange": "{total}లో {from} నుండి {to} వరకు చూపిస్తోంది",
+  "webPreviousPage": "మునుపటి",
+  "webNextPage": "తదుపరి",
+  "webPageOf": "పేజీ {page} / {total}"
 }
