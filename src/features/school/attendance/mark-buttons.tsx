@@ -40,7 +40,7 @@ export function MarkButtons({
             }}
             className={cn(
               // Kept clear of the bar of actions when the keyboard reaches it.
-              'inline-flex min-h-11 min-w-11 scroll-mb-32 items-center justify-center gap-1 rounded-md border px-2 text-label font-medium transition-colors aria-disabled:cursor-not-allowed',
+              'inline-flex min-h-11 min-w-14 scroll-mb-32 items-center justify-center gap-1 rounded-md border px-2 text-label font-medium transition-colors aria-disabled:cursor-not-allowed',
               mark === selected
                 ? cn(chosen, 'text-on-primary')
                 : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-sunken',
