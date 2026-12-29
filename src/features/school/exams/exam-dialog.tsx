@@ -105,7 +105,7 @@ export function ExamDialog({
         <TextField label={t('examName')} hint={t('examNameHelper')} maxLength={100} {...field('name')} />
         <Select
           label={t('examType')}
-          placeholder={t('choiceNone')}
+          placeholder={t('staffTeachingChoose')}
           options={EXAM_TYPES.map(({ code, word }) => ({ value: String(code), label: t(word) }))}
           {...field('examType')}
         />

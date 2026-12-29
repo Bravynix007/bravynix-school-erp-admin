@@ -51,7 +51,7 @@ function Exams({ institutionId }: { institutionId: string }) {
         <Select
           label={t('examsFilterYear')}
           value={shown?.id ?? ''}
-          placeholder={shown ? undefined : t('choiceNone')}
+          placeholder={shown ? undefined : t('staffTeachingChoose')}
           options={years.data.map((year) => ({ value: year.id, label: year.name }))}
           onChange={(event) => choose(event.target.value)}
           className="max-w-md"
