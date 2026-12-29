@@ -13,7 +13,7 @@ export const STUDENT_IMPORT: ImportKind = {
     { name: 'Section', required: true, help: 'importColSection' },
     { name: 'GuardianName', required: true, help: 'importColGuardianName' },
     { name: 'GuardianPhone', required: true, help: 'importColGuardianPhone' },
-    { name: 'GuardianEmail', required: false, help: 'importColGuardianEmail' },
+    { name: 'GuardianEmail', required: true, help: 'importColGuardianEmail' },
   ],
   addingTitle: 'importAddingStudentsTitle',
   leave: 'importStudentsLeave',
