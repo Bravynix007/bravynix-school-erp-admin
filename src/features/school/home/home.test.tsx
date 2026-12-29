@@ -566,12 +566,30 @@ describe('what the cards leave out or point out', () => {
     expect(await screen.findByText('Failed')).toBeInTheDocument();
   });
 
+  it('leads a member of staff from each event to itself, and to the month', async () => {
+    homeApi.home.mockResolvedValue(answer(adminCards));
+    renderHome(me(owner));
+    await screen.findByText('Sankranti holiday');
+
+    const events = within(section('Upcoming Events'));
+    expect(events.getByRole('link', { name: 'Sankranti holiday' })).toHaveAttribute(
+      'href',
+      '/school/events/view?id=e1',
+    );
+    expect(events.getByRole('link', { name: 'See all: Upcoming Events' })).toHaveAttribute(
+      'href',
+      '/school/events',
+    );
+  });
+
   it('offers a parent no week, which they have no page for yet', async () => {
     homeApi.home.mockResolvedValue(answer({ ...childCards, todayTimetable: teacherCards.todayTimetable }));
     renderHome(me(parent([child()])));
 
     await screen.findByRole('heading', { name: "Today's timetable" });
     expect(screen.queryByRole('link', { name: /Full week/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Sankranti holiday')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sankranti holiday' })).not.toBeInTheDocument();
   });
 
   it('offers a parent no diary to open, which they have no page for yet', async () => {

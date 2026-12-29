@@ -139,7 +139,7 @@ function Cards({ cards, childName }: { cards: HomeCards; childName?: string }) {
         </div>
         {cards.upcomingEvents ? (
           <div className="min-w-0">
-            <EventsCard events={cards.upcomingEvents} />
+            <EventsCard events={cards.upcomingEvents} open={childName === undefined} />
           </div>
         ) : null}
       </div>

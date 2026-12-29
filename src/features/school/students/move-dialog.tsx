@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { DateField } from '@/components/ui/date-field';
 import { ErrorBanner } from '@/components/ui/error-banner';
@@ -11,6 +11,7 @@ import { formProblems } from '@/lib/api/field-errors';
 import { halfTypedDates } from '@/lib/dom/half-typed';
 import { reveal } from '@/lib/dom/reveal';
 import { addDays, formatSchoolDate, todayIst } from '@/lib/format/date';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords, type Translate } from '@/words/words';
@@ -61,11 +62,8 @@ export function MoveDialog({
   const [rollNumber, setRollNumber] = useState(placement.rollNumber);
   const [from, setFrom] = useState('');
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, MOVE_ERRORS);
-  // A Try again that works goes away, and the keyboard with it.
+  // Try again goes while the classes are read, and the keyboard stays in the dialog.
   const [panel, rescue] = useFocusIfLost<HTMLDivElement>();
-  useEffect(() => {
-    if (options.ready) rescue();
-  }, [options.ready, rescue]);
 
   const correcting = classId !== placement.classId;
   const roll = rollNumber.trim();
@@ -120,10 +118,12 @@ export function MoveDialog({
           ' · ',
         )}
       </p>
-      <div ref={panel} tabIndex={-1} className="rounded-md">
+      {/* Takes the keyboard only while there are no fields: a dialog that opens with them starts on the first. */}
+      <div ref={panel} tabIndex={options.ready ? undefined : -1} className="rounded-md">
         {options.ready ? (
           <div ref={body} className="flex flex-col gap-4">
             <Select
+              ref={focusOnArrival}
               label={t('studentClass')}
               requiredMark
               value={classId}
@@ -179,7 +179,7 @@ export function MoveDialog({
           <ReadFailed
             error={options.error}
             notFound={t('errorInstitutionNotFound')}
-            onRetry={options.retry}
+            onRetry={() => void options.retry().then(rescue)}
           />
         ) : (
           <CardsSkeleton />

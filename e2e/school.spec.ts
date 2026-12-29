@@ -191,6 +191,45 @@ const upcomingEvents = [
     isHoliday: true,
   },
 ];
+/** An event and a holiday of a month, as long as their words may be, with nowhere to break them. */
+const EVENTS = [
+  {
+    id: 'e1',
+    title: 'Annualsportsandculturalcelebration'.repeat(5).slice(0, 150),
+    description: 'Songs, a play and the prize giving.\nParents and grandparents are welcome.',
+    venue: 'Indoorstadium'.repeat(16).slice(0, 200),
+    startDate: '2027-01-12',
+    endDate: '2027-01-12',
+    durationLabel: 'Fromeveningtillnight'.repeat(3).slice(0, 50),
+    audience: 2,
+    scope: 2,
+    presetImageCode: 'sports',
+    image: null,
+    isHoliday: false,
+    holidayType: null,
+    holidayForStudents: false,
+    holidayForStaff: false,
+    holidayPredefinedClassIds: [],
+  },
+  {
+    id: 'e2',
+    title: 'Sankranti holiday',
+    description: null,
+    venue: null,
+    startDate: '2027-01-14',
+    endDate: '2027-01-16',
+    durationLabel: '3 Days Holiday',
+    audience: 1,
+    scope: 1,
+    presetImageCode: null,
+    image: null,
+    isHoliday: true,
+    holidayType: 2,
+    holidayForStudents: true,
+    holidayForStaff: true,
+    holidayPredefinedClassIds: ['pc1', 'pc2'],
+  },
+];
 const ADMIN_HOME = {
   greeting,
   banners: [],
@@ -641,6 +680,10 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'home?*', (route) =>
     envelope(route.request().url().includes('studentId') ? CHILD_HOME : ADMIN_HOME),
   );
+  await mockApi(page, 'events?*', (route) =>
+    envelope(route.request().url().includes('holidays=true') ? EVENTS.slice(1) : EVENTS),
+  );
+  for (const event of EVENTS) await mockApi(page, `events/${event.id}`, () => envelope(event));
   const inbox = { notices: [...NOTICES], categories: [] as object[] };
   const unread = () => inbox.notices.filter((notice) => !notice.isRead).length;
   await mockApi(page, 'notifications?*', (route) => {
@@ -762,6 +805,38 @@ test('the bell leads to the inbox, where a notice is read, cleared and its alert
   await expect(page).toHaveURL(/\/school\/notifications\/$/);
 });
 
+test('the events of a month are reached from Home, narrowed to the holidays and opened', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-05T09:00:00+05:30'));
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+
+  await page.goto('/school/home/');
+  await page.getByRole('link', { name: 'See all: Upcoming Events' }).click();
+  await expect(page).toHaveTitle('Events · Bravynix ERP');
+  await expect(page.getByRole('heading', { level: 2, name: 'January 2027' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('tab', { name: 'Holidays' }).click();
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
+  await expect(page).toHaveURL(/show=holidays/);
+
+  // The whole row opens the event.
+  await page
+    .getByRole('main')
+    .getByRole('listitem')
+    .click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole('heading', { level: 1, name: 'Sankranti holiday' })).toBeVisible();
+  await expect(page.getByText('14-01-2027 to 16-01-2027')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Events' }).click();
+  await expect(page).toHaveURL(/\/school\/events\/\?month=2027-01$/);
+});
+
 test('each kind of person is sent from the other’s pages to their own', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -873,7 +948,13 @@ const SCHOOL_PAGES = {
     'my-details',
     'timetable',
   ],
-  daily: ['attendance', 'diary?section=s1'],
+  daily: [
+    'attendance',
+    'diary?section=s1',
+    'events?month=2027-01',
+    'events/view/?id=e1',
+    'events/view/?id=e2',
+  ],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -942,6 +1023,13 @@ for (const [width, height] of [
           if (path.includes('timetable')) {
             await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
           }
+          // Events are measured with what they say.
+          if (path.startsWith('events?')) {
+            await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2);
+          }
+          if (path.startsWith('events/view')) {
+            await expect(page.getByRole('main').locator('dd').first()).toBeVisible();
+          }
           // A diary is measured with its entry.
           if (path.startsWith('diary')) {
             await expect(page.getByRole('main').getByRole('article')).toBeVisible();
@@ -1008,7 +1096,14 @@ for (const width of [320, 390]) {
     const account = await schoolApi(page);
     account.userType = 4;
     account.activeContext = teacher;
-    await mockApi(page, 'home?*', () => envelope(TEACHER_HOME));
+    // A section's name of 30 letters with nowhere to break them, on the My class card.
+    const card = TEACHER_HOME.attendanceCard;
+    await mockApi(page, 'home?*', () =>
+      envelope({
+        ...TEACHER_HOME,
+        attendanceCard: { ...card, section: { ...card.section, name: 'W'.repeat(30) } },
+      }),
+    );
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
     await page.goto('/school/home/');
@@ -1483,6 +1578,27 @@ test('an Admin adds classes one at a time and several at once', async ({ page })
       body: { institutionId: 'i1', classes: [{ predefinedClassId: 'p6' }, { predefinedClassId: 'p7' }] },
     },
   ]);
+});
+
+test('a dialog too long for the screen opens on the first box that can be ticked', async ({ page }) => {
+  // What a phone on its side shows.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'classes?*', () => envelope([CLASSES[0]]));
+
+  await page.goto('/school/classes/');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'Class 6' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
+
+  // Opened again, the choices are there from the start.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Class 7' })).toBeFocused();
 });
 
 test('an Admin opens a class’s sections from the menu and adds one', async ({ page }) => {
@@ -2279,7 +2395,14 @@ test('an Admin promotes a class, and one student to the next year', async ({ pag
   const question = page.getByRole('dialog').last();
   const to = dialog.getByRole('group', { name: 'Promote to' });
 
-  await page.getByRole('button', { name: 'Promote a class' }).click();
+  // The keyboard starts on the first field, the second time too, when the choices are already read.
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Promote a class' }).click();
+    await expect(
+      dialog.getByRole('group', { name: 'Promote from' }).getByRole('combobox').first(),
+    ).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await to.getByLabel(/^Section/).selectOption('s1');
   expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
   expect(await axeViolations(page)).toEqual([]);
@@ -2292,7 +2415,11 @@ test('an Admin promotes a class, and one student to the next year', async ({ pag
   await expect(page.getByRole('button', { name: 'Promote a class' })).toBeFocused();
 
   await page.goto('/school/students/view/?id=st1');
-  await page.getByRole('button', { name: 'Promote', exact: true }).click();
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Promote', exact: true }).click();
+    await expect(to.getByRole('checkbox')).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await to.getByLabel(/^Section/).selectOption('s1');
   await dialog.getByLabel('Roll number').fill('7');
   expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
@@ -2541,7 +2668,12 @@ test('an Admin changes a student’s access, place and numbers, then deactivates
   await dialog.getByRole('button', { name: 'Block parent access' }).click();
   await expect(page.getByRole('button', { name: 'Restore parent access' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  // The keyboard starts on the first field, the second time too, when the classes are already read.
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(dialog.getByLabel(/^Class/)).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await dialog.getByLabel(/^Roll number/).fill('14');
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Save' }).click();
