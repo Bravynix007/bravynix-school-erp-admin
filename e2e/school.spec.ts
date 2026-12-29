@@ -1643,11 +1643,15 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // Nothing of the family: a teacher's view ends at who the student is.
   await expect(page.getByText('12 Temple Road')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Give star' })).not.toBeFocused();
-  // The card of who they are keeps the cards' usual distance from their stars.
+  // The card of who they are, their attendance and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
+  const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
-  const above = (await facts.boundingBox())!;
-  expect((await stars.boundingBox())!.y - (above.y + above.height)).toBe(16);
+  const boxes = [await facts.boundingBox(), await attendance.boundingBox(), await stars.boundingBox()];
+  for (const [index, box] of boxes.slice(1).entries()) {
+    const above = boxes[index]!;
+    expect(box!.y - (above.y + above.height)).toBe(16);
+  }
   expect(await axeViolations(page)).toEqual([]);
 
   await page.getByRole('textbox', { name: /^Why the student earned it/ }).fill('Helped a classmate');
