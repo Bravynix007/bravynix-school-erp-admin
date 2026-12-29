@@ -29,5 +29,6 @@
   "webPreviousPage": "Previous",
   "webNextPage": "Next",
   "webPageOf": "Page {page} of {total}",
-  "webDateIncomplete": "Complete the date, or clear the field."
+  "webDateIncomplete": "Complete the date, or clear the field.",
+  "webStaffCount": "{count, plural, =1{{count} staff member} other{{count} staff}}"
 }

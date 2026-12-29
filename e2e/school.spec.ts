@@ -10,7 +10,7 @@ const admin = {
   isBlocked: false,
 };
 const owner = { ...admin, roleCode: 2 };
-const teacher = { ...admin, roleCode: 4, homeInstitutionId: 'i1' };
+const teacher = { ...admin, roleCode: 4, staffMemberId: 'm1', homeInstitutionId: 'i1' };
 const parent = {
   roleCode: 5,
   societyId: null,
@@ -332,6 +332,57 @@ const STARS = {
   ],
 };
 
+/** STF-03 with every part given, as long as the record allows where nothing breaks it. */
+const STAFF = {
+  id: 'm1',
+  homeInstitutionId: 'i1',
+  person: { id: 'p9', email: 'a.very.long.staff.address.for.the.school.office@staff.test' },
+  employeeCode: 'EMPLOYEE' + '1234567890'.repeat(2),
+  firstName: 'Venkatanarasimha'.repeat(3),
+  lastName: 'Lakshmipathi'.repeat(4),
+  gender: 2,
+  dateOfBirth: '1990-05-17',
+  bloodGroup: 'AB-',
+  nationality: 'Indian',
+  photoFileId: 'f9',
+  designationId: 'd1',
+  classCategoryId: 'cat1',
+  mobile: { countryCode: '91', number: '9000000011' },
+  alternateNumber: '9000000012',
+  address: {
+    line1: '4 Lake Road, Behind the Old Post Office',
+    line2: null,
+    countryId: 'in',
+    stateId: 'ka',
+    cityId: 'blr',
+    pincode: '560002',
+  },
+  joiningDate: '2020-06-01',
+  resignationDate: null,
+  employmentType: 1,
+  educations: [
+    {
+      degree: 'Bachelor' + 'OfEducation'.repeat(5),
+      qualification: 'Graduate',
+      specialization: 'Mathematics',
+      institutionName: 'Government College of Teacher Education',
+      yearOfPassing: 2012,
+    },
+  ],
+  emergencyContacts: [
+    {
+      contactName: 'Arun'.repeat(10),
+      relation: 'Brother',
+      phone: { countryCode: '91', number: '9000000013' },
+      alternateNumber: '9000000014',
+      isPrimary: true,
+    },
+  ],
+  isBlocked: false,
+  status: 1,
+  version: 2,
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -392,6 +443,14 @@ async function schoolApi(page: Page) {
   }));
   await mockApi(page, 'students/st1', () => envelope(PROFILE));
   await mockApi(page, 'students/st1/achievements', () => envelope(STARS));
+  await mockApi(page, 'staff?*', () => ({
+    ...envelope([STAFF]),
+    meta: { page: 1, limit: 20, totalItems: 41, totalPages: 3 },
+  }));
+  await mockApi(page, 'staff/m1', () => envelope(STAFF));
+  await mockApi(page, 'masters/designations', () =>
+    envelope([{ id: 'd1', name: 'SeniorAssistantTeacher'.repeat(3) }]),
+  );
   await mockApi(page, 'files/f9/download', () => envelope({ url: 'https://cdn.test/photo.png' }));
   await page.route('https://cdn.test/photo.png', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: PNG }),
@@ -615,7 +674,8 @@ const SCHOOL_PAGES = {
     'students/import?institution=i1',
     'students/edit/?id=st1',
   ],
-  classroom: ['my-students', 'my-students/view/?id=st1'],
+  staff: ['staff', 'staff/view/?id=m1'],
+  classroom: ['my-students', 'my-students/view/?id=st1', 'my-details'],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -1353,6 +1413,64 @@ test('a teacher opens one of their students, gives a star and takes it back', as
     ['POST', '/v1/students/st1/achievements', { tier: 1, description: 'Helped a classmate' }],
     ['DELETE', '/v1/achievements/a3', null],
   ]);
+});
+
+test('an Admin opens a staff member, blocks them and deactivates them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: string[] = [];
+  let current = STAFF;
+  await mockApi(page, 'staff/m1', (route) => {
+    if (route.request().method() === 'DELETE') {
+      sent.push('DELETE');
+      current = { ...current, status: 0 };
+    }
+    return envelope(current);
+  });
+  await mockApi(page, 'staff/m1/block', () => {
+    sent.push('block');
+    current = { ...current, isBlocked: true };
+    return envelope(current);
+  });
+
+  await page.goto('/school/staff/');
+  await expect(page).toHaveTitle('Staff · Bravynix ERP');
+  const list = page.getByRole('table', { name: 'Teachers / Staff' });
+  await expect(list.getByRole('cell', { name: /SeniorAssistantTeacher/ })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await list.getByRole('button').first().click();
+  await expect(page).toHaveTitle('Staff member · Bravynix ERP');
+  await expect(page.getByText('4 Lake Road')).toContainText('Bengaluru Urban, Karnataka, India');
+  expect(await axeViolations(page)).toEqual([]);
+
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Block access' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Block access' }).click();
+  await expect(page.getByRole('button', { name: 'Unblock access' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText(/ deactivated$/)).toBeVisible();
+  await expect(page).toHaveURL(/\/school\/staff\/$/);
+  expect(sent).toEqual(['block', 'DELETE']);
+});
+
+test('a teacher reads their own record from their profile', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/profile/');
+  await page.getByRole('link', { name: 'My details' }).click();
+  await expect(page).toHaveTitle('My details · Bravynix ERP');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Venkatanarasimha');
+  await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 /** How far the boxes of an open dialog scroll sideways; 0 when everything fits. */

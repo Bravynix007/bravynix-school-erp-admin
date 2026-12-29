@@ -182,6 +182,21 @@ describe('pages for one kind of person', () => {
 });
 
 describe('the school frame and Profile', () => {
+  const withRecord: RoleContext = { ...teacher, staffMemberId: 'm1' };
+
+  it.each([
+    [withRecord, true],
+    [teacher, false],
+    [{ ...admin, staffMemberId: 'm1' }, false],
+  ])('leads from the profile to a teacher’s own record: %o, %s', async (activeContext, offered) => {
+    authApi.me.mockResolvedValue(me({ session: { activeContext }, contexts: [activeContext] }));
+    frame();
+    await screen.findByRole('heading', { name: 'Profile' });
+    const link = screen.queryByRole('link', { name: 'My details' });
+    if (offered) expect(link).toHaveAttribute('href', '/school/my-details');
+    else expect(link).not.toBeInTheDocument();
+  });
+
   it('names the Society, the person, the role in use and what they can reach', async () => {
     authApi.me.mockResolvedValue(me());
     frame();

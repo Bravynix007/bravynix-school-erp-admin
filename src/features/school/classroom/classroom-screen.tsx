@@ -9,10 +9,11 @@ import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
+import { PAGE_SIZE, PagedTable } from '../paged-table';
 import { ReadFailed } from '../read-failed';
 import { useSectionOptions } from '../section-options';
 import { TeacherOnly } from '../setup-only';
-import { STUDENT_PAGE_SIZE, studentColumns, StudentTable } from '../students/student-table';
+import { studentColumns } from '../students/student-columns';
 import { useStudentList } from '../students/use-students';
 import { classroomStudentHref } from './classroom-href';
 
@@ -47,7 +48,7 @@ function Classroom({ institutionId }: { institutionId: string }) {
   const list = useStudentList({
     institutionId,
     page: controls.page,
-    limit: STUDENT_PAGE_SIZE,
+    limit: PAGE_SIZE,
     q: controls.q,
     academicYearId: '',
     classId: '',
@@ -78,7 +79,7 @@ function Classroom({ institutionId }: { institutionId: string }) {
         countLabel={total === undefined ? '' : t('feesStudentCount', { count: total })}
       />
       {options.error ? <ReadFailed error={options.error} onRetry={options.retry} /> : null}
-      <StudentTable
+      <PagedTable
         list={list}
         controls={controls}
         caption={t('classroomTitle')}

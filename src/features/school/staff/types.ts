@@ -1,0 +1,48 @@
+import type { PersonRecord } from '../person-values';
+
+/** One row of the staff list (STF-01). */
+export interface StaffSummary {
+  id: string;
+  homeInstitutionId: string;
+  employeeCode: string | null;
+  firstName: string;
+  lastName: string | null;
+  photoFileId: string | null;
+  designationId: string | null;
+  classCategoryId: string;
+  /** Their access as staff of this Society is blocked (STF-06). */
+  isBlocked: boolean;
+}
+
+export interface Education {
+  degree: string;
+  qualification: string | null;
+  specialization: string | null;
+  institutionName: string | null;
+  yearOfPassing: number | null;
+}
+
+export interface EmergencyContact {
+  contactName: string;
+  relation: string | null;
+  phone: { countryCode: string; number: string };
+  alternateNumber: string | null;
+  isPrimary: boolean;
+}
+
+/** One staff member as STF-03 shows them; a teacher reading their own gets the same without the Aadhaar number. */
+export interface StaffMember extends StaffSummary, PersonRecord {
+  /** The login. */
+  person: { id: string; email: string };
+  mobile: { countryCode: string; number: string };
+  /** A day, `YYYY-MM-DD`. */
+  joiningDate: string | null;
+  resignationDate: string | null;
+  /** One of `EMPLOYMENT_TYPES`. */
+  employmentType: number | null;
+  educations: Education[];
+  emergencyContacts: EmergencyContact[];
+  /** 1 active, 0 deactivated. */
+  status: number;
+  version: number;
+}

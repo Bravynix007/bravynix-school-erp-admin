@@ -29,5 +29,6 @@
   "webPreviousPage": "ಹಿಂದಿನ",
   "webNextPage": "ಮುಂದಿನ",
   "webPageOf": "ಪುಟ {page} / {total}",
-  "webDateIncomplete": "ದಿನಾಂಕವನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ, ಅಥವಾ ಕ್ಷೇತ್ರವನ್ನು ಖಾಲಿ ಮಾಡಿ."
+  "webDateIncomplete": "ದಿನಾಂಕವನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ, ಅಥವಾ ಕ್ಷೇತ್ರವನ್ನು ಖಾಲಿ ಮಾಡಿ.",
+  "webStaffCount": "{count, plural, =1{{count} ಸಿಬ್ಬಂದಿ} other{{count} ಸಿಬ್ಬಂದಿ}}"
 }
