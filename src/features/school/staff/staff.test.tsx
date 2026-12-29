@@ -64,9 +64,14 @@ vi.mock('@/lib/api/client', async (original) => ({
 }));
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+/**
+ * Next's search params do not follow what a screen writes into the address. A test that depends on that keeps here
+ * what they said; otherwise they read the address, as after a page was opened.
+ */
+const nextSearch = vi.hoisted(() => ({ kept: undefined as string | undefined }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => new URLSearchParams(nextSearch.kept ?? window.location.search),
 }));
 
 const signedIn = vi.hoisted(() => ({ role: {} as Partial<RoleContext> }));
@@ -132,6 +137,7 @@ const detail = (label: string) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  nextSearch.kept = undefined;
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/school/staff');
   signedIn.role = admin;
@@ -183,17 +189,45 @@ describe('the staff list', () => {
   });
 
   it('opens the form that adds one and the upload from a file, keeping the list as it was', async () => {
-    window.history.replaceState(null, '', '/school/staff?q=me');
+    // Searched for on the page: Next's search params still say what it was opened with.
+    nextSearch.kept = '';
     show();
     await table();
+    await userEvent.type(screen.getByRole('searchbox'), 'me');
 
-    expect(screen.getByRole('link', { name: inEnglish('staffAddTitle') })).toHaveAttribute(
-      'href',
-      '/school/staff/new?q=me&institution=i1',
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: inEnglish('staffAddTitle') })).toHaveAttribute(
+        'href',
+        '/school/staff/new?q=me&institution=i1',
+      ),
     );
     expect(screen.getByRole('link', { name: inEnglish('importFromFile') })).toHaveAttribute(
       'href',
       '/school/staff/import?q=me&institution=i1',
+    );
+  });
+
+  it('forgets the search and page when another Institution is chosen', async () => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    nextSearch.kept = '?q=me&page=2';
+    window.history.replaceState(null, '', `/school/staff${nextSearch.kept}`);
+    show();
+    await table();
+    expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i1', page: 2, limit: 20, q: 'me' });
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
+
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i2', page: 1, limit: 20, q: '' }),
+    );
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(window.location.search).toBe('');
+    expect(await screen.findByRole('link', { name: 'Add staff' })).toHaveAttribute(
+      'href',
+      '/school/staff/new?institution=i2',
     );
   });
 

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useUrlState, writeQuery } from './use-url-state';
+import { clearQuery, useUrlState, useWrittenQuery, writeQuery } from './use-url-state';
 
 beforeEach(() => window.history.replaceState(null, '', '/societies/workspace/?id=s1'));
 
@@ -12,6 +12,17 @@ describe('writeQuery', () => {
     writeQuery({ q: null, tab: '' });
     expect(window.location.search).toBe('?id=s1');
     expect(window.history.length).toBe(entries);
+  });
+});
+
+describe('useWrittenQuery', () => {
+  it('follows what a page writes into the address', () => {
+    const { result } = renderHook(() => useWrittenQuery());
+    expect(result.current).toBe('id=s1');
+    act(() => writeQuery({ q: 'sun' }));
+    expect(result.current).toBe('id=s1&q=sun');
+    act(() => clearQuery());
+    expect(result.current).toBe('');
   });
 });
 

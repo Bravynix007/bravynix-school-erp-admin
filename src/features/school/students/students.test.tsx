@@ -40,9 +40,14 @@ vi.mock('@/lib/api/client', async (original) => ({
 }));
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
+/**
+ * Next's search params do not follow what a screen writes into the address. A test that depends on that keeps here
+ * what they said; otherwise they read the address, as after a page was opened.
+ */
+const nextSearch = vi.hoisted(() => ({ kept: undefined as string | undefined }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => new URLSearchParams(nextSearch.kept ?? window.location.search),
 }));
 
 const signedIn = vi.hoisted(() => ({ roleCode: 3 }));
@@ -174,6 +179,7 @@ const asked = () => api.list.mock.lastCall![0] as Record<string, unknown>;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  nextSearch.kept = undefined;
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/school/students');
   signedIn.roleCode = 3;
@@ -270,16 +276,22 @@ describe('the list', () => {
   });
 
   it('tells the add form what the list is narrowed to, to come back to', async () => {
-    window.history.replaceState(null, '', '/school/students?q=as&year=y1');
+    // Narrowed on the page: Next's search params still say what it was opened with.
+    nextSearch.kept = '';
     show();
+    await table();
+    await choose('Year', '2025-26');
+    await userEvent.type(screen.getByRole('searchbox'), 'as');
 
-    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
-      'href',
-      '/school/students/new?q=as&year=y1&institution=i1',
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Add student' })).toHaveAttribute(
+        'href',
+        '/school/students/new?year=y0&q=as&institution=i1',
+      ),
     );
     expect(screen.getByRole('link', { name: 'Upload from a file' })).toHaveAttribute(
       'href',
-      '/school/students/import?q=as&year=y1&institution=i1',
+      '/school/students/import?year=y0&q=as&institution=i1',
     );
   });
 
@@ -476,11 +488,11 @@ describe('the list', () => {
 
   it('forgets the search and filters when another Institution is chosen', async () => {
     institutions.list.mockResolvedValue([school, other]);
+    nextSearch.kept = '?q=as&page=2&year=y1';
+    window.history.replaceState(null, '', `/school/students${nextSearch.kept}`);
     show();
     await table();
-    await choose('Year', '2025-26');
-    await userEvent.type(screen.getByRole('searchbox'), 'as');
-    await waitFor(() => expect(asked()).toMatchObject({ q: 'as' }));
+    await waitFor(() => expect(asked()).toMatchObject({ q: 'as', page: 2, academicYearId: 'y1' }));
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Institution' }), 'i2');
 
@@ -489,6 +501,11 @@ describe('the list', () => {
     );
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(window.location.search).toBe('');
+    // The pages opened from the list are not handed the other Institution's list to come back to.
+    expect(await screen.findByRole('link', { name: 'Add student' })).toHaveAttribute(
+      'href',
+      '/school/students/new?institution=i2',
+    );
   });
 
   it('offers another try after a failed read', async () => {
