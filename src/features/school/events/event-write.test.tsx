@@ -773,6 +773,16 @@ describe('changing an event', () => {
     expect(api.update.mock.calls[0]![1]).toMatchObject({ holidayPredefinedClassIds: sent });
   });
 
+  it('sends the classes when one is swapped for another', async () => {
+    await openEdit({ ...stored, holidayPredefinedClassIds: ['pc2'] });
+    // As many ticked as are stored, but not the same ones.
+    await tick({ label: 'Class 2' });
+    await tick({ label: 'Class 1' });
+    await save();
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    expect(api.update.mock.calls[0]![1]).toMatchObject({ holidayPredefinedClassIds: ['pc1'] });
+  });
+
   it('takes the stored picture off, and sends a new one through the event’s Institution', async () => {
     await openEdit(stored);
     await userEvent.click(button('filesRemovePhoto'));
