@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { DetailCard, given } from '../details';
@@ -71,29 +72,30 @@ function Heading({ event }: { event?: SchoolEvent }) {
 
 function Event({ id }: { id: string }) {
   const query = useEvent(id);
+  // Try again goes once the event is read.
+  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
   // An event that was removed is not shown from what was read before.
   const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
-  if (!query.data || gone) {
-    return (
-      <>
-        <Heading />
-        {query.isError ? (
-          <ReadFailed error={query.error} words={EVENT_ERRORS} onRetry={() => void query.refetch()} />
-        ) : (
-          <CardsSkeleton />
-        )}
-      </>
-    );
-  }
+  const read = gone ? undefined : query.data;
   return (
-    <>
-      <Heading event={query.data} />
-      <div className="flex max-w-3xl flex-col gap-4">
-        {query.isError ? <RefreshFailed /> : null}
-        <About event={query.data} />
-        <Facts event={query.data} />
-      </div>
-    </>
+    <div ref={page} tabIndex={-1} className="rounded-md">
+      <Heading event={read} />
+      {read ? (
+        <div className="flex max-w-3xl flex-col gap-4">
+          {query.isError ? <RefreshFailed /> : null}
+          <About event={read} />
+          <Facts event={read} />
+        </div>
+      ) : query.isError ? (
+        <ReadFailed
+          error={query.error}
+          words={EVENT_ERRORS}
+          onRetry={() => void query.refetch().then(rescue)}
+        />
+      ) : (
+        <CardsSkeleton />
+      )}
+    </div>
   );
 }
 
