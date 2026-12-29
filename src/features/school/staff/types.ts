@@ -30,6 +30,11 @@ export interface EmergencyContact {
   isPrimary: boolean;
 }
 
+export interface ClassTeacher {
+  academicYearId: string;
+  sectionId: string;
+}
+
 /** One staff member as STF-03 shows them; a teacher reading their own gets the same without the Aadhaar number. */
 export interface StaffMember extends StaffSummary, PersonRecord {
   /** The login. */
@@ -44,6 +49,12 @@ export interface StaffMember extends StaffSummary, PersonRecord {
   aadhaarMasked?: string | null;
   educations: Education[];
   emergencyContacts: EmergencyContact[];
+  /** The subjects they can teach (STF-08). */
+  subjectIds: string[];
+  /** The Institutions they may see besides the home one (STF-10). */
+  institutionIds: string[];
+  /** The section they lead in each academic year, one at most for each year (STF-09). */
+  classTeachers: ClassTeacher[];
   /** 1 active, 0 deactivated. */
   status: number;
   version: number;

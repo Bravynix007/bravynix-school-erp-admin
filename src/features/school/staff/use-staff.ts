@@ -1,8 +1,16 @@
 'use client';
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import { uploadDocument, uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
+import { INSTITUTIONS_KEY } from '../institutions/use-institutions';
+import { SUBJECTS_KEY } from '../subjects/use-subjects';
 import { staffApi, type StaffListQuery } from './staff-api';
 import type { NewStaff, StaffChange } from './staff-values';
 import type { StaffMember } from './types';
@@ -107,6 +115,32 @@ export function useAttachDocument(id: string) {
 /** DOC-03. */
 export function useRemoveDocument() {
   return useStaffWrite((documentId: string) => staffApi.removeDocument(documentId));
+}
+
+/**
+ * A list of the member's saved on its own: the answer is the record as it now is, shown at once. A refusal can mean
+ * that something ticked is no longer offered, so what it was ticked from (`offered`) is read again.
+ */
+function useSavedChoices(id: string, offered: QueryKey, write: (ids: string[]) => Promise<StaffMember>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSuccess: (member) => queryClient.setQueryData(oneKey(id), member),
+    onError: () => void queryClient.invalidateQueries({ queryKey: offered, exact: true }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
+}
+
+/** STF-08. */
+export function useSetStaffSubjects(id: string) {
+  return useSavedChoices(id, SUBJECTS_KEY, (subjectIds) => staffApi.setSubjects(id, subjectIds));
+}
+
+/** STF-10. */
+export function useSetStaffInstitutions(id: string) {
+  return useSavedChoices(id, INSTITUTIONS_KEY, (institutionIds) =>
+    staffApi.setInstitutions(id, institutionIds),
+  );
 }
 
 /** STF-16: a file is sent and set, and `null` takes the photo off. */

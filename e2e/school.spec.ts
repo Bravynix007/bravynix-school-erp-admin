@@ -379,6 +379,9 @@ const STAFF = {
       isPrimary: true,
     },
   ],
+  subjectIds: ['d'],
+  institutionIds: [],
+  classTeachers: [],
   isBlocked: false,
   status: 1,
   version: 2,
@@ -1627,6 +1630,44 @@ test('an Admin keeps documents with a staff member', async ({ page }) => {
     { title: 'Experience letter', fileId: 'f14' },
     'DELETE',
   ]);
+});
+
+test('an Owner chooses the subjects and other Institutions of a staff member', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let current: object = STAFF;
+  await mockApi(page, 'staff/m1', () => envelope(current));
+  await mockApi(page, 'staff/m1/subjects', (route) => {
+    const body = route.request().postDataJSON() as { subjectIds: string[] };
+    sent.push(body);
+    current = { ...current, ...body };
+    return envelope(current);
+  });
+  await mockApi(page, 'staff/m1/institutions', (route) => {
+    const body = route.request().postDataJSON() as { institutionIds: string[] };
+    sent.push(body);
+    current = { ...current, ...body };
+    return envelope(current);
+  });
+
+  await page.goto('/school/staff/view/?id=m1');
+  const subjects = page.getByRole('form', { name: 'Subjects they can teach' });
+  await subjects.getByRole('checkbox', { name: /^Mathematics/ }).check();
+  await subjects.getByRole('button', { name: 'Save subjects' }).click();
+  await expect(page.getByText('Access saved')).toBeVisible();
+  const institutions = page.getByRole('form', { name: 'Other Institutions' });
+  await institutions.getByRole('checkbox', { name: 'Sri Vidya Pre-University College' }).check();
+  await institutions.getByRole('button', { name: 'Save Institutions' }).click();
+  await expect(institutions.getByRole('button', { name: 'Save Institutions' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  expect(await axeViolations(page)).toEqual([]);
+
+  expect(sent).toEqual([{ subjectIds: ['d', 'm'] }, { institutionIds: ['i2'] }]);
 });
 
 test('a teacher reads their own record from their profile', async ({ page }) => {
