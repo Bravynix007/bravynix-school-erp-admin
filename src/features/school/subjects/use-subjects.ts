@@ -5,7 +5,7 @@ import { useListChange } from '../use-list-change';
 import { subjectsApi } from './subjects-api';
 import type { Subject, SubjectFields } from './types';
 
-const SUBJECTS_KEY = ['school', 'subjects'] as const;
+export const SUBJECTS_KEY = ['school', 'subjects'] as const;
 
 export function useSubjects() {
   return useQuery({ queryKey: SUBJECTS_KEY, queryFn: () => subjectsApi.list() });

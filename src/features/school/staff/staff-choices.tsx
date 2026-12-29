@@ -28,7 +28,6 @@ const CHOICE_ERRORS: ErrorWords = {
   ...STAFF_ERRORS,
   SUBJECT_ASSIGNED: 'errorSubjectAssigned',
   ADMIN_ACCESS_HELD: 'errorAdminAccessHeld',
-  STAFF_BLOCKED: 'errorStaffBlocked',
 };
 
 /** The subjects they can teach (STF-08). */

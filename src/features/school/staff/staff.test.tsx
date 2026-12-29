@@ -782,7 +782,7 @@ describe('the subjects they can teach', () => {
 
     await userEvent.click(kept);
     // Still there to be ticked again until the change is saved.
-    expect(kept).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: inEnglish('masterEntryKept') })).not.toBeChecked();
     api.get.mockResolvedValue(member({ subjectIds: ['su1'] }));
     await press('Save subjects');
 
@@ -802,6 +802,73 @@ describe('the subjects they can teach', () => {
     expect(screen.getByRole('checkbox', { name: 'Drawing' })).not.toBeChecked();
     await tick('Mathematics');
     expect(screen.queryByText(inEnglish('errorSubjectAssigned'))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['NOT_FOUND', 404, 'errorStaffNotFound'],
+    ['REFERENCE_INACTIVE', 422, 'errorReferenceInactive'],
+  ] as const)('say in their own words why %s refused them', async (code, status, word) => {
+    api.setSubjects.mockRejectedValue(refused(status, code));
+    show('one');
+    await box('Drawing');
+    await tick('Mathematics');
+
+    await press('Save subjects');
+
+    expect(await screen.findByText(inEnglish(word))).toBeInTheDocument();
+  });
+
+  it('are read again when a save is refused, so one gone meanwhile can be taken off', async () => {
+    api.setSubjects.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show('one');
+    await box('Drawing');
+    await tick('Mathematics');
+    subjects.list.mockResolvedValue([SUBJECTS[0]]);
+
+    await press('Save subjects');
+
+    const gone = await box(inEnglish('masterEntryKept'));
+    expect(gone).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Mathematics' })).not.toBeInTheDocument();
+  });
+
+  it('count one swapped for another as a change', async () => {
+    api.setSubjects.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await box('Drawing');
+    await tick('Drawing');
+    await tick('Mathematics');
+    expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true');
+
+    await press('Save subjects');
+
+    expect(api.setSubjects).toHaveBeenCalledWith('m1', ['su2']);
+  });
+
+  it('keep what is on screen and say so when they cannot be read again', async () => {
+    const { reread } = show('one');
+    await box('Drawing');
+    subjects.list.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Drawing' })).toBeChecked();
+  });
+
+  it('leave the staff list to be read again after a save', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = ['school', 'staff', 'list', {}];
+    queryClient.setQueryData(list, page([]));
+    api.setSubjects.mockResolvedValue(member({ subjectIds: [] }));
+    show('one', { queryClient });
+    await box('Drawing');
+    await tick('Drawing');
+
+    await press('Save subjects');
+
+    await screen.findByText('Access saved');
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
   });
 
   it('are locked while they are sent', async () => {
@@ -880,6 +947,17 @@ describe('the other Institutions they may see', () => {
     await press('Save Institutions');
 
     expect(await screen.findByText(inEnglish('errorAdminAccessHeld'))).toBeInTheDocument();
+  });
+
+  it('are read again when a save is refused', async () => {
+    api.setInstitutions.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show('one');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Sri Vidya College' }));
+    institutions.list.mockResolvedValue([{ id: 'i1', name: 'Sri Vidya High School' }]);
+
+    await press('Save Institutions');
+
+    expect(await screen.findByRole('checkbox', { name: inEnglish('masterEntryKept') })).toBeChecked();
   });
 
   it('are not an Institution Admin’s to choose', async () => {

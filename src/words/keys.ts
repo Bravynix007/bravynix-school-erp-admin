@@ -250,7 +250,6 @@ export const APP_WORDS = [
   'errorSectionTaken',
   'errorStaffAccessState',
   'errorStaffBlockForbidden',
-  'errorStaffBlocked',
   'errorStaffDuplicate',
   'errorStaffNotFound',
   'errorStreamNotAllowed',
