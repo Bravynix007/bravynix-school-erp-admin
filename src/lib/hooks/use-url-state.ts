@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 /**
  * Mirrors state into the address bar, so a refresh or a shared link opens the same tab, page or search
@@ -28,6 +28,20 @@ export function clearQuery(): void {
 }
 
 /**
+ * True over what started after `clearQuery`. Next is not told of a write that keeps its history state, as these do,
+ * so its search params still say what the address said before: nothing may start from them then.
+ */
+export const AddressCleared = createContext(false);
+
+const NOTHING = new URLSearchParams();
+
+/** The address as a part of the page that is starting may take it. */
+export function useStartingQuery() {
+  const params = useSearchParams();
+  return useContext(AddressCleared) ? NOTHING : params;
+}
+
+/**
  * One query parameter as state. It is read once, when the screen opens; after that the state is the source
  * and the URL follows it. `isValid` guards against a hand-edited value, which falls back to `fallback`.
  */
@@ -36,7 +50,7 @@ export function useUrlState(
   fallback: string,
   isValid: (value: string) => boolean = () => true,
 ): [string, (value: string) => void] {
-  const initial = useSearchParams().get(key);
+  const initial = useStartingQuery().get(key);
   const [value, setValue] = useState(initial !== null && isValid(initial) ? initial : fallback);
   const set = useCallback(
     (next: string) => {

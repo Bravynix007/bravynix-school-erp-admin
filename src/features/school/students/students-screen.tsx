@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import type { Column } from '@/components/ui/data-table';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { useListControls } from '@/lib/hooks/use-list-controls';
-import { useUrlState } from '@/lib/hooks/use-url-state';
+import { useStartingQuery, useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -55,7 +55,7 @@ function offered(id: string, list: { id: string }[] | undefined): string {
 function Students({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
-  const address = useSearchParams();
+  const address = useStartingQuery();
   const controls = useListControls('name');
   const [yearChosen, setYear] = useUrlState('year', '');
   const [classChosen, setClass] = useUrlState('class', '');
