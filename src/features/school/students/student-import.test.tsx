@@ -362,11 +362,14 @@ describe('the check and the import', () => {
   });
 
   it('stops asking after a look that failed, and takes it up again when asked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     api.get.mockRejectedValueOnce(ApiError.network(new TypeError('offline')));
     api.get.mockResolvedValue(run());
     await chosen();
     await press('Check file');
     expect(await banner()).toHaveTextContent("Can't reach");
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(api.get).toHaveBeenCalledTimes(1);
     await press('Check again');
     await card('All 10 rows are ready');
   });
