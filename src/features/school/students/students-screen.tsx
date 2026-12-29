@@ -1,11 +1,12 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
+import { Button } from '@/components/ui/button';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { Pagination } from '@/components/ui/pagination';
@@ -22,6 +23,7 @@ import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
+import { PromoteDialog } from './promote-dialog';
 import { newStudentHref, studentHref } from './student-href';
 import type { StudentSummary } from './types';
 import { useStudentList } from './use-students';
@@ -78,6 +80,7 @@ function Students({ institutionId }: { institutionId: string }) {
     ...filter,
   });
   const gone = useInstitutionGone(list.error);
+  const [promoting, setPromoting] = useState(false);
   // A page that cannot be read takes the table and its pager away, and with them the keyboard: it goes to what
   // says why.
   const failure = useRef<HTMLDivElement>(null);
@@ -156,10 +159,13 @@ function Students({ institutionId }: { institutionId: string }) {
   return (
     <>
       {list.data ? (
-        <div>
+        <div className="flex flex-wrap gap-2">
           <LinkButton href={newStudentHref(institutionId, address.toString())}>
             {t('studentsAddTitle')}
           </LinkButton>
+          <Button variant="secondary" onClick={() => setPromoting(true)}>
+            {t('studentsPromoteClass')}
+          </Button>
         </div>
       ) : null}
       <FilterBar
@@ -267,6 +273,7 @@ function Students({ institutionId }: { institutionId: string }) {
           />
         </>
       ) : null}
+      {promoting ? <PromoteDialog scope={{ institutionId }} onClose={() => setPromoting(false)} /> : null}
     </>
   );
 }

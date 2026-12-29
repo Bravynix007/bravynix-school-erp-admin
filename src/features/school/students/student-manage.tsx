@@ -6,6 +6,7 @@ import { useWords } from '@/words/words';
 import { DetailCard } from '../details';
 import { DeactivateStudentDialog } from './deactivate-student-dialog';
 import { MoveDialog } from './move-dialog';
+import { PromoteDialog } from './promote-dialog';
 import type { Placement, Student } from './types';
 
 /**
@@ -14,10 +15,9 @@ import type { Placement, Student } from './types';
  */
 export function StudentManage({ student, onClosed }: { student: Student; onClosed: () => void }) {
   const t = useWords();
-  // A move starts from the place held when it was asked for: what is left as it was is then not sent, even when
-  // someone else has moved the student meanwhile.
+  // A move and a promotion start from the place held when they were asked for, which they themselves change.
   const [open, setOpen] = useState<
-    { dialog: 'move'; placement: Placement } | { dialog: 'deactivate' } | null
+    { dialog: 'move' | 'promote'; placement: Placement } | { dialog: 'deactivate' } | null
   >(null);
   const close = () => {
     setOpen(null);
@@ -29,14 +29,22 @@ export function StudentManage({ student, onClosed }: { student: Student; onClose
       {student.status === 1 ? (
         <DetailCard title={t('studentManageTitle')}>
           <div className="flex flex-wrap gap-2">
-            {/* A move needs the place they sit in now. */}
+            {/* A move and a promotion need the place they sit in now. */}
             {student.placement ? (
-              <Button
-                variant="secondary"
-                onClick={() => setOpen({ dialog: 'move', placement: student.placement! })}
-              >
-                {t('studentsMove')}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => setOpen({ dialog: 'move', placement: student.placement! })}
+                >
+                  {t('studentsMove')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setOpen({ dialog: 'promote', placement: student.placement! })}
+                >
+                  {t('studentsPromote')}
+                </Button>
+              </>
             ) : null}
             <Button variant="secondary" onClick={() => setOpen({ dialog: 'deactivate' })}>
               {t('studentsDeactivate')}
@@ -46,6 +54,9 @@ export function StudentManage({ student, onClosed }: { student: Student; onClose
       ) : null}
       {open?.dialog === 'move' ? (
         <MoveDialog student={student} placement={open.placement} onClose={close} />
+      ) : null}
+      {open?.dialog === 'promote' ? (
+        <PromoteDialog scope={{ student, placement: open.placement }} onClose={close} />
       ) : null}
       {open?.dialog === 'deactivate' ? (
         <DeactivateStudentDialog student={student} onClose={close} onDone={close} />
