@@ -101,6 +101,7 @@ function show(screenOf: 'list' | 'one') {
     </QueryClientProvider>,
   );
   return {
+    queryClient,
     // What a read settles to is told to the screen on the next tick.
     reread: () =>
       act(async () => {
@@ -529,6 +530,69 @@ describe('the choices of a promotion', () => {
       toClassId: null,
       toSectionId: null,
     });
+  });
+});
+
+describe('what a promotion takes and tells', () => {
+  it('goes nowhere while there is no year to take the students from', async () => {
+    years.mockResolvedValue([]);
+    await promoteClass();
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: /final class/ }));
+
+    expect(submit()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('sends no roll number for a field that was emptied', async () => {
+    await promoteOne();
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.clear(within(dialog()).getByLabelText('Roll number'));
+    await userEvent.click(submit());
+
+    expect(api.promote).toHaveBeenCalledExactlyOnceWith('st1', {
+      toAcademicYearId: 'y2',
+      toClassId: 'c6',
+      toSectionId: 's6a',
+    });
+  });
+
+  it('reads the classes again on another try', async () => {
+    const listed = await classes();
+    classes.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'Promote' }));
+    const again = await within(dialog()).findByRole('button', { name: 'Try again' });
+    classes.mockResolvedValue(listed);
+    await userEvent.click(again);
+
+    expect(await within(dialog()).findByRole('group', { name: 'Promote to' })).toBeInTheDocument();
+  });
+
+  it('offers the sections of each side’s own class alone', async () => {
+    await promoteClass();
+    const offered = (select: HTMLSelectElement) => [...select.options].map((option) => option.value);
+
+    expect(offered(from(/^Section/))).toEqual(['', 's5a', 's5b']);
+    expect(offered(to(/^Section/))).toEqual(['', 's6a']);
+  });
+
+  it('says how many of a class completed the final class', async () => {
+    await promoteClass();
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: /final class/ }));
+    await userEvent.click(submit());
+    await press('Promote', question());
+
+    expect(await within(dialog()).findByText('30 students completed the final class')).toBeInTheDocument();
+  });
+
+  it('has the classes read again, which count who sits in them', async () => {
+    const { queryClient } = await promoteOne();
+    const counted = ['school', 'classes', 'another-list'];
+    queryClient.setQueryData(counted, []);
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.click(submit());
+
+    await within(dialog()).findByText('Asha Rao promoted to Class 6 · A');
+    await waitFor(() => expect(queryClient.getQueryState(counted)?.isInvalidated).toBe(true));
   });
 });
 
