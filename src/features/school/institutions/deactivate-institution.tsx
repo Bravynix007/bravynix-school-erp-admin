@@ -4,12 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { ErrorBanner } from '@/components/ui/error-banner';
-import { ApiError } from '@/lib/api/api-error';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { useSchoolToast } from '../toast';
-import { institutionErrorMessage } from './errors';
+import { WriteFailed } from '../write-failed';
+import { INSTITUTION_ERRORS } from './errors';
 import type { Institution } from './types';
 import { useDeactivateInstitution } from './use-institutions';
 
@@ -55,12 +54,7 @@ export function DeactivateInstitution({ institution }: { institution: Institutio
         onConfirm={confirm}
         onCancel={() => setAsking(false)}
       >
-        {deactivate.isError ? (
-          <ErrorBanner
-            message={institutionErrorMessage(t, deactivate.error)}
-            code={deactivate.error instanceof ApiError ? deactivate.error.code : undefined}
-          />
-        ) : null}
+        {deactivate.isError ? <WriteFailed error={deactivate.error} words={INSTITUTION_ERRORS} /> : null}
       </ConfirmDialog>
     </>
   );

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode, PNG } from './fixtures';
 
 /** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
@@ -46,6 +46,26 @@ const institution = {
   logoFileId: null as string | null,
   logoUrl: null as string | null,
 };
+const YEARS = [
+  {
+    id: 'y27',
+    institutionId: 'i1',
+    name: '2027-2028 (provisional)',
+    startDate: '2027-06-01',
+    endDate: '2028-04-30',
+    isCurrent: false,
+    version: 1,
+  },
+  {
+    id: 'y26',
+    institutionId: 'i1',
+    name: '2026-2027',
+    startDate: '2026-06-01',
+    endDate: '2027-04-30',
+    isCurrent: true,
+    version: 3,
+  },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -161,6 +181,7 @@ async function schoolApi(page: Page) {
     ]),
   );
   await mockApi(page, 'institutions/i1', () => envelope(institution));
+  await mockApi(page, 'academic-years?*', () => envelope(YEARS));
   await mockApi(page, 'masters/class-categories', () =>
     envelope([
       { id: 'cat1', name: 'Primary' },
@@ -308,6 +329,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Notifications',
     'Profile',
     'Institutions',
+    'Academic years',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -389,6 +411,7 @@ for (const [width, height] of [
       'institutions/view/?id=i1',
       'institutions/new',
       'institutions/edit/?id=i1',
+      'academic-years',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -400,7 +423,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(4);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(5);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -607,5 +630,74 @@ test('an Owner adds an Institution, edits it and deactivates it from the menu', 
     },
     { method: 'PATCH', body: expect.objectContaining({ version: 1, name: 'Sri Vidya School' }) },
     { method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds an academic year, makes it current and deactivates the old one', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let years = [YEARS[1]!];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'academic-years?*', () => envelope(years));
+  await mockApi(page, 'academic-years', (route) => {
+    record(route.request());
+    years = [YEARS[0]!, ...years];
+    return envelope(YEARS[0]);
+  });
+  await mockApi(page, 'academic-years/y27/make-current', (route) => {
+    record(route.request());
+    years = years.map((year) => ({ ...year, isCurrent: year.id === 'y27' }));
+    return envelope(years[0]);
+  });
+  await mockApi(page, 'academic-years/y26', (route) => {
+    record(route.request());
+    years = years.filter((year) => year.id !== 'y26');
+    return envelope(null);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Academic years' }).click();
+  await expect(page).toHaveTitle('Academic years · Bravynix ERP');
+  await expect(page.getByRole('table', { name: 'Academic years' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add academic year' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^Name/ }).fill('2027-2028 (provisional)');
+  await dialog.getByLabel(/^Starts on/).fill('2027-06-01');
+  await dialog.getByLabel(/^Ends on/).fill('2028-04-30');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Academic year saved')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Make current' }).click();
+  await expect(page.getByText('2027-2028 (provisional) is now the current year')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Academic year deactivated')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/academic-years',
+      method: 'POST',
+      body: {
+        institutionId: 'i1',
+        name: '2027-2028 (provisional)',
+        startDate: '2027-06-01',
+        endDate: '2028-04-30',
+      },
+    },
+    { url: '/v1/academic-years/y27/make-current', method: 'POST', body: { version: 1 } },
+    { url: '/v1/academic-years/y26', method: 'DELETE', body: null },
   ]);
 });

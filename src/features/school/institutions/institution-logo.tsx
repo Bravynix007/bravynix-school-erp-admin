@@ -1,11 +1,10 @@
 'use client';
 
 import { LogoSection } from '@/components/shell/logo-section';
-import { ErrorBanner } from '@/components/ui/error-banner';
-import { ApiError } from '@/lib/api/api-error';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
-import { logoErrorMessage } from '../errors';
+import { WriteFailed } from '../write-failed';
+import { LOGO_ERRORS } from './errors';
 import type { Institution } from './types';
 import { useSetInstitutionLogo } from './use-institutions';
 
@@ -33,14 +32,7 @@ export function InstitutionLogo({ institution }: { institution: Institution }) {
           onFile: save,
           onRemove: () => save(null),
         }}
-        error={
-          setLogo.isError ? (
-            <ErrorBanner
-              message={logoErrorMessage(t, setLogo.error)}
-              code={setLogo.error instanceof ApiError ? setLogo.error.code : undefined}
-            />
-          ) : null
-        }
+        error={setLogo.isError ? <WriteFailed error={setLogo.error} words={LOGO_ERRORS} /> : null}
       />
       <p role="status" className="sr-only">
         {pending === 'upload' ? t('filesUploadingLogo') : ''}

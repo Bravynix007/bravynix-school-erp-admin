@@ -10,7 +10,8 @@ import type * as UploadFileModule from '@/lib/files/upload-file';
 import { ToastProvider } from '@/components/ui/toast';
 import { setLanguage } from '@/words/language';
 import { WordsProvider, type Translate } from '@/words/words';
-import { logoErrorMessage } from '../errors';
+import { ownErrorMessage } from '../errors';
+import { LOGO_ERRORS } from './errors';
 import { createSchoolMastersApi, type MasterList } from '../masters/masters-api';
 import { schoolNavigation } from '../school-navigation';
 import { InstitutionAddScreen } from './institution-add-screen';
@@ -414,7 +415,7 @@ describe('the logo', () => {
     ['FORBIDDEN', 'errorForbidden'],
   ])('has its own sentence for %s', (code, key) => {
     const words = ((word: string) => word) as unknown as Translate;
-    expect(logoErrorMessage(words, new ApiError(400, code, 'refused', null))).toBe(key);
+    expect(ownErrorMessage(words, new ApiError(400, code, 'refused', null), LOGO_ERRORS)).toBe(key);
   });
 });
 
