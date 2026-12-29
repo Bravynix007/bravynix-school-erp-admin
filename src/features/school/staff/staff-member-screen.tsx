@@ -18,6 +18,7 @@ import { SetupOnly } from '../setup-only';
 import { STAFF_ERRORS } from './errors';
 import { StaffDetails } from './staff-details';
 import { editStaffHref } from './staff-href';
+import { StaffIdentity } from './staff-identity';
 import { StaffAccessCard, StaffDeactivation } from './staff-manage';
 import { StaffPhoto } from './staff-photo';
 import type { StaffMember } from './types';
@@ -108,6 +109,7 @@ function Profile({
         {stale ? <RefreshFailed /> : null}
         {active ? <StaffPhoto member={member} /> : null}
         <StaffDetails member={member} />
+        <StaffIdentity member={member} />
         {/* A deactivated member's access is not changed (STF-06 and STF-07 are 404). */}
         {active ? <StaffAccessCard member={member} /> : null}
         <StaffDeactivation member={member} onClosed={keepFocus} />

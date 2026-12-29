@@ -347,6 +347,7 @@ const STAFF = {
   photoFileId: 'f9',
   designationId: 'd1',
   classCategoryId: 'cat1',
+  aadhaarMasked: 'XXXX XXXX 1234',
   mobile: { countryCode: '91', number: '9000000011' },
   alternateNumber: '9000000012',
   address: {

@@ -10,6 +10,7 @@
 export const WORD_LANGUAGES = ['en', 'hi', 'kn', 'te'] as const;
 
 export const APP_WORDS = [
+  'aadhaar',
   'aadhaarChange',
   'aadhaarClear',
   'aadhaarClearMessage',
@@ -157,6 +158,7 @@ export const APP_WORDS = [
   'enquiryStatusNotInterested',
   'enquiryStatusVisited',
   'errorAadhaarDuplicateInInstitution',
+  'errorAadhaarExists',
   'errorAadhaarInvalid',
   'errorAadhaarNotSet',
   'errorAccessBlocked',
@@ -413,6 +415,7 @@ export const APP_WORDS = [
   'homeTitle',
   'homeUpcomingEvents',
   'homeWeekAttendanceTitle',
+  'identityTitle',
   'importAddCorrect',
   'importAddStudents',
   'importAddingStudentsTitle',

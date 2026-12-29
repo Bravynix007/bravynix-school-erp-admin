@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
   deactivate: vi.fn(),
   block: vi.fn(),
   setPhoto: vi.fn(),
+  setAadhaar: vi.fn(),
+  revealAadhaar: vi.fn(),
 }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
 
@@ -488,6 +490,147 @@ describe('a staff profile', () => {
   });
 });
 
+describe('the staff member’s Aadhaar number', () => {
+  const masked = { aadhaarMasked: 'XXXX XXXX 1234' };
+  const type = (label: RegExp, value: string) =>
+    userEvent.type(within(dialog()).getByLabelText(label), value);
+
+  beforeEach(() => api.get.mockResolvedValue(member(masked)));
+
+  it('is shown masked, and set under the name the API gives it', async () => {
+    show('one');
+    await opened();
+    expect(screen.getByText('XXXX XXXX 1234')).toBeInTheDocument();
+    await press('Change number');
+    await type(/^Aadhaar number/, '2345 6789 0123');
+    await confirm('Save number');
+
+    expect(await screen.findByText('Aadhaar number saved')).toBeInTheDocument();
+    expect(api.setAadhaar).toHaveBeenCalledExactlyOnceWith('m1', '234567890123');
+  });
+
+  it('says when another record of the Society holds it', async () => {
+    api.setAadhaar.mockRejectedValue(refused(409, 'AADHAAR_EXISTS_IN_SOCIETY'));
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    expect(
+      await within(dialog()).findByText(
+        'This Aadhaar number is already recorded for someone in this Society.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [422, 'INVALID_AADHAAR', 'errorAadhaarInvalid'],
+    [404, 'NOT_FOUND', 'errorStaffNotFound'],
+  ] as const)('says %d %s in the words for it', async (status, code, key) => {
+    api.setAadhaar.mockRejectedValue(refused(status, code));
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    expect(await within(dialog()).findByText(inEnglish(key))).toBeInTheDocument();
+  });
+
+  it('comes before the access card, with Deactivate last of all', async () => {
+    show('one');
+    await opened();
+    expect(screen.getByRole('link', { name: 'Edit staff' })).toHaveAttribute(
+      'href',
+      '/school/staff/edit?id=m1',
+    );
+    const [change, block, deactivate] = ['Change number', 'Block access', 'Deactivate'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    const before = (one: Node, other: Node) =>
+      (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(before(change!, block!)).toBe(true);
+    expect(before(block!, deactivate!)).toBe(true);
+  });
+
+  it('says a refusal of the number under its field', async () => {
+    api.setAadhaar.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'x', null, [
+        { field: 'aadhaar', code: 'INVALID_VALUE', message: 'Not a number we take.' },
+      ]),
+    );
+    show('one');
+    await opened();
+    await press('Change number');
+    await type(/^Aadhaar number/, '234567890123');
+    await confirm('Save number');
+
+    await waitFor(() =>
+      expect(within(dialog()).getByLabelText(/^Aadhaar number/)).toHaveAccessibleDescription(
+        /Not a number we take\./,
+      ),
+    );
+    expect(within(dialog()).queryByText(/VALIDATION_FAILED/)).not.toBeInTheDocument();
+  });
+
+  it('says that no number is held, when another cleared it', async () => {
+    api.revealAadhaar.mockRejectedValue(refused(404, 'NOT_SET'));
+    show('one');
+    await opened();
+    await press('Show full number');
+    await type(/^Reason/, 'Checking the record');
+    await confirm('Show number');
+
+    expect(await within(dialog()).findByText(inEnglish('errorAadhaarNotSet'))).toBeInTheDocument();
+  });
+
+  it('is cleared after asking', async () => {
+    show('one');
+    await opened();
+    await press('Clear number');
+    expect(dialog()).toHaveTextContent('Clear the Aadhaar number of Meera Nair?');
+    api.get.mockResolvedValue(member({ aadhaarMasked: null }));
+    await confirm('Clear number');
+
+    expect(await screen.findByText('Aadhaar number cleared')).toBeInTheDocument();
+    expect(api.setAadhaar).toHaveBeenCalledExactlyOnceWith('m1', null);
+    await screen.findByRole('button', { name: 'Set number' });
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Aadhaar number' }).parentElement).toHaveFocus(),
+    );
+  });
+
+  it('is shown whole for a reason, of a deactivated member too, who keeps it as it is', async () => {
+    api.get.mockResolvedValue(member({ ...masked, status: 0 }));
+    api.revealAadhaar.mockResolvedValue('234567890123');
+    show('one');
+    await opened();
+    expect(screen.queryByRole('link', { name: 'Edit staff' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change number' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear number' })).not.toBeInTheDocument();
+    await press('Show full number');
+    await type(/^Reason/, 'Needed for the transfer');
+    await confirm('Show number');
+
+    expect(await screen.findByText('2345 6789 0123')).toBeInTheDocument();
+    expect(api.revealAadhaar).toHaveBeenCalledExactlyOnceWith('m1', 'Needed for the transfer');
+    await confirm('Done');
+    await waitFor(() => expect(screen.queryByText('2345 6789 0123')).not.toBeInTheDocument());
+  });
+
+  it('says why it is not shown', async () => {
+    api.revealAadhaar.mockRejectedValue(refused(429, 'REVEAL_LIMIT'));
+    show('one');
+    await opened();
+    await press('Show full number');
+    await type(/^Reason/, 'Needed for the transfer');
+    await confirm('Show number');
+
+    expect(await within(dialog()).findByText(/today's limit of ten reveals/)).toBeInTheDocument();
+  });
+});
+
 describe('a teacher’s own record', () => {
   beforeEach(() => {
     signedIn.role = teacher;
@@ -583,6 +726,14 @@ describe('the staff API', () => {
     expect(data).toHaveBeenLastCalledWith('staff/m1/block', { method: 'POST' });
     await client.block('m1', false);
     expect(data).toHaveBeenLastCalledWith('staff/m1/unblock', { method: 'POST' });
+    await client.setAadhaar('m1', null);
+    expect(data).toHaveBeenLastCalledWith('staff/m1/identity', { method: 'PUT', body: { aadhaar: null } });
+    data.mockResolvedValueOnce({ value: '234567890123' });
+    await expect(client.revealAadhaar('m1', 'A good reason')).resolves.toBe('234567890123');
+    expect(data).toHaveBeenLastCalledWith('staff/m1/identity/reveal', {
+      method: 'POST',
+      body: { field: 'aadhaar', reason: 'A good reason' },
+    });
     await client.setPhoto('m1', null);
     expect(data).toHaveBeenLastCalledWith('staff/m1/photo', { method: 'PUT', body: { photoFileId: null } });
   });
