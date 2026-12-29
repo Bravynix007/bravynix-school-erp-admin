@@ -5,7 +5,7 @@ import { uploadDocument, uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
 import { staffApi, type StaffListQuery } from './staff-api';
 import type { NewStaff, StaffChange } from './staff-values';
-import type { StaffMember } from './types';
+import type { NewTeaching, StaffMember } from './types';
 
 export const STAFF_KEY = ['school', 'staff'] as const;
 /** The purpose of a staff member's photo (API design 15.2). */
@@ -127,6 +127,45 @@ export function useSetStaffSubjects(id: string) {
 /** STF-10. */
 export function useSetStaffInstitutions(id: string) {
   return useSavedChoices(id, (institutionIds) => staffApi.setInstitutions(id, institutionIds));
+}
+
+/** STF-09, for one year: the record shown takes the answer at once. */
+export function useSetClassTeacher(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { academicYearId: string; sectionId: string | null }) =>
+      staffApi.setClassTeacher(id, body),
+    onSuccess: (led, { academicYearId }) =>
+      queryClient.setQueryData<StaffMember>(oneKey(id), (member) => {
+        if (!member) return member;
+        const others = member.classTeachers.filter((one) => one.academicYearId !== academicYearId);
+        return { ...member, classTeachers: led ? [...others, led] : others };
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
+}
+
+/** ASG-01: what a member teaches in a year of their home Institution. */
+export function useTeaching(member: StaffMember, academicYearId: string) {
+  return useQuery({
+    queryKey: [...STAFF_KEY, 'teaching', member.id, academicYearId],
+    queryFn: () =>
+      staffApi.teaching({
+        institutionId: member.homeInstitutionId,
+        academicYearId,
+        staffMemberId: member.id,
+      }),
+  });
+}
+
+/** ASG-02. */
+export function useAssignTeaching() {
+  return useStaffWrite((body: NewTeaching) => staffApi.assignTeaching(body));
+}
+
+/** ASG-03. */
+export function useEndTeaching() {
+  return useStaffWrite((assignmentId: string) => staffApi.endTeaching(assignmentId));
 }
 
 /** STF-16: a file is sent and set, and `null` takes the photo off. */

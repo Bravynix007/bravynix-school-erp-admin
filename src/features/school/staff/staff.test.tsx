@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   removeDocument: vi.fn(),
   setSubjects: vi.fn(),
   setInstitutions: vi.fn(),
+  teaching: vi.fn(),
 }));
 vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
 
@@ -37,6 +38,11 @@ vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: inst
 
 const subjects = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../subjects/subjects-api', () => ({ subjectsApi: subjects }));
+
+// The class teacher and the teaching cards are tested on their own; here they find no academic years.
+const years = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../academic-years/academic-years-api', () => ({ academicYearsApi: years }));
+vi.mock('../classes/classes-api', () => ({ classesApi: { list: () => Promise.resolve([]) } }));
 
 const masters = vi.hoisted(() => vi.fn());
 vi.mock('../masters/masters-api', () => ({ schoolMastersApi: { list: masters } }));
@@ -141,6 +147,7 @@ beforeEach(() => {
   api.get.mockResolvedValue(member());
   api.documents.mockResolvedValue([]);
   subjects.list.mockResolvedValue([]);
+  years.list.mockResolvedValue([]);
 });
 
 describe('the staff list', () => {
