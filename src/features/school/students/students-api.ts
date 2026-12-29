@@ -3,9 +3,12 @@ import { getPage } from '@/lib/api/lists';
 import type { NewStudent, StudentChange } from './student-values';
 import type {
   ClassCorrection,
+  ClassPromotion,
   IdentityChange,
   LeavingReason,
   Move,
+  Promotion,
+  PromotionResult,
   Student,
   StudentFilter,
   StudentSummary,
@@ -19,12 +22,17 @@ export interface StudentListQuery extends StudentFilter {
   q: string;
 }
 
-/** STU-01 to STU-08 and STU-10 to STU-12. */
+/** STU-01 to STU-12 and PRM-01. */
 export function createStudentsApi(client: ApiClient = api) {
   const one = (id: string) => `students/${encodeURIComponent(id)}`;
   /** A write whose answer comes with the second looks the server asked for. */
-  async function written<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body: unknown) {
-    const envelope = await client.request<T>(path, { method, body });
+  async function written<T>(
+    path: string,
+    method: 'POST' | 'PATCH' | 'PUT',
+    body: unknown,
+    idempotencyKey?: string,
+  ) {
+    const envelope = await client.request<T>(path, { method, body, idempotencyKey });
     const meta = envelope.meta as { warnings?: string[] } | null;
     return { data: envelope.data!, warnings: meta?.warnings ?? [] };
   }
@@ -58,6 +66,9 @@ export function createStudentsApi(client: ApiClient = api) {
     move: (id: string, move: Move) => written<Student>(`${one(id)}/placement`, 'PATCH', move),
     correctClass: (id: string, correction: ClassCorrection) =>
       written<Student>(`${one(id)}/class`, 'PATCH', correction),
+    promote: (id: string, promotion: Promotion) => written<Student>(`${one(id)}/promote`, 'POST', promotion),
+    promoteClass: (promotion: ClassPromotion, idempotencyKey: string) =>
+      written<PromotionResult>('promotions', 'POST', promotion, idempotencyKey),
     deactivate: (id: string, reason: LeavingReason) =>
       client.data<unknown>(one(id), { method: 'DELETE', query: { reason } }),
   };

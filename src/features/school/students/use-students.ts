@@ -5,7 +5,16 @@ import { uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
 import type { NewStudent, StudentChange } from './student-values';
 import { studentsApi, type StudentListQuery } from './students-api';
-import type { ClassCorrection, IdentityChange, LeavingReason, Move, Student } from './types';
+import type {
+  ClassCorrection,
+  ClassPromotion,
+  IdentityChange,
+  LeavingReason,
+  Move,
+  Promotion,
+  PromotionResult,
+  Student,
+} from './types';
 
 const STUDENTS_KEY = ['school', 'students'] as const;
 const oneKey = (id: string) => [...STUDENTS_KEY, 'one', id] as const;
@@ -115,6 +124,29 @@ export function useMoveStudent(id: string) {
   return useStudentWrite(
     (change: { move: Move } | { correction: ClassCorrection }) =>
       'move' in change ? studentsApi.move(id, change.move) : studentsApi.correctClass(id, change.correction),
+    { placed: true },
+  );
+}
+
+/** What a promotion answers with, of one student or of a class. */
+export interface Promoted {
+  result: PromotionResult;
+  warnings: string[];
+}
+
+/** STU-09 for a student, PRM-01 for a class or section. */
+export function usePromote() {
+  return useStudentWrite(
+    async (
+      input: { id: string; promotion: Promotion } | { group: ClassPromotion; key: string },
+    ): Promise<Promoted> => {
+      if ('group' in input) {
+        const { data, warnings } = await studentsApi.promoteClass(input.group, input.key);
+        return { result: data, warnings };
+      }
+      const { warnings } = await studentsApi.promote(input.id, input.promotion);
+      return { result: { promotedCount: 1, skipped: [] }, warnings };
+    },
     { placed: true },
   );
 }

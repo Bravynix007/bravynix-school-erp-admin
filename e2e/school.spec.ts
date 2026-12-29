@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request, Route } from '@playwright/test';
 import { axeViolations, envelope, expect, failure, mockApi, test, pressSendCode, PNG } from './fixtures';
 
 /** The school pages: one sign-in for everyone, the role chooser, the frame and Profile (PRD 6.5). */
@@ -1253,6 +1253,87 @@ test('an Admin narrows the students and opens one', async ({ page }) => {
   await page.goBack();
   await expect(page.getByRole('searchbox')).toHaveValue('venkat');
   await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('c6');
+});
+
+/** How far the boxes of an open dialog scroll sideways; 0 when everything fits. */
+const dialogOverflow = (dialog: Locator) =>
+  dialog.evaluate((element) =>
+    Math.max(...[...element.querySelectorAll('div')].map((box) => box.scrollWidth - box.clientWidth)),
+  );
+
+test('an Admin promotes a class, and one student to the next year', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: [string, unknown, boolean][] = [];
+  const note = (route: Route) =>
+    sent.push([
+      new URL(route.request().url()).pathname,
+      route.request().postDataJSON(),
+      'idempotency-key' in route.request().headers(),
+    ]);
+  await mockApi(page, 'promotions', (route) => {
+    note(route);
+    return envelope({ promotedCount: 40, skipped: [{ studentId: 'x', reason: 'ALREADY_ENROLLED' }] });
+  });
+  // A student of the current year, so that the next one is offered.
+  const inThisYear = { ...PROFILE, placement: { ...PROFILE.placement, academicYearId: 'y26' } };
+  await mockApi(page, 'students/st1', () => envelope(inThisYear));
+  await mockApi(page, 'students/st1/promote', (route) => {
+    note(route);
+    return envelope(inThisYear);
+  });
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/school/students/');
+  const dialog = page.getByRole('dialog').first();
+  const question = page.getByRole('dialog').last();
+  const to = dialog.getByRole('group', { name: 'Promote to' });
+
+  await page.getByRole('button', { name: 'Promote a class' }).click();
+  await to.getByLabel(/^Section/).selectOption('s1');
+  expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Promote' }).click();
+  await question.getByRole('button', { name: 'Promote' }).click();
+  await expect(dialog).toContainText('40 students promoted to Vivekananda');
+  expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: 'Promote a class' })).toBeFocused();
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('button', { name: 'Promote', exact: true }).click();
+  await to.getByLabel(/^Section/).selectOption('s1');
+  await dialog.getByLabel('Roll number').fill('7');
+  expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
+  await dialog.getByRole('button', { name: 'Promote' }).click();
+  await expect(dialog).toContainText(' promoted to Vivekananda');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: 'Promote', exact: true })).toBeFocused();
+
+  expect(sent).toEqual([
+    [
+      '/v1/promotions',
+      {
+        institutionId: 'i1',
+        fromAcademicYearId: 'y26',
+        fromClassId: 'c6',
+        fromSectionId: null,
+        toAcademicYearId: 'y27',
+        toClassId: 'c11',
+        toSectionId: 's1',
+        keepRollNumbers: true,
+      },
+      true,
+    ],
+    [
+      '/v1/students/st1/promote',
+      { toAcademicYearId: 'y27', toClassId: 'c11', toSectionId: 's1', rollNumber: '7' },
+      false,
+    ],
+  ]);
 });
 
 test('an Admin adds a student with a photo, then edits them', async ({ page }) => {

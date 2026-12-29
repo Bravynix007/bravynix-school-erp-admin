@@ -91,6 +91,33 @@ export interface ClassCorrection {
   rollNumber?: string;
 }
 
+/** Where a promotion goes (API design 10.7): all three, or all three `null` to complete the final class. */
+export interface PromotionTarget {
+  toAcademicYearId: string | null;
+  toClassId: string | null;
+  toSectionId: string | null;
+}
+
+/** STU-09: one student, with a new roll number when theirs changes. */
+export interface Promotion extends PromotionTarget {
+  rollNumber?: string;
+}
+
+/** PRM-01: the students of a class, or of one section of it (`null` is every section). */
+export interface ClassPromotion extends PromotionTarget {
+  institutionId: string;
+  fromAcademicYearId: string;
+  fromClassId: string;
+  fromSectionId: string | null;
+  keepRollNumbers: boolean;
+}
+
+/** What a promotion did: how many moved on, and why each one left where they were was. */
+export interface PromotionResult {
+  promotedCount: number;
+  skipped: { studentId: string; reason: 'NOT_IN_SOURCE' | 'ALREADY_ENROLLED' }[];
+}
+
 /** STU-10: one identity number set, or cleared with `null`. */
 export type IdentityChange = { aadhaarNumber: string | null } | { birthCertificateNumber: string | null };
 
