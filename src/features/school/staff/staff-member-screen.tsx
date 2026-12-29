@@ -6,6 +6,7 @@ import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
+import { ROLE } from '@/lib/auth/me';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -16,6 +17,7 @@ import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { STAFF_ERRORS } from './errors';
+import { StaffInstitutions, StaffSubjects } from './staff-choices';
 import { StaffDetails } from './staff-details';
 import { StaffDocuments } from './staff-documents';
 import { editStaffHref } from './staff-href';
@@ -30,7 +32,11 @@ export function StaffMemberScreen() {
   const t = useWords();
   return (
     <SetupOnly>
-      {() => <ChosenRecord notFound={t('errorStaffNotFound')}>{(id) => <OneMember id={id} />}</ChosenRecord>}
+      {(role) => (
+        <ChosenRecord notFound={t('errorStaffNotFound')}>
+          {(id) => <OneMember id={id} owner={role.roleCode === ROLE.societyOwner} />}
+        </ChosenRecord>
+      )}
     </SetupOnly>
   );
 }
@@ -45,7 +51,14 @@ function StaffTrail({ name }: { name: string }) {
   );
 }
 
-function OneMember({ id }: { id: string }) {
+function OneMember({
+  id,
+  owner,
+}: {
+  id: string;
+  /** The Society Owner is signed in, who has parts of the page to themselves. */
+  owner: boolean;
+}) {
   const t = useWords();
   const query = useStaffMember(id);
   // One that the person no longer reaches is not shown from what was read before.
@@ -65,16 +78,18 @@ function OneMember({ id }: { id: string }) {
       </>
     );
   }
-  return <Profile member={query.data} stale={query.isError} />;
+  return <Profile member={query.data} stale={query.isError} owner={owner} />;
 }
 
 function Profile({
   member,
   stale,
+  owner,
 }: {
   member: StaffMember;
   /** Reading it again failed. */
   stale: boolean;
+  owner: boolean;
 }) {
   const t = useWords();
   const name = fullName(member);
@@ -111,6 +126,9 @@ function Profile({
         {active ? <StaffPhoto member={member} /> : null}
         <StaffDetails member={member} />
         <StaffIdentity member={member} />
+        {/* A deactivated member can be given nothing (STF-08 and STF-10 are 404). */}
+        {active ? <StaffSubjects member={member} /> : null}
+        {active && owner ? <StaffInstitutions member={member} /> : null}
         <StaffDocuments member={member} manage={active} />
         {/* A deactivated member's access is not changed (STF-06 and STF-07 are 404). */}
         {active ? <StaffAccessCard member={member} /> : null}

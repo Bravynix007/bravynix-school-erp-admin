@@ -109,6 +109,26 @@ export function useRemoveDocument() {
   return useStaffWrite((documentId: string) => staffApi.removeDocument(documentId));
 }
 
+/** A list of the member's saved on its own: the answer is the record as it now is, shown at once. */
+function useSavedChoices(id: string, write: (ids: string[]) => Promise<StaffMember>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSuccess: (member) => queryClient.setQueryData(oneKey(id), member),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
+}
+
+/** STF-08. */
+export function useSetStaffSubjects(id: string) {
+  return useSavedChoices(id, (subjectIds) => staffApi.setSubjects(id, subjectIds));
+}
+
+/** STF-10. */
+export function useSetStaffInstitutions(id: string) {
+  return useSavedChoices(id, (institutionIds) => staffApi.setInstitutions(id, institutionIds));
+}
+
 /** STF-16: a file is sent and set, and `null` takes the photo off. */
 export function useSetStaffPhoto(member: StaffMember) {
   return useStaffWrite(async (file: File | null) => {

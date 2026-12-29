@@ -11,7 +11,7 @@ export interface StaffListQuery {
   q: string;
 }
 
-/** STF-01 to STF-07, STF-11, STF-12, STF-14 to STF-16 and DOC-03. */
+/** STF-01 to STF-08, STF-10 to STF-12, STF-14 to STF-16 and DOC-03. */
 export function createStaffApi(client: ApiClient = api) {
   const one = (id: string) => `staff/${encodeURIComponent(id)}`;
   return {
@@ -35,6 +35,10 @@ export function createStaffApi(client: ApiClient = api) {
       client.data<StaffDocument>(`${one(id)}/documents`, { method: 'POST', body }),
     removeDocument: (documentId: string) =>
       client.data<unknown>(`documents/${encodeURIComponent(documentId)}`, { method: 'DELETE' }),
+    setSubjects: (id: string, subjectIds: string[]) =>
+      client.data<StaffMember>(`${one(id)}/subjects`, { method: 'PUT', body: { subjectIds } }),
+    setInstitutions: (id: string, institutionIds: string[]) =>
+      client.data<StaffMember>(`${one(id)}/institutions`, { method: 'PUT', body: { institutionIds } }),
     setPhoto: (id: string, photoFileId: string | null) =>
       client.data<StaffMember>(`${one(id)}/photo`, { method: 'PUT', body: { photoFileId } }),
   };
