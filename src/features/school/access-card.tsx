@@ -52,6 +52,8 @@ export function AccessCard({
         {change.error ? <WriteFailed error={change.error} words={errors} /> : null}
         <Button
           variant="secondary"
+          // The words are long in some languages.
+          wrap
           onClick={() => {
             change.reset();
             setAsked(!blocked);
