@@ -72,7 +72,7 @@ function Change({ points }: { points: number }) {
         <StatusChip
           tone={points > 0 ? 'success' : 'error'}
           label={t(points > 0 ? 'homeAttendanceUp' : 'homeAttendanceDown', { points: count })}
-          className="h-auto whitespace-normal"
+          wrap
         />
       </span>
       <span className="sr-only">
