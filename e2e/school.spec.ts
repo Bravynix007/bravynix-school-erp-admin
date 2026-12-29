@@ -1590,7 +1590,7 @@ test('an Admin keeps documents with a staff member', async ({ page }) => {
   const form = page.getByRole('form', { name: 'Add a document' });
   await form.getByRole('textbox', { name: /^Title/ }).fill('Experience letter');
   await form.getByRole('button', { name: 'Add document' }).click();
-  await expect(form.getByRole('button', { name: 'Choose a file' })).toBeFocused();
+  await expect(form.locator('button', { hasText: 'Choose a file' })).toBeFocused();
   expect(await axeViolations(page)).toEqual([]);
   await form
     .getByLabel('Choose a file')
