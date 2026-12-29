@@ -242,6 +242,38 @@ describe('one checklist', () => {
     await waitFor(() => expect(box('Count chairs')).not.toBeChecked());
   });
 
+  it.each([
+    ['ticked', () => api.setDone, () => box('Call the bus')],
+    [
+      'removed',
+      () => api.removePoint,
+      () => screen.getAllByRole('button', { name: inEnglish('checklistRemovePoint') })[1]!,
+    ],
+  ])('drops a point %s after it was removed elsewhere', async (_, call, control) => {
+    await openOne();
+    call().mockRejectedValue(refused(404, 'NOT_FOUND'));
+    api.get.mockResolvedValue(checklist([['Count chairs', true]]));
+    await userEvent.click(control());
+
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Call the bus' })).not.toBeInTheDocument(),
+    );
+    // The checklist is still there, and nothing says otherwise.
+    expect(screen.queryByText(inEnglish('errorChecklistNotFound'))).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('says the checklist is gone when a change finds it so', async () => {
+    await openOne();
+    api.markAllDone.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await userEvent.click(button('checklistMarkAllDone'));
+
+    expect(await screen.findByText(inEnglish('errorChecklistNotFound'))).toBeInTheDocument();
+    expect(noButton('checklistAddPoint')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
   it('removes a point, keeping the keyboard on the page', async () => {
     await openOne();
     await userEvent.click(screen.getAllByRole('button', { name: inEnglish('checklistRemovePoint') })[1]!);

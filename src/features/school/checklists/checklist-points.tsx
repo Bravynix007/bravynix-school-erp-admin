@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
+import { isGone } from '../gone';
 import { WriteFailed } from '../write-failed';
 import { checklistsApi } from './checklists-api';
 import { CHECKLIST_ERRORS } from './errors';
@@ -34,7 +35,10 @@ export function ChecklistPoints({ checklist, onAdd }: { checklist: Checklist; on
 
   return (
     <div ref={box} tabIndex={-1} className="flex flex-col gap-3 rounded-md">
-      {change.error ? <WriteFailed error={change.error} words={CHECKLIST_ERRORS} /> : null}
+      {/* One not found is a point removed elsewhere, which the read again drops: a checklist gone says so itself. */}
+      {change.error && !isGone(change.error) ? (
+        <WriteFailed error={change.error} words={CHECKLIST_ERRORS} />
+      ) : null}
       {checklist.items.length === 0 ? (
         <p className="text-body">{t('checklistNoPoints')}</p>
       ) : (
