@@ -1,6 +1,7 @@
 'use client';
 
 import { useQueries } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useClasses } from './classes/use-classes';
 import { sectionsQuery } from './sections/use-sections';
 
@@ -16,7 +17,9 @@ export const sectionName = (className: string, section: string) => `${className}
 
 /**
  * The classes of an Institution that have sections, and the sections of all of them, for the screens that pick a class
- * and a section (PRD 6.5). One read of the classes and one of each such class.
+ * and a section (PRD 6.5). One read of the classes and one of each such class. Once all have been read, a screen is
+ * not sent back to loading or to an error: a class added meanwhile gets its sections when their read arrives, and one
+ * whose read fails is offered without them.
  */
 export function useSectionOptions(institutionId: string) {
   const classes = useClasses(institutionId);
@@ -25,7 +28,11 @@ export function useSectionOptions(institutionId: string) {
     queries: withSections.map((schoolClass) => sectionsQuery(institutionId, schoolClass.id)),
   });
   const failed = [classes, ...sections].filter((query) => query.isError && !query.data);
-  const ready = classes.data !== undefined && sections.every((query) => query.data !== undefined);
+  const complete = classes.data !== undefined && sections.every((query) => query.data !== undefined);
+  // The Institution whose classes and sections have all been read.
+  const [readOf, setReadOf] = useState<string | null>(null);
+  if (complete && readOf !== institutionId) setReadOf(institutionId);
+  const ready = complete || (classes.data !== undefined && readOf === institutionId);
   return {
     classes: withSections.map(({ id, displayName }) => ({ id, name: displayName })),
     sections: withSections.flatMap((schoolClass, index) =>
@@ -35,9 +42,9 @@ export function useSectionOptions(institutionId: string) {
         name: sectionName(schoolClass.displayName, section.displayName),
       })),
     ),
-    /** Everything is read: a section that is not listed is no longer offered. */
+    /** Everything has been read: a section that is not listed is no longer offered. */
     ready,
-    error: failed[0]?.error ?? null,
+    error: ready ? null : (failed[0]?.error ?? null),
     retry: () => failed.forEach((query) => void query.refetch()),
   };
 }
