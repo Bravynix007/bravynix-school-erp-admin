@@ -10,6 +10,7 @@ import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
 import { ChosenInstitution } from './chosen-institution';
@@ -57,7 +58,7 @@ function OneInstitution({ id, owner }: { id: string; owner: boolean }) {
       </>
     );
   }
-  return <Details institution={query.data} owner={owner} />;
+  return <Details institution={query.data} owner={owner} stale={query.isError} />;
 }
 
 /** The rows of `entries` that have something to show. */
@@ -65,7 +66,16 @@ function given(entries: [label: string, value: ReactNode][]): KeyValueItem[] {
   return entries.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }
 
-function Details({ institution, owner }: { institution: Institution; owner: boolean }) {
+function Details({
+  institution,
+  owner,
+  stale,
+}: {
+  institution: Institution;
+  owner: boolean;
+  /** Reading it again failed. */
+  stale: boolean;
+}) {
   const t = useWords();
   const { address, phone } = institution;
   const code = (value: string | null) => (value ? <Mono>{value}</Mono> : null);
@@ -84,6 +94,7 @@ function Details({ institution, owner }: { institution: Institution; owner: bool
         }
       />
       <div className="flex max-w-3xl flex-col gap-4">
+        {stale ? <RefreshFailed /> : null}
         <Card>
           <InstitutionLogo institution={institution} />
           <KeyValueList
