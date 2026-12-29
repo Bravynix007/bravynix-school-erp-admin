@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { currentYearKey } from '../academic-years/use-academic-years';
 import { useListChange } from '../use-list-change';
 import { timeSlotsApi } from './time-slots-api';
 import type { TimeSlot, TimeSlotFields } from './types';
 
-const slotsKey = (institutionId: string) => ['school', 'time-slots', institutionId] as const;
+const slotsKey = (institutionId: string) => [...currentYearKey(institutionId), 'time-slots'] as const;
 
 export function useTimeSlots(institutionId: string) {
   return useQuery({
