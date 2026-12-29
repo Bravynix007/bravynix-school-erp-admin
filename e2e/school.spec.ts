@@ -1096,7 +1096,14 @@ for (const width of [320, 390]) {
     const account = await schoolApi(page);
     account.userType = 4;
     account.activeContext = teacher;
-    await mockApi(page, 'home?*', () => envelope(TEACHER_HOME));
+    // A section's name of 30 letters with nowhere to break them, on the My class card.
+    const card = TEACHER_HOME.attendanceCard;
+    await mockApi(page, 'home?*', () =>
+      envelope({
+        ...TEACHER_HOME,
+        attendanceCard: { ...card, section: { ...card.section, name: 'W'.repeat(30) } },
+      }),
+    );
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
     await page.goto('/school/home/');
