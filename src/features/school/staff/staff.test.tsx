@@ -512,7 +512,10 @@ describe('the staff member’s Aadhaar number', () => {
 
     expect(await screen.findByText('Aadhaar number cleared')).toBeInTheDocument();
     expect(api.setAadhaar).toHaveBeenCalledExactlyOnceWith('m1', null);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Set number' })).toHaveFocus());
+    await screen.findByRole('button', { name: 'Set number' });
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Aadhaar number' }).parentElement).toHaveFocus(),
+    );
   });
 
   it('is shown whole for a reason, of a deactivated member too, who keeps it as it is', async () => {
