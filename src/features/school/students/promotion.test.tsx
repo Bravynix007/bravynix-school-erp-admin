@@ -6,7 +6,7 @@ import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
-import { WordsProvider } from '@/words/words';
+import { inEnglish, WordsProvider } from '@/words/words';
 import { laterYears, likelyTarget } from './promotion';
 import { StudentScreen } from './student-screen';
 import { createStudentsApi } from './students-api';
@@ -278,6 +278,29 @@ describe('promoting one student', () => {
     await userEvent.click(await within(dialog()).findByRole('button', { name: 'Try again' }));
 
     expect(await within(dialog()).findByRole('group', { name: 'Promote to' })).toBeInTheDocument();
+    // The button that was pressed is gone: the keyboard stays in the dialog.
+    await waitFor(() => expect(dialog()).toContainElement(document.activeElement as HTMLElement));
+  });
+
+  it.each([
+    ['TARGET_YEAR_NOT_AFTER_SOURCE', 'errorPromotionYearNotAfter'],
+    ['TARGET_CLASS_BELOW_SOURCE', 'errorPromotionClassBelow'],
+    ['NOT_FINAL_CLASS', 'errorPromotionNotFinalClass'],
+    ['ALREADY_ENROLLED', 'errorPromotionAlreadyEnrolled'],
+    ['BATCH_TOO_LARGE', 'errorPromotionTooLarge'],
+    ['ROLL_NUMBER_TAKEN', 'errorRollNumberTaken'],
+    ['SECTION_NOT_IN_CLASS', 'errorSectionNotInClass'],
+    ['YEAR_NOT_ACTIVE', 'errorStudentYearNotActive'],
+    ['INACTIVE_SECTION', 'errorInactiveSection'],
+    ['NO_CURRENT_PLACEMENT', 'errorNoCurrentPlacement'],
+    ['NOT_FOUND', 'errorPromotionNotFound'],
+  ] as const)('says %s in the app’s words', async (code, word) => {
+    api.promote.mockRejectedValueOnce(refused(409, code));
+    await promoteOne();
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.click(submit());
+
+    expect(await banner()).toHaveTextContent(inEnglish(word));
   });
 });
 
@@ -357,6 +380,27 @@ describe('promoting a class', () => {
     expect(to(/^Academic year/)).toHaveValue('');
     await userEvent.selectOptions(to(/^Section/), 's6a');
     expect(submit()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('takes a new key for other choices after an answer that was lost', async () => {
+    api.promoteClass.mockRejectedValue(refused(0, 'NETWORK_ERROR'));
+    await promoteClass();
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    const attempt = async (times: number) => {
+      await userEvent.click(submit());
+      await press('Promote', question());
+      await waitFor(() => expect(api.promoteClass).toHaveBeenCalledTimes(times));
+      await waitFor(() => expect(submit()).not.toBeDisabled());
+    };
+
+    await attempt(1);
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Keep roll numbers' }));
+    await attempt(2);
+    await attempt(3);
+
+    const [first, second, third] = api.promoteClass.mock.calls.map((call) => call[1] as string);
+    expect(second).not.toBe(first);
+    expect(third).toBe(second);
   });
 
   it('repeats one attempt with its key, and takes a new one after a refusal', async () => {
