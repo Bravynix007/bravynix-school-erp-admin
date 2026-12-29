@@ -27,7 +27,7 @@ export function InlineAlert({
       className={cn('flex items-center gap-3 rounded-md px-4 py-3 text-body', style.box)}
     >
       {style.icon}
-      <div className="flex-1 text-ink">{children}</div>
+      <div className="min-w-0 flex-1 wrap-anywhere text-ink">{children}</div>
       {action}
     </div>
   );
