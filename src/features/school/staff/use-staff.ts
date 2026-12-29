@@ -63,6 +63,26 @@ export function useStaffAccess(id: string) {
   return useStaffWrite((block: boolean) => staffApi.block(id, block));
 }
 
+/** STF-11: the Aadhaar number, set or cleared with `null`. */
+export function useStaffAadhaar(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (number: string | null) => {
+      await staffApi.setAadhaar(id, number);
+      // One that another record holds is refused (409), never set with a note.
+      return { elsewhere: false };
+    },
+    // The number typed is let go of with the screen that asked.
+    gcTime: 0,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
+}
+
+/** STF-12. */
+export function useRevealStaffAadhaar(id: string) {
+  return useMutation({ mutationFn: (reason: string) => staffApi.revealAadhaar(id, reason), gcTime: 0 });
+}
+
 /** STF-16: a file is sent and set, and `null` takes the photo off. */
 export function useSetStaffPhoto(member: StaffMember) {
   return useStaffWrite(async (file: File | null) => {

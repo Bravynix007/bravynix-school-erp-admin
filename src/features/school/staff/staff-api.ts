@@ -11,7 +11,7 @@ export interface StaffListQuery {
   q: string;
 }
 
-/** STF-01 to STF-07 and STF-16. */
+/** STF-01 to STF-07, STF-11, STF-12 and STF-16. */
 export function createStaffApi(client: ApiClient = api) {
   const one = (id: string) => `staff/${encodeURIComponent(id)}`;
   return {
@@ -23,6 +23,13 @@ export function createStaffApi(client: ApiClient = api) {
     deactivate: (id: string) => client.data<unknown>(one(id), { method: 'DELETE' }),
     block: (id: string, block: boolean) =>
       client.data<StaffMember>(`${one(id)}/${block ? 'block' : 'unblock'}`, { method: 'POST' }),
+    setAadhaar: (id: string, aadhaar: string | null) =>
+      client.data<unknown>(`${one(id)}/identity`, { method: 'PUT', body: { aadhaar } }),
+    async revealAadhaar(id: string, reason: string) {
+      const body = { field: 'aadhaar', reason };
+      const path = `${one(id)}/identity/reveal`;
+      return (await client.data<{ value: string }>(path, { method: 'POST', body })).value;
+    },
     setPhoto: (id: string, photoFileId: string | null) =>
       client.data<StaffMember>(`${one(id)}/photo`, { method: 'PUT', body: { photoFileId } }),
   };

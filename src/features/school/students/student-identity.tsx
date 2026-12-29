@@ -3,9 +3,9 @@
 import { useWords } from '@/words/words';
 import { DetailCard } from '../details';
 import type { ErrorWords } from '../errors';
-import { IdentityNumber, type NumberKind } from '../identity-number';
+import { aadhaarKind, IdentityNumber, type NumberKind } from '../identity-number';
 import { fullName } from '../display-name';
-import { aadhaarDigits, typedText } from '../person-values';
+import { typedText } from '../person-values';
 import type { Student } from './types';
 import { useRevealAadhaar, useStudentNumber } from './use-students';
 
@@ -16,14 +16,6 @@ const IDENTITY_ERRORS: ErrorWords = {
   NOT_SET: 'errorAadhaarNotSet',
   REVEAL_LIMIT: 'errorRevealLimit',
   NOT_FOUND: 'errorStudentNotFound',
-};
-
-const AADHAAR: NumberKind = {
-  field: 'aadhaarNumber',
-  parse: aadhaarDigits,
-  // Twelve digits, typed in fours.
-  maxLength: 14,
-  inputMode: 'numeric',
 };
 
 const CERTIFICATE: NumberKind = {
@@ -60,7 +52,7 @@ export function StudentIdentity({ student }: { student: Student }) {
             invalid: t('aadhaarInvalid'),
             helper: t('aadhaarSetHelper'),
           }}
-          kind={AADHAAR}
+          kind={aadhaarKind('aadhaarNumber')}
           errors={IDENTITY_ERRORS}
           change={aadhaar}
           reveal={reveal}

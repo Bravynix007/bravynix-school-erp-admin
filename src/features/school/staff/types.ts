@@ -40,6 +40,8 @@ export interface StaffMember extends StaffSummary, PersonRecord {
   resignationDate: string | null;
   /** One of `EMPLOYMENT_TYPES`. */
   employmentType: number | null;
+  /** Absent for a teacher reading their own record. */
+  aadhaarMasked?: string | null;
   educations: Education[];
   emergencyContacts: EmergencyContact[];
   /** 1 active, 0 deactivated. */

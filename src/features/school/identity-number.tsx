@@ -14,6 +14,7 @@ import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import type { ErrorWords } from './errors';
+import { aadhaarDigits } from './person-values';
 import { SaveRefused } from './save-refused';
 import { useSchoolToast } from './toast';
 import { useSchoolForm } from './use-school-form';
@@ -50,6 +51,14 @@ export interface NumberKind {
   /** Whether the field starts with the number held: one shown whole can, a masked one cannot. */
   prefill?: boolean;
 }
+
+/** An Aadhaar number, under the name the API gives the field: twelve digits, typed in fours. */
+export const aadhaarKind = (field: string): NumberKind => ({
+  field,
+  parse: aadhaarDigits,
+  maxLength: 14,
+  inputMode: 'numeric',
+});
 
 export type NumberChange = UseMutationResult<{ elsewhere: boolean }, unknown, string | null>;
 export type NumberReveal = UseMutationResult<string, unknown, string>;
