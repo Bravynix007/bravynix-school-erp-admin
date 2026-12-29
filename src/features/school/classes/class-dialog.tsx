@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
@@ -13,7 +13,7 @@ import { SaveRefused } from '../save-refused';
 import { useSchoolToast } from '../toast';
 import { useSchoolForm } from '../use-school-form';
 import { CLASS_ERRORS, classFieldWords } from './errors';
-import { allowsStream, type ClassFields, type SchoolClass } from './types';
+import { allowsStream, type ClassChoice, type ClassFields, type SchoolClass } from './types';
 import { useClassChoices, useSaveClass } from './use-classes';
 
 /** The fields a refusal can name; one that names anything else is said above the buttons. */
@@ -35,6 +35,10 @@ export function ClassDialog({
   const toast = useSchoolToast();
   const save = useSaveClass(institutionId);
   const attempt = useGuardedWrite();
+  // Adding starts from the list of what can be added: nothing else is asked, and nothing sent, without one to pick.
+  const choices = useClassChoices(institutionId, !schoolClass);
+  const offered = choices.data?.length ? choices.data : null;
+  const ready = schoolClass !== undefined || offered !== null;
   const [fields, setFields] = useState<ClassFields>(() => ({
     choiceId: '',
     streamName: '',
@@ -82,6 +86,7 @@ export function ClassDialog({
     <FormDialog
       title={schoolClass ? t('classEditTitle') : t('classAddTitle')}
       submitLabel={t('classSave')}
+      submitDisabled={!ready}
       dismissLabel={t('cancel')}
       write={{ pending: save.isPending, error: null }}
       onClose={onClose}
@@ -90,9 +95,9 @@ export function ClassDialog({
       <div ref={body} className="flex flex-col gap-4">
         {schoolClass ? (
           <Summary schoolClass={schoolClass} />
-        ) : (
+        ) : offered ? (
           <ClassPicker
-            institutionId={institutionId}
+            choices={offered}
             value={fields.choiceId}
             error={form.errorOf('predefinedClassId')}
             onChoose={(id, stream) => {
@@ -100,24 +105,30 @@ export function ClassDialog({
               setChoiceOffersStream(stream);
             }}
           />
+        ) : (
+          <NoChoices read={choices} />
         )}
-        {choiceOffersStream ? (
-          <TextField
-            label={t('classStream')}
-            hint={t('classStreamHelper')}
-            maxLength={30}
-            {...field('streamName')}
-          />
+        {ready ? (
+          <>
+            {choiceOffersStream ? (
+              <TextField
+                label={t('classStream')}
+                hint={t('classStreamHelper')}
+                maxLength={30}
+                {...field('streamName')}
+              />
+            ) : null}
+            <TextField
+              label={t('classDisplayName')}
+              // Empty, a new class takes the predefined class's name and its stream.
+              placeholder={schoolClass ? undefined : t('classDisplayNameHint')}
+              requiredMark={schoolClass !== undefined}
+              maxLength={60}
+              {...field('displayName')}
+            />
+            <TextField label={t('classCode')} hint={t('classCodeHelper')} maxLength={50} {...field('code')} />
+          </>
         ) : null}
-        <TextField
-          label={t('classDisplayName')}
-          // Empty, a new class takes the predefined class's name and its stream.
-          placeholder={schoolClass ? undefined : t('classDisplayNameHint')}
-          requiredMark={schoolClass !== undefined}
-          maxLength={60}
-          {...field('displayName')}
-        />
-        <TextField label={t('classCode')} hint={t('classCodeHelper')} maxLength={50} {...field('code')} />
       </div>
       <SaveRefused
         error={form.error}
@@ -143,45 +154,55 @@ function Summary({ schoolClass }: { schoolClass: SchoolClass }) {
   );
 }
 
+/** Stands where the classes to pick from would: they are being read, could not be, or there are none. */
+function NoChoices({ read }: { read: ReturnType<typeof useClassChoices> }) {
+  const t = useWords();
+  if (read.isPending) return <CardsSkeleton />;
+  if (!read.data) {
+    return (
+      <ReadFailed
+        error={read.error}
+        notFound={t('errorInstitutionNotFound')}
+        onRetry={() => void read.refetch()}
+      />
+    );
+  }
+  return <p className="text-body">{t('classBulkNone')}</p>;
+}
+
 /** The predefined classes the Institution can add, under their categories. */
 function ClassPicker({
-  institutionId,
+  choices,
   value,
   error,
   onChoose,
 }: {
-  institutionId: string;
+  choices: ClassChoice[];
   value: string;
   error?: string;
   onChoose: (id: string, offersStream: boolean) => void;
 }) {
   const t = useWords();
-  const choices = useClassChoices(institutionId);
-  if (choices.isPending) return <CardsSkeleton />;
-  if (!choices.data) {
-    return (
-      <ReadFailed
-        error={choices.error}
-        notFound={t('errorInstitutionNotFound')}
-        onRetry={() => void choices.refetch()}
-      />
-    );
-  }
-  if (choices.data.length === 0) return <p className="text-body">{t('classBulkNone')}</p>;
+  const select = useRef<HTMLSelectElement>(null);
+  // The list can arrive after the dialog has opened, with the keyboard already on Cancel.
+  useEffect(() => {
+    select.current?.focus();
+  }, []);
   return (
     <Select
+      ref={select}
       label={t('classPredefined')}
       requiredMark
       placeholder={t('classChooseOne')}
       value={value}
       error={error}
-      options={choices.data.map((choice) => ({
+      options={choices.map((choice) => ({
         value: choice.id,
         label: choice.name,
         group: choice.category.name,
       }))}
       onChange={(event) => {
-        const chosen = choices.data.find((choice) => choice.id === event.target.value);
+        const chosen = choices.find((choice) => choice.id === event.target.value);
         onChoose(event.target.value, chosen !== undefined && allowsStream(chosen));
       }}
     />
