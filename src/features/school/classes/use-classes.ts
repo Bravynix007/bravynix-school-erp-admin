@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useListChange } from '../use-list-change';
 import { classChoices } from './class-choices';
 import { classesApi } from './classes-api';
@@ -17,10 +17,10 @@ export function useClasses(institutionId: string) {
 }
 
 /** Asked afresh each time: a category may have been ticked on the Institution since. */
-export function useClassChoices(institutionId: string) {
+export function useClassChoices(institutionId: string, wanted = true) {
   return useQuery({
     queryKey: [...classesKey(institutionId), 'choices'],
-    queryFn: () => classChoices(institutionId),
+    queryFn: wanted ? () => classChoices(institutionId) : skipToken,
     refetchOnMount: 'always',
   });
 }
