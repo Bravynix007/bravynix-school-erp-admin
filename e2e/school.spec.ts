@@ -67,6 +67,31 @@ const YEARS = [
     version: 3,
   },
 ];
+/** Exams of the current year: one with a name as long as it may be and nowhere to break it, its datesheet out. */
+const EXAMS = [
+  {
+    id: 'x1',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    name: 'Halfyearlyexamination'.repeat(5).slice(0, 100),
+    examType: 5,
+    startDate: '2026-10-05',
+    endDate: '2026-10-14',
+    datesheetPublishedAt: '2026-09-01T04:30:00.000Z',
+    version: 2,
+  },
+  {
+    id: 'x2',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    name: 'Unit test 1',
+    examType: 1,
+    startDate: '2026-07-20',
+    endDate: '2026-07-22',
+    datesheetPublishedAt: null,
+    version: 1,
+  },
+];
 const PERIODS = [
   {
     id: 'p1',
@@ -668,6 +693,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'timetable/entries?*', () => envelope(TIMETABLE));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
+  await mockApi(page, 'exams?*', () => envelope(EXAMS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1288,6 +1314,7 @@ const SCHOOL_PAGES = {
     'period-timings',
     'subjects',
     'grade-bands',
+    'exams',
     'fee-receipt',
     'classes',
     'classes/sections?institution=i1&class=c11',
@@ -1399,6 +1426,10 @@ for (const [width, height] of [
           // A register is measured with its roll.
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
+          }
+          // Exams are measured with their rows.
+          if (path === 'exams') {
+            await expect(page.getByRole('main').getByRole('table')).toBeVisible();
           }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
@@ -1922,6 +1953,93 @@ test('an Admin adds a grade band after being told what is wrong, and deactivates
       body: { institutionId: 'i1', name: 'A1', minPercentage: 91, maxPercentage: 100 },
     },
     { url: '/v1/grade-bands/a1', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin adds an exam, renames it and deactivates it', async ({ page }) => {
+  // What a phone on its side shows: the dialog has to scroll.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let exams: typeof EXAMS = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'exams?*', () => envelope(exams));
+  await mockApi(page, 'exams', (route) => {
+    record(route.request());
+    exams = [EXAMS[1]!];
+    return envelope(EXAMS[1]);
+  });
+  await mockApi(page, 'exams/x2', (route) => {
+    record(route.request());
+    exams = route.request().method() === 'DELETE' ? [] : [{ ...EXAMS[1]!, name: 'Unit test one' }];
+    return envelope(exams[0] ?? null);
+  });
+
+  await page.goto('/school/exams/');
+  await expect(page).toHaveTitle('Exams · Bravynix ERP');
+  await expect(page.getByText('No exams yet')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Academic year' })).toHaveValue('y26');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add exam' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: /^Exam name/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('This field is required.')).toHaveCount(4);
+  await expect(dialog.getByRole('textbox', { name: /^Exam name/ })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.type('Unit test 1');
+  await dialog.getByRole('combobox', { name: /^Kind of exam/ }).selectOption('1');
+  await dialog.getByLabel(/^First day/).fill('2026-07-20');
+  await dialog.getByLabel(/^Last day/).fill('2026-07-22');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Exam saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: '20-07-2026 to 22-07-2026' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByRole('textbox', { name: /^Exam name/ }).fill('Unit test one');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: 'Unit test one' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Exam deactivated')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add exam' })).toBeFocused();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/exams',
+      method: 'POST',
+      body: {
+        institutionId: 'i1',
+        academicYearId: 'y26',
+        name: 'Unit test 1',
+        examType: 1,
+        startDate: '2026-07-20',
+        endDate: '2026-07-22',
+      },
+    },
+    {
+      url: '/v1/exams/x2',
+      method: 'PATCH',
+      body: {
+        version: 1,
+        name: 'Unit test one',
+        examType: 1,
+        startDate: '2026-07-20',
+        endDate: '2026-07-22',
+      },
+    },
+    { url: '/v1/exams/x2', method: 'DELETE', body: null },
   ]);
 });
 
