@@ -1,8 +1,9 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/api-error';
 import { useWords } from '@/words/words';
@@ -66,6 +67,32 @@ export function NoInstitution({ query }: { query: ReturnType<typeof useInstituti
 }
 
 /**
+ * Stands in for the page after the Institution on screen left the list while the person was working in it. Nothing
+ * takes its place by itself: its buttons would be where the other one's were.
+ */
+function InstitutionLost({ list, onChoose }: { list: InstitutionSummary[]; onChoose: (id: string) => void }) {
+  const t = useWords();
+  const box = useRef<HTMLDivElement>(null);
+  // The control that had focus went with the page.
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
+      <InlineAlert tone="error">{t('errorInstitutionNotFound')}</InlineAlert>
+      {list.length > 0 ? (
+        <Select
+          label={t('institutionTitle')}
+          placeholder={t('institutionSwitchTitle')}
+          value=""
+          onChange={(event) => onChoose(event.target.value)}
+          options={list.map((item) => ({ value: item.id, label: item.name }))}
+          className="max-w-md"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * The body of a setup page that works on one Institution, under the switcher. The body starts afresh for each, so
  * nothing read or typed for one is shown for another.
  */
@@ -77,6 +104,22 @@ export function InstitutionScope({
   children: (institution: InstitutionSummary) => ReactNode;
 }) {
   const { query, selected, choose } = useChosenInstitution(societyId);
+  const [onScreen, setOnScreen] = useState<string>();
+  const lost =
+    onScreen !== undefined && query.data !== undefined && !query.data.some((item) => item.id === onScreen);
+  if (!lost && selected && selected.id !== onScreen) setOnScreen(selected.id);
+
+  if (lost) {
+    return (
+      <InstitutionLost
+        list={query.data ?? []}
+        onChoose={(id) => {
+          choose(id);
+          setOnScreen(id);
+        }}
+      />
+    );
+  }
   if (!selected) return <NoInstitution query={query} />;
   return (
     <div className="flex flex-col gap-4">

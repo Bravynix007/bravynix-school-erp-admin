@@ -104,6 +104,11 @@ const fill = async (name: string, start: string, end: string) => {
     if (value) await userEvent.type(field(label), value);
   }
 };
+/** The list to pick another Institution from, which holds none until the person does. */
+async function unchosen() {
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Institution' })).toHaveValue(''));
+  return screen.getByRole('combobox', { name: 'Institution' });
+}
 const save = () => userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
 
 beforeEach(() => {
@@ -207,7 +212,7 @@ describe('the list', () => {
     expect(screen.getByText('30-04-2027')).toHaveClass('whitespace-nowrap');
   });
 
-  it('says an Institution the person no longer reaches was not found, and drops it', async () => {
+  it('says an Institution the person no longer reaches was not found, and waits for another to be picked', async () => {
     institutions
       .mockResolvedValueOnce([school('i1', 'High School'), school('i2', 'College')])
       .mockResolvedValue([school('i2', 'College')]);
@@ -216,9 +221,35 @@ describe('the list', () => {
       return [next];
     });
     show();
+    const choice = await unchosen();
+    expect(screen.getByText('This Institution could not be found.', { exact: false })).toBeVisible();
+    expect(api.list).not.toHaveBeenCalledWith('i2');
+
+    await userEvent.selectOptions(choice, 'i2');
     expect(await screen.findByText('2027-2028')).toBeInTheDocument();
     expect(screen.getByText('College')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('This Institution could not be found.', { exact: false }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('never moves to another Institution by itself when the one worked on is deactivated', async () => {
+    institutions
+      .mockResolvedValueOnce([school('i1', 'High School'), school('i2', 'College')])
+      .mockResolvedValue([school('i2', 'College')]);
+    api.list.mockResolvedValueOnce([year()]).mockRejectedValue(refused(404, 'NOT_FOUND'));
+    api.update.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await listed();
+    await press('2026-2027', 'Edit');
+    await save();
+
+    const choice = await unchosen();
+    expect(screen.getByText('This Institution could not be found.', { exact: false })).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add academic year' })).not.toBeInTheDocument();
+    expect(document.activeElement).toContainElement(choice);
   });
 
   it('says it was not found where it is still listed, over what was read before', async () => {

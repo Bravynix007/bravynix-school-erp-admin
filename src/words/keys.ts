@@ -255,6 +255,7 @@ export const APP_WORDS = [
   'institutionReload',
   'institutionSave',
   'institutionSaved',
+  'institutionSwitchTitle',
   'institutionTelephone',
   'institutionTitle',
   'institutionsEmptyMessage',
