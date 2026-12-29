@@ -118,6 +118,12 @@ const field = (label: string) =>
   screen.getByRole<HTMLInputElement>('textbox', { name: (text) => text.startsWith(label) });
 const dialog = () => within(screen.getByRole('dialog'));
 const inDialog = (name: Word) => dialog().getByRole('button', { name: inEnglish(name) });
+/** Both presses before the button can show that it is busy. */
+const pressTwice = (control: HTMLElement) =>
+  act(() => {
+    control.click();
+    control.click();
+  });
 const openOne = async (points?: [string, boolean][]) => {
   api.get.mockResolvedValue(checklist(points));
   const client = open('/school/checklists/view?id=c1', ChecklistScreen);
@@ -268,8 +274,7 @@ describe('one checklist', () => {
     await userEvent.type(point, 'Buy tape');
     expect(point).not.toHaveAccessibleDescription();
 
-    fireEvent.click(inDialog('checklistPointAdd'));
-    fireEvent.click(inDialog('checklistPointAdd'));
+    pressTwice(inDialog('checklistPointAdd'));
     await waitFor(() => expect(api.addPoint).toHaveBeenCalled());
     expect(api.addPoint).toHaveBeenCalledTimes(1);
   });
@@ -611,8 +616,7 @@ describe('adding a checklist', () => {
     await userEvent.type(title(), 'Annual Day');
     await userEvent.type(point(1), 'Sweep');
     api.create.mockReturnValue(new Promise(() => {}));
-    fireEvent.click(button('formSave'));
-    fireEvent.click(button('formSave'));
+    pressTwice(button('formSave'));
     await waitFor(() => expect(api.create).toHaveBeenCalled());
     expect(api.create).toHaveBeenCalledTimes(1);
   });
