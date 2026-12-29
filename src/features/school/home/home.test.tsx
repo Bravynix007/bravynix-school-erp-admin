@@ -320,6 +320,15 @@ describe('the Home of a teacher', () => {
     expect(within(section('Recent exam results')).getByText('Class average: 72.5%')).toBeInTheDocument();
   });
 
+  it('leads to their whole week, from the card and from the count of periods', async () => {
+    homeApi.home.mockResolvedValue(answer(teacherCards));
+    renderHome(me(teacher));
+
+    const week = await screen.findByRole('link', { name: "Full week: Today's timetable" });
+    expect(week).toHaveAttribute('href', '/school/timetable');
+    expect(screen.getByRole('link', { name: /Periods today/ })).toHaveAttribute('href', '/school/timetable');
+  });
+
   it('leads to the diary from the entries and from the count of those still to write', async () => {
     homeApi.home.mockResolvedValue(answer(teacherCards));
     renderHome(me(teacher));
@@ -555,6 +564,14 @@ describe('what the cards leave out or point out', () => {
     homeApi.home.mockResolvedValue(answer({ ...childCards, recentMarks: [{ ...marks!, isPassed: false }] }));
     renderHome(me(parent([child()])));
     expect(await screen.findByText('Failed')).toBeInTheDocument();
+  });
+
+  it('offers a parent no week, which they have no page for yet', async () => {
+    homeApi.home.mockResolvedValue(answer({ ...childCards, todayTimetable: teacherCards.todayTimetable }));
+    renderHome(me(parent([child()])));
+
+    await screen.findByRole('heading', { name: "Today's timetable" });
+    expect(screen.queryByRole('link', { name: /Full week/ })).not.toBeInTheDocument();
   });
 
   it('offers a parent no diary to open, which they have no page for yet', async () => {

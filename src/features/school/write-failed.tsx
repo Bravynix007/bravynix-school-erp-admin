@@ -11,17 +11,20 @@ import { ownErrorMessage, type ErrorWords } from './errors';
 export function WriteFailed({
   error,
   words = {},
+  message,
   action,
 }: {
   error: unknown;
   words?: ErrorWords;
+  /** In place of the code's words, for a sentence that names something of this refusal. */
+  message?: string;
   action?: ReactNode;
 }) {
   const t = useWords();
   return (
     <div ref={reveal}>
       <ErrorBanner
-        message={ownErrorMessage(t, error, words)}
+        message={message ?? ownErrorMessage(t, error, words)}
         code={error instanceof ApiError ? error.code : undefined}
         action={action}
       />

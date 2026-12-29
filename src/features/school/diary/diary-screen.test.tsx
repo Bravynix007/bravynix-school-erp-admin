@@ -632,6 +632,22 @@ describe('adding an entry', () => {
     await userEvent.click(dialog().getByRole('button', { name: inEnglish('retry') }));
 
     expect(await dialog().findByRole('option', { name: 'Science' })).toBeInTheDocument();
+    expect(field('diarySubject')).toHaveFocus();
+  });
+
+  it('keeps the keyboard in the form when Try again finds no subject', async () => {
+    api.subjects.mockRejectedValueOnce(ApiError.network(null));
+    api.subjects.mockResolvedValue([]);
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('diaryAdd') }));
+    await dialog().findByText(inEnglish('errorNetwork'));
+
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('retry') }));
+
+    await dialog().findByText(inEnglish('diaryNoSubjects'));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement),
+    );
   });
 });
 

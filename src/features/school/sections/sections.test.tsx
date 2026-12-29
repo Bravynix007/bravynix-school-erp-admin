@@ -223,6 +223,20 @@ describe('the list', () => {
   });
 });
 
+describe('a section’s week', () => {
+  it('is opened from its row', async () => {
+    address.query = 'institution=i1&class=c6';
+    api.list.mockResolvedValue([section()]);
+    show();
+    await listed();
+
+    const link = within(row('A')).getByRole('link', { name: 'Timetable' });
+    expect(link).toHaveAttribute('href', '/school/classes/timetable?institution=i1&class=c6&section=sa');
+    // The link of every row reads the same, so each says which section it is of.
+    expect(link).toHaveAccessibleDescription('A');
+  });
+});
+
 describe('adding a section', () => {
   it('offers only the sections the class does not have', async () => {
     api.create.mockResolvedValue(section());

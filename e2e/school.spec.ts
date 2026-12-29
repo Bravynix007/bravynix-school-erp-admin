@@ -500,6 +500,34 @@ const DIARY_ENTRY = {
   teacher: { id: 'm1', displayName: 'Chandrashekharaiah'.repeat(3) },
 };
 
+/** A week whose names are as long as they may be, with nowhere to break them. */
+const TIMETABLE = [
+  {
+    id: 't1',
+    sectionId: 's1',
+    sectionName: 'Saraswathi'.repeat(3),
+    className: 'Vivekananda'.repeat(6).slice(0, 60),
+    dayOfWeek: 1,
+    timeSlot: PERIODS[0]!,
+    isBreak: false,
+    subject: { id: 'm', name: SUBJECTS[1]!.name },
+    teacher: { id: 'm1', displayName: 'Chandrashekharaiah'.repeat(3) },
+    version: 1,
+  },
+  {
+    id: 't2',
+    sectionId: 's1',
+    sectionName: 'Saraswathi'.repeat(3),
+    className: 'Vivekananda'.repeat(6).slice(0, 60),
+    dayOfWeek: 1,
+    timeSlot: PERIODS[1]!,
+    isBreak: true,
+    subject: null,
+    teacher: null,
+    version: 1,
+  },
+];
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -558,6 +586,7 @@ async function schoolApi(page: Page) {
   }
   await mockApi(page, 'academic-years?*', () => envelope(YEARS));
   await mockApi(page, 'timetable/time-slots?*', () => envelope(PERIODS));
+  await mockApi(page, 'timetable/entries?*', () => envelope(TIMETABLE));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
@@ -818,6 +847,7 @@ const SCHOOL_PAGES = {
     'fee-receipt',
     'classes',
     'classes/sections?institution=i1&class=c11',
+    'classes/timetable?institution=i1&class=c11&section=s1',
   ],
   students: [
     'students',
@@ -841,6 +871,7 @@ const SCHOOL_PAGES = {
     'my-students/view/?id=st1',
     'my-students/attendance/?id=st1&month=2026-10',
     'my-details',
+    'timetable',
   ],
   daily: ['attendance', 'diary?section=s1'],
 };
@@ -906,6 +937,10 @@ for (const [width, height] of [
           // A register is measured with its roll.
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
+          }
+          // A week is measured with its lessons.
+          if (path.includes('timetable')) {
+            await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
           }
           // A diary is measured with its entry.
           if (path.startsWith('diary')) {
@@ -1717,6 +1752,10 @@ test('an Admin writes a diary entry, changes it and deletes it', async ({ page }
 
   await main.getByRole('button', { name: 'Add entry' }).click();
   const form = page.getByRole('dialog', { name: 'Add diary entry' });
+  await expect(form.getByLabel('Subject')).toBeFocused();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  await expect(form.getByLabel('Subject')).toBeFocused();
   await form.getByLabel('Subject').selectOption('sub1');
   await form.getByLabel('Description').fill('Fractions, page 12');
   expect(await axeViolations(page)).toEqual([]);
@@ -1738,6 +1777,81 @@ test('an Admin writes a diary entry, changes it and deletes it', async ({ page }
   expect(await axeViolations(page)).toEqual([]);
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(main.getByText('No diary entries')).toBeVisible();
+});
+
+test('an Admin adds a lesson to a section’s week, moves it and deletes it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T03:45:00Z'));
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'staff?*', () => ({
+    ...envelope([STAFF]),
+    meta: { page: 1, limit: 100, totalItems: 1, totalPages: 1 },
+  }));
+  let held: (typeof TIMETABLE)[number][] = [];
+  const sent: unknown[] = [];
+  await mockApi(page, 'timetable/entries?*', () => envelope(held));
+  await mockApi(
+    page,
+    'timetable/entries',
+    (route) => {
+      sent.push(route.request().postDataJSON());
+      held = [TIMETABLE[0]!];
+      return envelope(held[0]);
+    },
+    201,
+  );
+  await mockApi(page, 'timetable/entries/t1', (route) => {
+    if (route.request().method() === 'DELETE') {
+      held = [];
+      return envelope({ id: 't1', status: 0 });
+    }
+    sent.push(route.request().postDataJSON());
+    held = [{ ...TIMETABLE[0]!, version: 2, dayOfWeek: 2 }];
+    return envelope(held[0]);
+  });
+
+  await page.goto('/school/classes/sections/?institution=i1&class=c11');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Timetable' }).click();
+  await expect(main.getByText('No timetable yet')).toBeVisible();
+
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  const form = page.getByRole('dialog', { name: 'Add entry' });
+  // The keyboard starts on the first field, whether its choices are read after the form opens or were read before.
+  await expect(form.getByLabel('Day')).toBeFocused();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await main.getByRole('button', { name: 'Add entry' }).click();
+  await expect(form.getByLabel('Day')).toBeFocused();
+  await form.getByLabel('Day').selectOption('1');
+  await form.getByLabel('Period').selectOption('p1');
+  await form.getByLabel('Subject').selectOption('m');
+  await form.getByLabel('Teacher').selectOption('m1');
+  expect(await axeViolations(page)).toEqual([]);
+  await form.getByRole('button', { name: 'Save' }).click();
+  const monday = main.getByRole('region', { name: 'Monday' });
+  await expect(monday.getByRole('listitem')).toHaveCount(1);
+  await expect(monday).toHaveAttribute('aria-current', 'date');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await main.getByRole('button', { name: 'Edit: Monday, Period 1' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit entry' });
+  await edit.getByLabel('Day').selectOption('2');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(main.getByRole('region', { name: 'Tuesday' }).getByRole('listitem')).toHaveCount(1);
+
+  await main.getByRole('button', { name: 'Delete: Tuesday, Period 1' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete this entry?' });
+  expect(await axeViolations(page)).toEqual([]);
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(main.getByText('No timetable yet')).toBeVisible();
+
+  const lesson = { dayOfWeek: 1, timeSlotId: 'p1', isBreak: false, subjectId: 'm', staffMemberId: 'm1' };
+  expect(sent).toEqual([
+    { sectionId: 's1', ...lesson },
+    { version: 1, ...lesson, dayOfWeek: 2 },
+  ]);
 });
 
 test('a teacher opens one of their students, gives a star and takes it back', async ({ page }) => {

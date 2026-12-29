@@ -1,5 +1,5 @@
 import { api, type ApiClient } from '@/lib/api/client';
-import { getPage } from '@/lib/api/lists';
+import { allPages, getPage, LARGEST_PAGE } from '@/lib/api/lists';
 import type { NewStaff, StaffChange } from './staff-values';
 import type {
   ClassTeacher,
@@ -17,9 +17,6 @@ export interface StaffListQuery {
   /** Sent only from 2 characters: the API refuses shorter searches. */
   q: string;
 }
-
-/** The most entries one page of a list holds (API design 13.1). */
-const PAGE = 100;
 
 /** STF-01 to STF-12, STF-14 to STF-16, DOC-03 and ASG-01 to ASG-03. */
 export function createStaffApi(client: ApiClient = api) {
@@ -52,15 +49,10 @@ export function createStaffApi(client: ApiClient = api) {
     setClassTeacher: (id: string, body: { academicYearId: string; sectionId: string | null }) =>
       client.data<ClassTeacher | null>(`${one(id)}/class-teacher`, { method: 'PUT', body }),
     /** All a member teaches in a year: the list is read a page at a time. */
-    async teaching(query: { institutionId: string; academicYearId: string; staffMemberId: string }) {
-      const all: TeachingAssignment[] = [];
-      for (let page = 1; ; page += 1) {
-        const list = { ...query, page, limit: PAGE };
-        const { items, meta } = await getPage<TeachingAssignment>('teaching-assignments', list, client);
-        all.push(...items);
-        if (page >= meta.totalPages) return all;
-      }
-    },
+    teaching: (query: { institutionId: string; academicYearId: string; staffMemberId: string }) =>
+      allPages((page) =>
+        getPage<TeachingAssignment>('teaching-assignments', { ...query, page, limit: LARGEST_PAGE }, client),
+      ),
     assignTeaching: (body: NewTeaching) =>
       client.data<TeachingAssignment>('teaching-assignments', { method: 'POST', body }),
     endTeaching: (assignmentId: string) =>
