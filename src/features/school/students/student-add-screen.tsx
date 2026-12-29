@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -60,6 +61,11 @@ function AddStudent({ institutionId }: { institutionId: string }) {
   const save = useAddStudent();
   const oneAtATime = useOneAtATime();
 
+  // Once shown, the form stays with what is typed in it, though the last section be deactivated meanwhile.
+  const places = options.ready && (years.data?.length ?? 0) > 0 && options.sections.length > 0;
+  const [shown, setShown] = useState(false);
+  if (places && !shown) setShown(true);
+
   const error = gone ? years.error : (options.error ?? (years.data ? null : years.error));
   if (error) {
     return (
@@ -74,7 +80,7 @@ function AddStudent({ institutionId }: { institutionId: string }) {
     );
   }
   if (!years.data || !options.ready) return <CardsSkeleton />;
-  if (years.data.length === 0 || options.sections.length === 0) {
+  if (!places && !shown) {
     return <EmptyState title={t('studentFormNoPlacesTitle')} description={t('studentFormNoPlacesMessage')} />;
   }
   return (
@@ -84,7 +90,7 @@ function AddStudent({ institutionId }: { institutionId: string }) {
         years: years.data,
         classes: options.classes,
         sections: options.sections,
-        yearId: (years.data.find((year) => year.isCurrent) ?? years.data[0]!).id,
+        yearId: (years.data.find((year) => year.isCurrent) ?? years.data[0])?.id ?? '',
       }}
       saving={save.isPending}
       error={save.error}

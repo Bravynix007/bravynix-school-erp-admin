@@ -530,6 +530,55 @@ describe('adding a student', () => {
   });
 });
 
+describe('an add form that is open', () => {
+  const C7 = { id: 'c7', displayName: 'Class 7', sectionCount: 1 };
+  const name = () => screen.getAllByLabelText<HTMLInputElement>(/^First name/)[0]!;
+
+  /** A refused save, after which the classes and sections are read again and find what `change` says. */
+  async function refusedThen(change: () => void) {
+    api.create.mockRejectedValue(refused(409, 'ROLL_NUMBER_TAKEN'));
+    await addForm();
+    await fillRequired();
+    change();
+    await save();
+    await waitFor(() => expect(classes.list).toHaveBeenCalledTimes(2));
+    // What a read settles to is told to the screen on the next tick.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+  }
+
+  it('keeps what is typed while the sections of a class added meanwhile are read', async () => {
+    let arrive = () => {};
+    await refusedThen(() => {
+      classes.list.mockResolvedValue([C7]);
+      sections.list.mockImplementation(
+        () => new Promise((resolve) => (arrive = () => resolve([{ id: 's7a', displayName: 'A' }]))),
+      );
+    });
+
+    expect(name()).toHaveValue(' Asha ');
+    await act(async () => arrive());
+    expect(await within(field(/^Class/)).findByRole('option', { name: 'Class 7' })).toBeInTheDocument();
+    expect(name()).toHaveValue(' Asha ');
+  });
+
+  it('keeps it when those sections cannot be read', async () => {
+    await refusedThen(() => {
+      classes.list.mockResolvedValue([C7]);
+      sections.list.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    });
+
+    expect(name()).toHaveValue(' Asha ');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps it when the last section is gone', async () => {
+    await refusedThen(() => classes.list.mockResolvedValue([]));
+
+    expect(name()).toHaveValue(' Asha ');
+    expect(screen.queryByText('Set up a class first')).toBeNull();
+  });
+});
+
 describe('editing a student', () => {
   beforeEach(() => window.history.replaceState(null, '', '/school/students/edit?id=st1'));
   const form = async () => {
