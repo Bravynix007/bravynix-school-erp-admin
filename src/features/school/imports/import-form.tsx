@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { FileButton } from '@/components/ui/file-button';
 import { Select } from '@/components/ui/select';
@@ -138,6 +139,12 @@ function FilledFile({
   onFile: (file: File | null) => void;
 }) {
   const t = useWords();
+  // The button that stays: the other two go away with their own press, and leave it the keyboard.
+  const chooser = useRef<HTMLButtonElement>(null);
+  const press = (file: File | null) => {
+    onFile(file);
+    chooser.current?.focus();
+  };
   const again = mayPass(upload.error) ? upload.variables : undefined;
   // A file that will be refused again is not kept on the screen: the message says why.
   const file = upload.isPending || upload.data || again ? upload.variables : undefined;
@@ -150,6 +157,7 @@ function FilledFile({
       </p>
       <div className="flex flex-wrap gap-2">
         <FileButton
+          ref={chooser}
           variant="secondary"
           accept={['.csv', 'text/csv']}
           inputLabel={t('filesChooseCsv')}
@@ -159,7 +167,7 @@ function FilledFile({
           {file ? t('filesChangeDocument') : t('filesChooseCsv')}
         </FileButton>
         {file && !upload.isPending ? (
-          <Button variant="tertiary" disabled={disabled} onClick={() => onFile(null)}>
+          <Button variant="tertiary" disabled={disabled} onClick={() => press(null)}>
             {t('filesRemoveDocument')}
           </Button>
         ) : null}
@@ -178,7 +186,7 @@ function FilledFile({
           words={UPLOAD_ERRORS}
           action={
             again ? (
-              <Button variant="secondary" size="sm" onClick={() => onFile(again)}>
+              <Button variant="secondary" size="sm" onClick={() => press(again)}>
                 {t('retry')}
               </Button>
             ) : undefined

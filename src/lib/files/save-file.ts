@@ -5,6 +5,6 @@ export function saveFile(file: Blob, name: string): void {
   link.href = url;
   link.download = name;
   link.click();
-  // Let go of once the browser has had the click: some read the address after it.
-  window.setTimeout(() => URL.revokeObjectURL(url));
+  // Kept for a minute: some browsers read the address well after the click, and save nothing once it is gone.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

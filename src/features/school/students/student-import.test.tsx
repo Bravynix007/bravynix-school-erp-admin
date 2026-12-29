@@ -202,6 +202,8 @@ describe('the import form', () => {
     await banner();
     expect(screen.getByText('students.csv · 16 B')).toBeInTheDocument();
     await press('Try again');
+    // The button that was pressed is gone: the keyboard is on the one that stays.
+    expect(screen.getByRole('button', { name: 'Change file' })).toHaveFocus();
     await waitFor(() => expect(checkButton()).toBeEnabled());
     expect(upload).toHaveBeenCalledTimes(2);
     expect(noBanner()).toEqual([]);
@@ -219,6 +221,7 @@ describe('the import form', () => {
     await choose(csv());
     await waitFor(() => expect(checkButton()).toBeEnabled());
     await press('Remove file');
+    expect(screen.getByRole('button', { name: 'Choose CSV file' })).toHaveFocus();
     expect(checkButton()).toBeDisabled();
     expect(screen.getByText('A CSV file, up to 5 MB.')).toBeInTheDocument();
   });

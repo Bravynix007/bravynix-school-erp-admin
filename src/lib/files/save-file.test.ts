@@ -9,7 +9,7 @@ describe('saveFile', () => {
     vi.restoreAllMocks();
   });
 
-  it('clicks a link that downloads the file under its name, and then lets the address go', () => {
+  it('clicks a link that downloads the file under its name, and lets the address go a minute later', () => {
     vi.useFakeTimers();
     const made = vi.fn(() => 'blob:sample');
     const gone = vi.fn();
@@ -22,8 +22,10 @@ describe('saveFile', () => {
     saveFile(file, 'students-sample.csv');
     expect(made).toHaveBeenCalledWith(file);
     expect(clicked).toEqual([['blob:sample', 'students-sample.csv']]);
+    // A browser may read the address long after the click.
+    vi.advanceTimersByTime(59_000);
     expect(gone).not.toHaveBeenCalled();
-    vi.runAllTimers();
+    vi.advanceTimersByTime(1_000);
     expect(gone).toHaveBeenCalledWith('blob:sample');
   });
 });
