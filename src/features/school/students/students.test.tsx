@@ -278,7 +278,8 @@ describe('the list', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search name or ID' }), 'zz');
 
     expect(await screen.findByText('No students match "zz"')).toBeInTheDocument();
-    expect(asked()).toMatchObject({ q: 'zz', page: 1 });
+    // The sentence follows the box, so it can be there before the list is asked.
+    await waitFor(() => expect(asked()).toMatchObject({ q: 'zz', page: 1 }));
     expect(window.location.search).toContain('q=zz');
   });
 
