@@ -9,7 +9,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
-import { ApiError } from '@/lib/api/api-error';
 import { ROLE } from '@/lib/auth/me';
 import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
@@ -17,6 +16,7 @@ import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { DeactivateDialog } from '../deactivate-dialog';
 import { DetailCard, given } from '../details';
+import { isGone } from '../gone';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { StaffOnly } from '../setup-only';
@@ -82,8 +82,7 @@ function Event({ id, owner }: { id: string; owner: boolean }) {
   const query = useEvent(id);
   const [asked, setAsked] = useState<Asked>(null);
   // An event that was removed is not shown from what was read before.
-  const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
-  const read = gone ? undefined : query.data;
+  const read = isGone(query.error) ? undefined : query.data;
   // A dialog stays until it is closed, also when a refusal has shown that the person may no longer change the event:
   // it says why.
   const acting = read !== undefined && (read.canEdit || asked !== null);

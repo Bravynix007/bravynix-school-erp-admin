@@ -2,7 +2,7 @@
 
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError } from '@/lib/api/api-error';
+import { isGone } from './gone';
 
 /**
  * What a record's edit page starts its form from: a read made since the page opened, not an old copy whose save would
@@ -14,7 +14,7 @@ export function useEditRead<T>(query: UseQueryResult<T>) {
   const [reload, setReload] = useState(0);
   const [read, setRead] = useState(false);
   if (!read && query.isSuccess && query.isFetchedAfterMount) setRead(true);
-  const gone = query.error instanceof ApiError && query.error.code === 'NOT_FOUND';
+  const gone = isGone(query.error);
   // A new form replaces the Reload button that asked for it: the keyboard goes to its first field.
   const form = useRef<HTMLDivElement>(null);
   useEffect(() => {

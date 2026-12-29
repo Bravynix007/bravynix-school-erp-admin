@@ -2,18 +2,15 @@
 
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import { LinkButton } from '@/components/ui/link-button';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { ROLE } from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState, useWrittenQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
+import { CardList } from '../card-list';
 import { CardsSkeleton } from '../cards-skeleton';
 import { isMonth, MonthStepper } from '../month-calendar';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
 import { StaffOnly } from '../setup-only';
 import { EventRow } from './event-row';
 import { eventAddHref, eventHref } from './events-href';
@@ -85,31 +82,13 @@ function Month() {
 function List({ month, holidaysOnly }: { month: string; holidaysOnly: boolean }) {
   const t = useWords();
   const events = useEvents(month, holidaysOnly);
-  // Try again goes once the month is read.
-  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   return (
-    <div ref={box} tabIndex={-1} className="flex flex-col gap-3 rounded-md">
-      {events.data && events.isError ? <RefreshFailed /> : null}
-      {!events.data ? (
-        events.isError ? (
-          <ReadFailed error={events.error} onRetry={() => void events.refetch().then(rescue)} />
-        ) : (
-          <CardsSkeleton />
-        )
-      ) : events.data.length === 0 ? (
-        <EmptyState
-          title={t(holidaysOnly ? 'eventsEmptyHolidaysTitle' : 'eventsEmptyTitle')}
-          description={t('eventsEmptyMessage')}
-        />
-      ) : (
-        <ul className="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line bg-surface">
-          {events.data.map((event) => (
-            <li key={event.id} className="min-w-0">
-              <EventRow event={event} href={eventHref(event.id)} className="p-4" />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <CardList
+      list={events}
+      emptyTitle={t(holidaysOnly ? 'eventsEmptyHolidaysTitle' : 'eventsEmptyTitle')}
+      emptyMessage={t('eventsEmptyMessage')}
+    >
+      {(event) => <EventRow event={event} href={eventHref(event.id)} className="p-4" />}
+    </CardList>
   );
 }
