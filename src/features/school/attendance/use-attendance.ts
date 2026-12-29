@@ -1,10 +1,11 @@
 'use client';
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { ApiError } from '@/lib/api/api-error';
 import { attendanceApi } from './attendance-api';
-import { OUT_OF_DATE } from './marks';
-import type { MarkChange, NewRegister } from './types';
+import { OUT_OF_DATE, SECTION_GONE } from './marks';
+import type { Mark, MarkChange, NewRegister } from './types';
 
 /** Every write of a register, so that the pickers can wait while one is on its way. */
 const WRITE_KEY = ['school', 'attendance', 'write'] as const;
@@ -12,13 +13,20 @@ const WRITE_KEY = ['school', 'attendance', 'write'] as const;
 /** Every student's months and days, which a change to any register may have changed. */
 const STUDENT_KEY = ['school', 'attendance', 'student'] as const;
 
+const SECTIONS_KEY = ['school', 'attendance', 'sections'] as const;
+
+/** Under it, the marks of each roll that are not yet sent. */
+const KEPT_KEY = ['school', 'attendance', 'kept'] as const;
+
+const sectionGone = (error: unknown) => error instanceof ApiError && SECTION_GONE.has(error.code);
+
 const rosterKey = (sectionId: string, date: string) =>
   ['school', 'attendance', 'roster', sectionId, date] as const;
 
 /** ATT-09: the classes and sections of an Institution. */
 export function useAttendanceSections(institutionId: string) {
   return useQuery({
-    queryKey: ['school', 'attendance', 'sections', institutionId],
+    queryKey: [...SECTIONS_KEY, institutionId],
     queryFn: () => attendanceApi.sections(institutionId),
   });
 }
@@ -28,14 +36,41 @@ export function useAttendanceSections(institutionId: string) {
  * on screen were made over the roll they see.
  */
 export function useRoster(sectionId: string, date: string) {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const roster = useQuery({
     queryKey: rosterKey(sectionId, date),
     queryFn: () => attendanceApi.roster(sectionId, date),
     gcTime: 0,
     staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
+  const gone = sectionGone(roster.error);
+  useEffect(() => {
+    if (gone) void queryClient.invalidateQueries({ queryKey: SECTIONS_KEY });
+  }, [gone, roster.errorUpdatedAt, queryClient]);
+  return roster;
+}
+
+/** Marks that were set and not sent, and what the roll they were set over said. */
+export interface KeptMarks {
+  over: string;
+  marks: Record<string, Mark>;
+}
+
+/**
+ * Holds the marks of a roll while the person is at a student's page, as the app holds them under it. `kept` is what
+ * was held when the roll opened; it is taken once. Signing out clears it with everything else read.
+ */
+export function useKeptMarks(sectionId: string, date: string) {
+  const queryClient = useQueryClient();
+  const [kept] = useState(() => queryClient.getQueryData<KeptMarks>([...KEPT_KEY, sectionId, date]));
+  useEffect(() => {
+    queryClient.removeQueries({ queryKey: [...KEPT_KEY, sectionId, date] });
+  }, [queryClient, sectionId, date]);
+  const keep = (marks: KeptMarks) => {
+    queryClient.setQueryDefaults(KEPT_KEY, { gcTime: Infinity });
+    queryClient.setQueryData([...KEPT_KEY, sectionId, date], marks);
+  };
+  return { kept, keep };
 }
 
 /** ATT-07: a month (`YYYY-MM`) of a student. */
@@ -74,7 +109,10 @@ function useRegisterWrite<V, R>(sectionId: string, date: string, write: (variabl
     mutationKey: WRITE_KEY,
     mutationFn: write,
     onSuccess: readAgain,
-    onError: (error) => (error instanceof ApiError && OUT_OF_DATE.has(error.code) ? readAgain() : undefined),
+    onError: (error) =>
+      (error instanceof ApiError && OUT_OF_DATE.has(error.code)) || sectionGone(error)
+        ? readAgain()
+        : undefined,
   });
 }
 

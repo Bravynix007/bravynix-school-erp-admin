@@ -2,13 +2,15 @@
 
 import type { Route } from 'next';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { ROLE } from '@/lib/auth/me';
 import { addDays, todayIst } from '@/lib/format/date';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -138,15 +140,25 @@ function Day({ classes, ...rights }: Rights & { classes: AttendanceClass[] }) {
   );
   const [sectionId, setSectionId] = useUrlState('section', '');
   const [picked, setPicked] = useState('');
+  const holding = classes.find((one) => one.sections.some((section) => section.id === sectionId));
+  // The section chosen is no longer listed: it was closed, or a link names one of an earlier year. Nothing is put in
+  // its place by itself.
+  const missing = sectionId !== '' && !holding;
   const schoolClass =
-    classes.find((one) => one.classId === picked) ??
-    classes.find((one) => one.sections.some((section) => section.id === sectionId)) ??
-    only(classes);
-  const section =
-    schoolClass?.sections.find((one) => one.id === sectionId) ?? only(schoolClass?.sections ?? []);
+    classes.find((one) => one.classId === picked) ?? holding ?? (missing ? undefined : only(classes));
+  const section = missing
+    ? undefined
+    : (schoolClass?.sections.find((one) => one.id === sectionId) ?? only(schoolClass?.sections ?? []));
+  // The roll that had the keyboard goes with its section.
+  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
+  const listed = useRef(false);
+  useEffect(() => {
+    if (missing && listed.current) rescue();
+    listed.current = !missing;
+  }, [missing, rescue]);
   const dayError =
     day === ''
-      ? t('webDateIncomplete')
+      ? t('chooseDate')
       : day > today
         ? t('errorAttendanceFuture')
         : day < first
@@ -154,7 +166,8 @@ function Day({ classes, ...rights }: Rights & { classes: AttendanceClass[] }) {
           : undefined;
 
   return (
-    <>
+    <div ref={page} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
+      {missing ? <InlineAlert tone="error">{t('errorAttendanceNotFound')}</InlineAlert> : null}
       <div className="grid items-start gap-4 md:grid-cols-3">
         <Select
           label={t('studentClass')}
@@ -163,8 +176,10 @@ function Day({ classes, ...rights }: Rights & { classes: AttendanceClass[] }) {
           // No other choice is taken while a change is on its way: its answer belongs to the roll on screen.
           disabled={busy}
           onChange={(event) => {
+            const chosen = classes.find((one) => one.classId === event.target.value);
             setPicked(event.target.value);
-            setSectionId('');
+            // A class with one section has nothing more to choose; the address names it, to come back to.
+            setSectionId(only(chosen?.sections ?? [])?.id ?? '');
           }}
           options={classes.map((one) => ({ value: one.classId, label: one.className }))}
         />
@@ -191,6 +206,6 @@ function Day({ classes, ...rights }: Rights & { classes: AttendanceClass[] }) {
       ) : dayError ? null : (
         <RegisterRoll key={`${section.id}:${day}`} sectionId={section.id} day={day} {...rights} />
       )}
-    </>
+    </div>
   );
 }

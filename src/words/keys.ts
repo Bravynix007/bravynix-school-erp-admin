@@ -144,6 +144,7 @@ export const APP_WORDS = [
   'childNoClass',
   'childSwitchTitle',
   'choiceNone',
+  'chooseDate',
   'chooseRoleSubtitle',
   'chooseRoleTitle',
   'classAdd',

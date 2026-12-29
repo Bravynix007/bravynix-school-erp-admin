@@ -61,10 +61,14 @@ export const REGISTER_ERRORS: ErrorWords = {
   STUDENT_NOT_IN_SECTION: 'errorAttendanceNotInSection',
   VERSION_CONFLICT: 'errorAttendanceVersion',
   SESSION_VOIDED: 'errorAttendanceVoided',
+  REFERENCE_INACTIVE: 'errorReferenceInactive',
 };
 
 /** As for the roll, except that 403 to an action is a teacher correcting a register of an earlier year. */
 export const ACTION_ERRORS: ErrorWords = { ...REGISTER_ERRORS, FORBIDDEN: 'errorAttendanceOlderYear' };
+
+/** Refusals that say the section may no longer be one to choose: the list of them is read again. */
+export const SECTION_GONE = new Set(['NOT_FOUND', 'REFERENCE_INACTIVE']);
 
 /** Refusals that say the roll on screen is out of date: it is read again, and they are shown over it. */
 export const OUT_OF_DATE = new Set([
