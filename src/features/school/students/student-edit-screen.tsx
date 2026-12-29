@@ -4,14 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
-import { EmptyState } from '@/components/ui/empty-state';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
-import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { fullName } from '../display-name';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
+import { EditRecord } from '../edit-record';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { useEditRead } from '../use-edit-read';
@@ -35,8 +32,6 @@ function EditById({ id }: { id: string }) {
   const t = useWords();
   const query = useStudent(id, { readAgain: true });
   const { form, ...edit } = useEditRead(query);
-  // A deactivated student cannot be edited (STU-04 is 404).
-  const gone = edit.record?.status === 0;
   const name = query.data ? fullName(query.data) : undefined;
   return (
     <>
@@ -53,22 +48,16 @@ function EditById({ id }: { id: string }) {
           />
         }
       />
-      {gone ? (
-        <EmptyState title={t('errorStudentNotFound')} />
-      ) : edit.record ? (
-        <div ref={form} className="flex flex-col gap-4">
-          {query.isError ? <RefreshFailed /> : null}
-          <EditForm key={edit.key} student={edit.record} onReload={edit.startAgain} />
-        </div>
-      ) : query.isError ? (
-        <ReadFailed
-          error={query.error}
-          notFound={t('errorStudentNotFound')}
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
-        <CardsSkeleton />
-      )}
+      {/* A deactivated student cannot be edited (STU-04 is 404). */}
+      <EditRecord
+        query={query}
+        formRef={form}
+        edit={edit}
+        notFound={t('errorStudentNotFound')}
+        removed={(student) => student.status === 0}
+      >
+        {(student, reload) => <EditForm student={student} onReload={reload} />}
+      </EditRecord>
     </>
   );
 }

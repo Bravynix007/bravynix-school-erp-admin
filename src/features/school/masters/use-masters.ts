@@ -15,6 +15,17 @@ export function useMasterEntries(list: MasterList | null) {
   });
 }
 
+/** The country a form sends: the one chosen, or the only one there is while none has been (`undefined`). */
+export function useCountryChoice(chosen: string | null | undefined) {
+  const countries = useMasterEntries({ type: 'countries' });
+  const sole = countries.data?.length === 1 ? countries.data[0]!.id : null;
+  return {
+    /** A form is not sent before the countries are read: the place goes with the rest. */
+    ready: countries.data !== undefined,
+    countryId: chosen === undefined ? sole : chosen,
+  };
+}
+
 /** The places of an address as they are read out, "Bengaluru, Karnataka, India"; '' until their lists are read. */
 function usePlaceNames({
   countryId,

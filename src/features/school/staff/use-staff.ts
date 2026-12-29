@@ -4,11 +4,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { uploadPhoto } from '@/lib/files/upload-picture';
 import { CLASSES_KEY } from '../classes/use-classes';
 import { staffApi, type StaffListQuery } from './staff-api';
+import type { NewStaff, StaffChange } from './staff-values';
 import type { StaffMember } from './types';
 
 export const STAFF_KEY = ['school', 'staff'] as const;
 /** The purpose of a staff member's photo (API design 15.2). */
-const STAFF_PHOTO = 4;
+export const STAFF_PHOTO = 4;
 
 /** One page of the list; the page before it stays while the next is read. */
 export function useStaffList(query: StaffListQuery) {
@@ -19,18 +20,40 @@ export function useStaffList(query: StaffListQuery) {
   });
 }
 
-export function useStaffMember(id: string) {
-  return useQuery({ queryKey: [...STAFF_KEY, 'one', id], queryFn: () => staffApi.get(id) });
+const oneKey = (id: string) => [...STAFF_KEY, 'one', id] as const;
+
+/** `readAgain` asks the server on every visit, for a form that must start from what is stored. */
+export function useStaffMember(id: string, { readAgain = false } = {}) {
+  return useQuery({
+    queryKey: oneKey(id),
+    queryFn: () => staffApi.get(id),
+    refetchOnMount: readAgain ? 'always' : true,
+  });
 }
 
 /**
  * A change to one staff member. Everything is read again however it ends, since a refusal means what is shown is out
  * of date and a lost answer may have been a change made.
  */
-function useStaffWrite<V>(write: (input: V) => Promise<unknown>) {
+function useStaffWrite<V, R>(write: (input: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
+  });
+}
+
+/** STF-02. Everything is read again however it ends: the server may have made it and the answer been lost. */
+export function useAddStaff() {
+  return useStaffWrite((body: NewStaff) => staffApi.create(body));
+}
+
+/** STF-04: the saved record is shown at once, and the list is read again. */
+export function useChangeStaff(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StaffChange) => staffApi.update(id, body),
+    onSuccess: (member) => queryClient.setQueryData(oneKey(id), member),
     onSettled: () => queryClient.invalidateQueries({ queryKey: STAFF_KEY }),
   });
 }

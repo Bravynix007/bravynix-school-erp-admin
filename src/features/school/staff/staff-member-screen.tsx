@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { LinkButton } from '@/components/ui/link-button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
@@ -16,6 +17,7 @@ import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { STAFF_ERRORS } from './errors';
 import { StaffDetails } from './staff-details';
+import { editStaffHref } from './staff-href';
 import { StaffAccessCard, StaffDeactivation } from './staff-manage';
 import { StaffPhoto } from './staff-photo';
 import type { StaffMember } from './types';
@@ -85,6 +87,10 @@ function Profile({
   return (
     <>
       <PageHeader
+        // A deactivated record cannot be edited (STF-04 is 404).
+        actions={
+          active ? <LinkButton href={editStaffHref(member.id)}>{t('staffEditTitle')}</LinkButton> : undefined
+        }
         // An active member's photo has a card of its own below, where it is changed.
         leading={active ? undefined : <PersonAvatar name={name} photoFileId={member.photoFileId} size="lg" />}
         title={name}

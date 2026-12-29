@@ -5,7 +5,8 @@ import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { addDays, todayIst } from '@/lib/format/date';
 import { useWords } from '@/words/words';
-import { PlaceFields, type Place, type PlaceErrors } from './masters/place-fields';
+import { FormSection } from './form-section';
+import { PlaceFields, type Place } from './masters/place-fields';
 import { BLOOD_GROUPS, GENDERS, genderName } from './person-names';
 import type { PersonText } from './person-values';
 
@@ -14,6 +15,19 @@ export interface Bound {
   value: string;
   error: string | undefined;
   onChange: (event: { target: { value: string } }) => void;
+}
+
+/** Binds a form's text fields to its values; `name` is what the API calls a field, where it differs. */
+export function boundFields<V extends object>(
+  values: V,
+  change: (patch: Partial<V>, name: string) => void,
+  errorOf: (name: string) => string | undefined,
+) {
+  return (key: keyof V & string, name: string = key): Bound => ({
+    value: values[key] as string,
+    error: errorOf(name),
+    onChange: (event) => change({ [key]: event.target.value } as Partial<V>, name),
+  });
 }
 
 /** The name, gender, date of birth, blood group and nationality, as the forms of students and staff show them. */
@@ -52,36 +66,40 @@ export function PhoneFields({
   countryCode,
   number,
   alternate,
+  numberLabel,
 }: {
   countryCode: Bound;
   number: Bound;
   alternate: Bound;
+  /** Where the number is not called "Mobile". */
+  numberLabel?: string;
 }) {
   const t = useWords();
   return (
     <>
       <TextField label={t('phoneCountryCode')} inputMode="numeric" prefix="+" {...countryCode} />
-      <TextField label={t('personMobile')} type="tel" requiredMark {...number} />
+      <TextField label={numberLabel ?? t('personMobile')} type="tel" requiredMark {...number} />
       <TextField label={t('personAlternateNumber')} type="tel" {...alternate} />
     </>
   );
 }
 
-/** The address lines, the country, state and city, and the pincode. */
-export function AddressFields({
+/** The address of a person: its lines, the country, state and city, and the pincode. */
+export function AddressSection({
   field,
   place,
   onPlace,
-  errors,
+  errorOf,
 }: {
   field: (key: PersonText, name?: string) => Bound;
   place: Place;
-  onPlace: (next: Place, changed: keyof Place) => void;
-  errors: PlaceErrors;
+  /** `name` is what the API calls the part that changed. */
+  onPlace: (next: Place, name: string) => void;
+  errorOf: (name: string) => string | undefined;
 }) {
   const t = useWords();
   return (
-    <>
+    <FormSection title={t('personFormAddress')}>
       <TextField
         label={t('addressLine1')}
         className="sm:col-span-2"
@@ -94,7 +112,15 @@ export function AddressFields({
         autoComplete="off"
         {...field('line2', 'address.line2')}
       />
-      <PlaceFields value={place} onChange={onPlace} errors={errors} />
+      <PlaceFields
+        value={place}
+        onChange={(next, changed) => onPlace(next, `address.${changed}`)}
+        errors={{
+          countryId: errorOf('address.countryId'),
+          stateId: errorOf('address.stateId'),
+          cityId: errorOf('address.cityId'),
+        }}
+      />
       <TextField
         label={t('addressPincode')}
         inputMode="numeric"
@@ -102,6 +128,6 @@ export function AddressFields({
         inputClassName="font-mono"
         {...field('pincode', 'address.pincode')}
       />
-    </>
+    </FormSection>
   );
 }

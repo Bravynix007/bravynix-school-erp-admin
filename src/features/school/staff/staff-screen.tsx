@@ -1,11 +1,12 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import type { Column } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterBar } from '@/components/ui/filter-bar';
+import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { useListControls } from '@/lib/hooks/use-list-controls';
 import { useWords } from '@/words/words';
@@ -16,7 +17,7 @@ import { PAGE_SIZE, PagedTable } from '../paged-table';
 import { PersonNameCell } from '../person-name-cell';
 import { ReadFailed } from '../read-failed';
 import { SetupOnly } from '../setup-only';
-import { staffMemberHref } from './staff-href';
+import { newStaffHref, staffMemberHref } from './staff-href';
 import type { StaffSummary } from './types';
 import { useStaffList } from './use-staff';
 import { useStaffNames } from './use-staff-names';
@@ -46,6 +47,7 @@ export function StaffScreen() {
 function Staff({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
+  const address = useSearchParams();
   const controls = useListControls('name');
   const names = useStaffNames();
   const list = useStaffList({ institutionId, page: controls.page, limit: PAGE_SIZE, q: controls.q });
@@ -96,6 +98,11 @@ function Staff({ institutionId }: { institutionId: string }) {
   ];
   return (
     <>
+      {list.data ? (
+        <div>
+          <LinkButton href={newStaffHref(institutionId, address.toString())}>{t('staffAddTitle')}</LinkButton>
+        </div>
+      ) : null}
       <FilterBar
         searchLabel={t('staffSearchHint')}
         searchPlaceholder={t('staffSearchHint')}

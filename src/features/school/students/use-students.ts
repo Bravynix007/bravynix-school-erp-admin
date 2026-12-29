@@ -19,7 +19,7 @@ import type {
 export const STUDENTS_KEY = ['school', 'students'] as const;
 const oneKey = (id: string) => [...STUDENTS_KEY, 'one', id] as const;
 /** The purpose of a student's photo (API design 15.2). */
-const STUDENT_PHOTO = 3;
+export const STUDENT_PHOTO = 3;
 
 /** One page of the list; the page before it stays while the next is read. */
 export function useStudentList(query: StudentListQuery) {
@@ -70,13 +70,6 @@ export function useChangeStudent(id: string) {
     mutationFn: (body: StudentChange) => studentsApi.update(id, body),
     onSuccess: (student: Student) => queryClient.setQueryData(oneKey(id), student),
     onSettled: () => queryClient.invalidateQueries({ queryKey: STUDENTS_KEY }),
-  });
-}
-
-/** Sends a photo for a student of the Institution, and answers with the file's ID. */
-export function useStudentPhoto(institutionId: string) {
-  return useMutation({
-    mutationFn: (file: File) => uploadPhoto({ purpose: STUDENT_PHOTO, institutionId }, file),
   });
 }
 

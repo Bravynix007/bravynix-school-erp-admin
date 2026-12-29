@@ -1,27 +1,23 @@
 'use client';
 
 import type { Route } from 'next';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { PictureSection } from '@/components/shell/picture-section';
-import { Button } from '@/components/ui/button';
+import { useState, type FormEvent } from 'react';
 import { DateField } from '@/components/ui/date-field';
-import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
-import { ApiError } from '@/lib/api/api-error';
-import { onlyFields } from '@/lib/api/field-errors';
 import { halfTypedDates } from '@/lib/dom/half-typed';
-import { useFileLink } from '@/lib/files/use-file-link';
 import { useWords } from '@/words/words';
 import { fullName } from '../display-name';
-import { UPLOAD_ERRORS } from '../errors';
+import { FormEnd } from '../form-end';
+import { FormPhoto, usePhotoUpload } from '../form-photo';
+import { AddRow } from '../form-row';
 import { FormSection } from '../form-section';
-import { useMasterEntries } from '../masters/use-masters';
-import { AddressFields, PersonalFields, PhoneFields, type Bound } from '../person-fields';
+import { useCountryChoice } from '../masters/use-masters';
+import { AddressSection, boundFields, PersonalFields, PhoneFields } from '../person-fields';
 import type { PersonText } from '../person-values';
 import type { SectionChoice } from '../section-options';
+import { useFormRows } from '../use-form-rows';
 import { useSchoolForm } from '../use-school-form';
-import { WriteFailed } from '../write-failed';
 import { STUDENT_ERRORS } from './errors';
 import { GuardianFields } from './guardian-fields';
 import {
@@ -33,7 +29,7 @@ import {
   type StudentValues,
 } from './student-values';
 import type { Student } from './types';
-import { useStudentPhoto } from './use-students';
+import { STUDENT_PHOTO } from './use-students';
 
 /** The fields the form shows an error under, named as the API names them. */
 const FIELDS = [
@@ -75,6 +71,10 @@ const GUARDIAN_FIELDS = [
   'occupation',
 ];
 
+/** Exactly one of the guardians left is primary. */
+const onePrimary = (left: GuardianValues[]) =>
+  left.some((one) => one.isPrimary) ? left : left.map((one, index) => ({ ...one, isPrimary: index === 0 }));
+
 /** Where a new student can be placed. */
 export interface Placements {
   years: { id: string; name: string }[];
@@ -111,136 +111,49 @@ export function StudentForm({
 }) {
   const t = useWords();
   const [values, setValues] = useState(() => studentValues(existing, placements?.yearId));
-  const countries = useMasterEntries({ type: 'countries' });
-  // The rows the last save sent, in the order it sent them: the API names a row by its place in that order, and rows
-  // are added and removed afterwards.
-  const [sent, setSent] = useState<number[]>([]);
-  const [added, setAdded] = useState<number | null>(null);
-  const nextKey = useRef(1);
-  const addButton = useRef<HTMLButtonElement>(null);
   const { body, ...form } = useSchoolForm<HTMLFormElement>(saveError, {
     INVALID_AADHAAR: 'errorAadhaarInvalid',
   });
 
-  const photo = useStudentPhoto(institutionId);
-  const stored = useFileLink(existing?.photoFileId ?? null);
-  // The picture just chosen is shown from the file itself.
-  const [preview, setPreview] = useState<string>();
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
-
-  const sole = countries.data?.length === 1 ? countries.data[0]!.id : null;
-  const countryId = values.countryId === undefined ? sole : values.countryId;
+  const photo = usePhotoUpload(STUDENT_PHOTO, institutionId);
+  const { ready: placeReady, countryId } = useCountryChoice(values.countryId);
 
   const change = (patch: Partial<StudentValues>, ...fields: string[]) => {
     setValues((held) => ({ ...held, ...patch }));
     form.edit(...fields);
   };
-  const bound = (key: keyof StudentValues & string, name: string = key): Bound => ({
-    value: values[key] as string,
-    error: form.errorOf(name),
-    onChange: (event) => change({ [key]: event.target.value }, name),
-  });
+  const bound = boundFields<StudentValues>(values, change, form.errorOf);
   const person = (key: PersonText, name?: string) => bound(key, name);
 
-  const changeGuardian = (key: number, patch: Partial<GuardianValues>) =>
-    setValues((held) => ({
-      ...held,
-      guardians: held.guardians.map((one) => (one.key === key ? { ...one, ...patch } : one)),
-    }));
-  const guardianField =
-    (guardian: GuardianValues) =>
-    (key: keyof GuardianValues & string, name: string = key): Bound => {
-      const at = sent.indexOf(guardian.key);
-      const apiName = at < 0 ? undefined : `guardians[${at}].${name}`;
-      return {
-        value: guardian[key] as string,
-        // The API can refuse the phone as a whole; that is said under the number.
-        error: apiName
-          ? (form.errorOf(apiName) ??
-            (name === 'phone.number' ? form.errorOf(`guardians[${at}].phone`) : undefined))
-          : undefined,
-        onChange: (event) => {
-          changeGuardian(guardian.key, { [key]: event.target.value });
-          if (apiName) form.edit(apiName, `guardians[${at}].phone`);
-        },
-      };
-    };
-
-  // The button that calls this takes no press once there are as many as there may be.
-  const addGuardian = () => {
-    const key = nextKey.current++;
-    setAdded(key);
-    setValues((held) => ({ ...held, guardians: [...held.guardians, newGuardian(key)] }));
-  };
-  const removeGuardian = (key: number) => {
-    setValues((held) => {
-      const left = held.guardians.filter((one) => one.key !== key);
-      // Exactly one of those left is primary.
-      return {
-        ...held,
-        guardians: left.some((one) => one.isPrimary)
-          ? left
-          : left.map((one, index) => ({ ...one, isPrimary: index === 0 })),
-      };
-    });
-    // The button that was pressed goes with the row.
-    addButton.current?.focus();
-  };
+  const [guardians, addGuardian] = useFormRows<GuardianValues>({
+    list: 'guardians',
+    rows: values.guardians,
+    onChange: (next) => setValues((held) => ({ ...held, guardians: next(held.guardians) })),
+    form,
+  });
 
   function submit(event: FormEvent) {
     event.preventDefault();
     // The place is sent with the rest, and a photo on its way has no ID yet.
-    if (saving || !countries.data || photo.isPending) return;
-    setSent(values.guardians.map((one) => one.key));
+    if (saving || !placeReady || photo.isPending) return;
+    guardians.markSent();
     const halves = halfTypedDates(body.current, t('webDateIncomplete'));
     if (form.accept(studentProblems(t, values, !existing, halves))) onSave({ ...values, countryId });
   }
 
-  const shown = new Set([
-    ...FIELDS,
-    ...sent.flatMap((_, index) => GUARDIAN_FIELDS.map((name) => `guardians[${index}].${name}`)),
-  ]);
-  const picture = preview ?? stored;
+  const shown = new Set([...FIELDS, ...guardians.sentFields(GUARDIAN_FIELDS)]);
   const sections = placements?.sections.filter((section) => section.classId === values.classId) ?? [];
 
   return (
     <form ref={body} noValidate onSubmit={submit} className="flex max-w-3xl flex-col gap-4">
-      <div className="rounded-xl border border-line bg-surface p-6">
-        <PictureSection
-          name={fullName(values) || t('studentPhotoLabel')}
-          imageUrl={picture ?? null}
-          shape="circle"
-          heading={t('personFormPhoto')}
-          note={
-            photo.isPending
-              ? t('personUploadingWait')
-              : existing?.photoFileId && !values.photoFileId
-                ? t('personPhotoKept')
-                : t('studentPhotoLabel')
-          }
-          editing={{
-            inputLabel: t('studentPhotoLabel'),
-            chooseLabel: picture ? t('filesChangePhoto') : t('filesAddPhoto'),
-            removeLabel: t('filesRemovePhoto'),
-            pending: photo.isPending ? 'upload' : null,
-            onFile: (file) =>
-              photo.mutate(file, {
-                onSuccess: (id) => {
-                  change({ photoFileId: id });
-                  setPreview(URL.createObjectURL(file));
-                },
-              }),
-            // Only the one chosen here is taken off; a saved one is removed on the profile.
-            onRemove: values.photoFileId
-              ? () => {
-                  change({ photoFileId: null });
-                  setPreview(undefined);
-                }
-              : undefined,
-          }}
-          error={photo.isError ? <WriteFailed error={photo.error} words={UPLOAD_ERRORS} /> : null}
-        />
-      </div>
+      <FormPhoto
+        name={fullName(values)}
+        label={t('studentPhotoLabel')}
+        stored={existing?.photoFileId ?? null}
+        chosen={values.photoFileId}
+        upload={photo}
+        onChange={(photoFileId) => change({ photoFileId })}
+      />
 
       <FormSection title={t('personFormPersonal')}>
         <PersonalFields field={person} />
@@ -279,18 +192,12 @@ export function StudentForm({
         />
       </FormSection>
 
-      <FormSection title={t('personFormAddress')}>
-        <AddressFields
-          field={person}
-          place={{ countryId, stateId: values.stateId, cityId: values.cityId }}
-          onPlace={(place, changed) => change(place, `address.${changed}`)}
-          errors={{
-            countryId: form.errorOf('address.countryId'),
-            stateId: form.errorOf('address.stateId'),
-            cityId: form.errorOf('address.cityId'),
-          }}
-        />
-      </FormSection>
+      <AddressSection
+        field={person}
+        place={{ countryId, stateId: values.stateId, cityId: values.cityId }}
+        onPlace={change}
+        errorOf={form.errorOf}
+      />
 
       {placements ? (
         <>
@@ -336,28 +243,26 @@ export function StudentForm({
                 key={guardian.key}
                 number={index + 1}
                 guardian={guardian}
-                field={guardianField(guardian)}
-                takeFocus={guardian.key === added}
+                field={guardians.field(guardian)}
+                takeFocus={guardian.key === guardians.added}
                 onPrimary={() =>
                   setValues((held) => ({
                     ...held,
                     guardians: held.guardians.map((one) => ({ ...one, isPrimary: one.key === guardian.key })),
                   }))
                 }
-                onEmergency={(value) => changeGuardian(guardian.key, { isEmergencyContact: value })}
-                onRemove={values.guardians.length > 1 ? () => removeGuardian(guardian.key) : undefined}
+                onEmergency={(value) => guardians.change(guardian.key, { isEmergencyContact: value })}
+                onRemove={
+                  values.guardians.length > 1 ? () => guardians.remove(guardian.key, onePrimary) : undefined
+                }
               />
             ))}
-            <div className="sm:col-span-2">
-              <Button
-                ref={addButton}
-                variant="secondary"
-                aria-disabled={values.guardians.length >= MAX_GUARDIANS || undefined}
-                onClick={addGuardian}
-              >
-                {t('studentAddGuardian')}
-              </Button>
-            </div>
+            <AddRow
+              ref={addGuardian}
+              label={t('studentAddGuardian')}
+              full={values.guardians.length >= MAX_GUARDIANS}
+              onAdd={() => guardians.add((key) => newGuardian(key))}
+            />
           </FormSection>
 
           <FormSection title={t('studentFormIdentity')}>
@@ -379,36 +284,19 @@ export function StudentForm({
         </>
       ) : null}
 
-      {form.error && !onlyFields(form.error, shown) ? (
-        <WriteFailed
-          error={form.error}
-          words={{
-            ...STUDENT_ERRORS,
-            // On an edit the student was deactivated meanwhile: nothing else the save sends can be missing.
-            NOT_FOUND: existing ? 'errorStudentNotFound' : 'errorStudentFormNotFound',
-          }}
-          action={
-            onReload && form.error instanceof ApiError && form.error.code === 'VERSION_CONFLICT' ? (
-              <Button variant="secondary" size="sm" onClick={onReload}>
-                {t('institutionReload')}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : null}
-
-      <div className="flex flex-wrap justify-end gap-3">
-        <LinkButton href={cancelHref} variant="secondary">
-          {t('cancel')}
-        </LinkButton>
-        <Button
-          type="submit"
-          loading={saving}
-          aria-disabled={!countries.data || photo.isPending || undefined}
-        >
-          {t('formSave')}
-        </Button>
-      </div>
+      <FormEnd
+        error={form.error}
+        shown={shown}
+        words={{
+          ...STUDENT_ERRORS,
+          // On an edit the student was deactivated meanwhile: nothing else the save sends can be missing.
+          NOT_FOUND: existing ? 'errorStudentNotFound' : 'errorStudentFormNotFound',
+        }}
+        onReload={onReload}
+        cancelHref={cancelHref}
+        saving={saving}
+        notReady={!placeReady || photo.isPending}
+      />
     </form>
   );
 }
