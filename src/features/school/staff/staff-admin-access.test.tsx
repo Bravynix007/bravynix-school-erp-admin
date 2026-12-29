@@ -34,23 +34,26 @@ const adminsPage = (staffMemberIds: string[], totalPages = 1) => ({
 /** Which Institutions the server says they are an Admin of. */
 let admin: string[] = [];
 
-function Card() {
-  const query = useStaffMember('m1');
+function Card({ id }: { id: string }) {
+  const query = useStaffMember(id);
   return query.data ? <StaffAdminAccess member={query.data} /> : null;
 }
 
 function show() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const page = (id: string) => (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>
-          <Card />
+          <Card key={id} id={id} />
         </WordsProvider>
       </ToastProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(page('m1'));
   return {
+    /** Another member's profile, over what was read for the first. */
+    open: (id: string) => view.rerender(page(id)),
     // What a read settles to is told to the screen on the next tick.
     reread: () =>
       act(async () => {
@@ -182,6 +185,11 @@ describe('Admin access of a staff member', () => {
     await confirm(grant);
     await confirm(grant);
 
+    expect(within(dialog()).getByRole('button', { name: inEnglish('cancel') })).toBeDisabled();
+    expect(within(dialog()).getByRole('button', { name: new RegExp(grant) })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
     // The row's button and the question's both wait, and the other row asks nothing.
     const other = (await row(COLLEGE)).getByRole('button', { name: revoke, hidden: true });
     expect(other).toHaveAttribute('aria-disabled', 'true');
@@ -221,6 +229,20 @@ describe('Admin access of a staff member', () => {
     expect(screen.queryByText(inEnglish(word))).not.toBeInTheDocument();
   });
 
+  it('sends the same change again after it was refused', async () => {
+    institutions.grantAdmin.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await press(SCHOOL, grant);
+    await confirm(grant);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await press(SCHOOL, grant);
+    await confirm(grant);
+
+    expect(await screen.findByText(said('staffAdminGranted', SCHOOL))).toBeInTheDocument();
+    expect(institutions.grantAdmin).toHaveBeenCalledTimes(2);
+  });
+
   it('shows how things are when someone else took it away first', async () => {
     institutions.revokeAdmin.mockImplementation(async () => {
       admin = [];
@@ -244,8 +266,33 @@ describe('Admin access of a staff member', () => {
     await press(SCHOOL, grant);
     await confirm(grant);
 
-    expect(await screen.findByText(inEnglish('errorAdminNotAtInstitution'))).toBeInTheDocument();
+    const why = await screen.findByText(inEnglish('errorAdminNotAtInstitution'));
     expect(screen.queryByRole('listitem', { name: SCHOOL })).not.toBeInTheDocument();
+    // The keyboard stays on the card, not dropped to the page with the button that went.
+    await waitFor(() => expect(document.activeElement).toContainElement(why));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('reads nothing of Admins until the Institutions are known', async () => {
+    institutions.list.mockReturnValue(new Promise(() => {}));
+    show();
+
+    expect(await screen.findByRole('status', { name: inEnglish('loading') })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(screen.queryByRole('button', { name: inEnglish('retry') })).not.toBeInTheDocument();
+    expect(institutions.admins).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing read of one member on another’s profile', async () => {
+    const { open } = show();
+    await row(COLLEGE);
+    api.get.mockResolvedValue(member({ id: 'm2', institutionIds: ['i2'] }));
+    institutions.admins.mockReturnValue(new Promise(() => {}));
+
+    open('m2');
+
+    expect(await screen.findByRole('status', { name: inEnglish('loading') })).toBeInTheDocument();
+    expect(screen.queryByText(inEnglish('staffAdminIs'))).not.toBeInTheDocument();
   });
 
   it('reads again when their other Institutions change', async () => {
@@ -273,14 +320,17 @@ describe('Admin access of a staff member', () => {
     },
   );
 
-  it('keeps what was read, saying it may be out of date, when reading again fails', async () => {
-    const { reread } = show();
-    await row(COLLEGE);
-    institutions.admins.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+  it.each(['list', 'admins'] as const)(
+    'keeps what was read, saying it may be out of date, when the %s read fails again',
+    async (failing) => {
+      const { reread } = show();
+      await row(COLLEGE);
+      institutions[failing].mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
 
-    await reread();
+      await reread();
 
-    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
-    expect((await row(COLLEGE)).getByText(inEnglish('staffAdminIs'))).toBeInTheDocument();
-  });
+      expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+      expect((await row(COLLEGE)).getByText(inEnglish('staffAdminIs'))).toBeInTheDocument();
+    },
+  );
 });
