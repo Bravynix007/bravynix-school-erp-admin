@@ -2352,7 +2352,14 @@ test('an Admin promotes a class, and one student to the next year', async ({ pag
   const question = page.getByRole('dialog').last();
   const to = dialog.getByRole('group', { name: 'Promote to' });
 
-  await page.getByRole('button', { name: 'Promote a class' }).click();
+  // The keyboard starts on the first field, the second time too, when the choices are already read.
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Promote a class' }).click();
+    await expect(
+      dialog.getByRole('group', { name: 'Promote from' }).getByRole('combobox').first(),
+    ).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await to.getByLabel(/^Section/).selectOption('s1');
   expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
   expect(await axeViolations(page)).toEqual([]);
@@ -2365,7 +2372,11 @@ test('an Admin promotes a class, and one student to the next year', async ({ pag
   await expect(page.getByRole('button', { name: 'Promote a class' })).toBeFocused();
 
   await page.goto('/school/students/view/?id=st1');
-  await page.getByRole('button', { name: 'Promote', exact: true }).click();
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Promote', exact: true }).click();
+    await expect(to.getByRole('checkbox')).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await to.getByLabel(/^Section/).selectOption('s1');
   await dialog.getByLabel('Roll number').fill('7');
   expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
@@ -2524,7 +2535,12 @@ test('an Admin changes a student’s access, place and numbers, then deactivates
   await dialog.getByRole('button', { name: 'Block parent access' }).click();
   await expect(page.getByRole('button', { name: 'Restore parent access' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  // The keyboard starts on the first field, the second time too, when the classes are already read.
+  for (let time = 0; time < 2; time += 1) {
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(dialog.getByLabel(/^Class/)).toBeFocused();
+    if (time === 0) await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
   await dialog.getByLabel(/^Roll number/).fill('14');
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Save' }).click();
