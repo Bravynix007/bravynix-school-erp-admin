@@ -8,7 +8,6 @@ import { formatSchoolDate, todayIst } from '@/lib/format/date';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
-import { figure } from '../home/format';
 import { CalendarLegend, isMonth, MonthGrid, MonthStepper, type CalendarCell } from '../month-calendar';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
@@ -85,10 +84,11 @@ function Days({ data, month, onDay }: { data: StudentMonth; month: string; onDay
   const t = useWords();
   const word = (status: DayStatus) => t(DAY_STATUSES[status].word as 'attendanceMarkPresent');
   const byDate = new Map(data.days.map((day) => [day.date, day]));
+  // With the server's two decimals, as the app's calendar shows it.
   const rate = (percentage: number | null) =>
     percentage === null
       ? t('attendanceCalendarNoRate')
-      : t('attendanceCalendarRate', { percent: figure(percentage) });
+      : t('attendanceCalendarRate', { percent: String(percentage) });
 
   const cellOf = (date: string): CalendarCell => {
     const day: CalendarDay = byDate.get(date) ?? {

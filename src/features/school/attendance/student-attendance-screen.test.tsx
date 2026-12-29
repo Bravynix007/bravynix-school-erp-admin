@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
@@ -45,14 +45,14 @@ const october = (more: Partial<StudentMonth> = {}): StudentMonth => ({
   summary: {
     presentDays: 1,
     absentDays: 2,
-    lateDays: 0,
-    halfDays: 0,
-    leaveDays: 0,
-    holidays: 1,
+    lateDays: 3,
+    halfDays: 5,
+    leaveDays: 6,
+    holidays: 7,
     notMarkedDays: 4,
-    attendancePercentage: 33.3,
+    attendancePercentage: 81.65,
   },
-  yearToDate: { attendancePercentage: 90 },
+  yearToDate: { attendancePercentage: 99.96 },
   days: [
     day('2026-10-01', 'present'),
     day('2026-10-02', 'holiday', { holidayTitle: 'Gandhi Jayanti' }),
@@ -92,13 +92,24 @@ beforeEach(() => {
   api.day.mockResolvedValue(marked);
 });
 
-function show(screenOf: React.ReactNode = <StudentAttendanceScreen />) {
+function show(Screen: React.ComponentType = StudentAttendanceScreen) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={client}>
-      <WordsProvider>{screenOf}</WordsProvider>
-    </QueryClientProvider>,
+      <WordsProvider>
+        <Screen />
+      </WordsProvider>
+    </QueryClientProvider>
   );
+  // A new element each time, so the page reads the address again.
+  const view = render(tree());
+  return {
+    client,
+    /** As the page does after the address changes. */
+    again: () => view.rerender(tree()),
+    /** Everything shown is read again, as when the person comes back to the tab. */
+    reread: () => act(() => client.invalidateQueries()),
+  };
 }
 
 const dayName = (date: string, status: string) => inEnglish('attendanceCalendarDay', { date, status });
@@ -132,12 +143,16 @@ describe("a student's month", () => {
       gridColumnStart: '4',
     });
 
-    expect(screen.getByText(inEnglish('attendanceCalendarRate', { percent: '33.3' }))).toBeInTheDocument();
-    expect(screen.getByText(inEnglish('attendanceCalendarRate', { percent: '90' }))).toBeInTheDocument();
+    // To the two decimals the server sends, as in the app.
+    expect(screen.getByText(inEnglish('attendanceCalendarRate', { percent: '81.65' }))).toBeInTheDocument();
+    expect(screen.getByText(inEnglish('attendanceCalendarRate', { percent: '99.96' }))).toBeInTheDocument();
     for (const [status, days] of [
       ['attendanceMarkPresent', 1],
       ['attendanceMarkAbsent', 2],
-      ['attendanceHolidayUntitled', 1],
+      ['attendanceMarkLate', 3],
+      ['attendanceCalendarPartial', 5],
+      ['attendanceMarkLeave', 6],
+      ['attendanceHolidayUntitled', 7],
       ['attendanceCalendarNotMarked', 4],
     ] as const) {
       expect(
@@ -150,6 +165,18 @@ describe("a student's month", () => {
       '/school/students/view?id=st1',
     );
     expect(api.month).toHaveBeenCalledExactlyOnceWith('st1', '2026-10');
+  });
+
+  it('says a marked weekly off by its mark, and an unknown status as not marked', async () => {
+    api.month.mockResolvedValue(
+      october({
+        days: [day('2026-10-04', 'present', { isWeekend: true }), day('2026-10-07', 'excused' as DayStatus)],
+      }),
+    );
+    show();
+
+    expect(await dayButton('04-10-2026', 'attendanceMarkPresent')).toBeInTheDocument();
+    expect(shown(await dayButton('07-10-2026', 'attendanceCalendarNotMarked'))).toBe('7');
   });
 
   it('says so when no day was marked', async () => {
@@ -201,11 +228,51 @@ describe("a student's month", () => {
   it.each([
     [403, 'NOT_ASSIGNED', 'errorAttendanceCalendarNotAssigned'],
     [404, 'NOT_FOUND', 'errorAttendanceCalendarNotFound'],
-  ] as const)('says why the month is refused (%i %s)', async (status, code, words) => {
+  ] as const)('shows nothing read before once the month is refused (%i %s)', async (status, code, words) => {
+    const view = show();
+    await dayButton('01-10-2026', 'attendanceMarkPresent');
+
     api.month.mockRejectedValue(refused(status, code));
-    show();
+    await view.reread();
 
     expect(await screen.findByText(inEnglish(words))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /01-10-2026/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps a month that could not be read again, and says it may be out of date', async () => {
+    const view = show();
+    await dayButton('01-10-2026', 'attendanceMarkPresent');
+
+    api.month.mockRejectedValue(ApiError.network(null));
+    await view.reread();
+
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(await dayButton('01-10-2026', 'attendanceMarkPresent')).toBeInTheDocument();
+  });
+
+  it('shows nothing of a student once they are refused', async () => {
+    const view = show();
+    await dayButton('01-10-2026', 'attendanceMarkPresent');
+
+    students.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await view.reread();
+
+    expect(await screen.findByText(inEnglish('errorStudentProfileNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /01-10-2026/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Asha Rao')).not.toBeInTheDocument();
+  });
+
+  it('shows no month of the student looked at before', async () => {
+    const view = show();
+    await dayButton('01-10-2026', 'attendanceMarkPresent');
+
+    students.get.mockResolvedValue({ ...asha, id: 'st2', firstName: 'Ravi' });
+    api.month.mockReturnValue(new Promise(() => {}));
+    window.history.replaceState(null, '', '/school/students/attendance?id=st2&month=2026-10');
+    view.again();
+
+    await waitFor(() => expect(api.month).toHaveBeenLastCalledWith('st2', '2026-10'));
+    expect(screen.queryByRole('button', { name: /01-10-2026/ })).not.toBeInTheDocument();
   });
 
   it('reads the month again after a failure', async () => {
@@ -241,7 +308,7 @@ describe("a teacher's student", () => {
   });
 
   it('is read from their own sections, under My students', async () => {
-    show(<ClassroomAttendanceScreen />);
+    show(ClassroomAttendanceScreen);
 
     expect(await dayButton('01-10-2026', 'attendanceMarkPresent')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: inEnglish('classroomTitle') })).toHaveAttribute(
@@ -257,7 +324,7 @@ describe("a teacher's student", () => {
 
   it('says when the student is no longer theirs', async () => {
     students.getInClassroom.mockRejectedValue(refused(403, 'NOT_ASSIGNED'));
-    show(<ClassroomAttendanceScreen />);
+    show(ClassroomAttendanceScreen);
 
     expect(await screen.findByText(inEnglish('errorNotAssigned'))).toBeInTheDocument();
     expect(api.month).not.toHaveBeenCalled();
@@ -265,7 +332,7 @@ describe("a teacher's student", () => {
 
   it('is not a page of an Admin', () => {
     signedIn.roleCode = 3;
-    show(<ClassroomAttendanceScreen />);
+    show(ClassroomAttendanceScreen);
 
     expect(screen.getByText(inEnglish('errorForbidden'))).toBeInTheDocument();
   });
@@ -297,6 +364,54 @@ describe('a day', () => {
     await userEvent.click(dialog.getByRole('button', { name: inEnglish('webClose') }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await dayButton('03-10-2026', 'attendanceMarkAbsent')).toHaveFocus();
+  });
+
+  it('is kept by student and date, and read again when opened again', async () => {
+    const view = show();
+    const dialog = await open('03-10-2026', 'attendanceMarkAbsent');
+    await dialog.findByText('Meera Nair');
+    expect(view.client.getQueryData(['school', 'attendance', 'student', 'st1', '2026-10-03'])).toEqual(
+      marked,
+    );
+
+    await userEvent.click(dialog.getByRole('button', { name: inEnglish('webClose') }));
+    api.day.mockResolvedValue({ ...marked, markedBy: { displayName: 'Suresh Iyer' } });
+    const again = await open('03-10-2026', 'attendanceMarkAbsent');
+
+    expect(await again.findByText('Suresh Iyer')).toBeInTheDocument();
+    expect(api.day).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers no register for a day marked without a section', async () => {
+    api.day.mockResolvedValue({ ...marked, section: null });
+    show();
+
+    const dialog = await open('03-10-2026', 'attendanceMarkAbsent');
+
+    expect(await dialog.findByText('Meera Nair')).toBeInTheDocument();
+    expect(dialog.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('says nothing of a register for a day before the student was on the roll', async () => {
+    api.day.mockResolvedValue({ ...unmarked, ...day('2026-10-06', 'not_enrolled'), section: null });
+    show();
+
+    const dialog = await open('06-10-2026', 'attendanceCalendarNotEnrolled');
+
+    expect(await dialog.findByText(inEnglish('attendanceCalendarNotEnrolled'))).toBeInTheDocument();
+    expect(dialog.queryByText(inEnglish('attendanceDayNoRegister'))).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [403, 'NOT_ASSIGNED', 'errorAttendanceCalendarNotAssigned'],
+    [404, 'NOT_FOUND', 'errorAttendanceCalendarNotFound'],
+  ] as const)('says why the day is refused (%i %s)', async (status, code, words) => {
+    api.day.mockRejectedValue(refused(status, code));
+    show();
+
+    const dialog = await open('03-10-2026', 'attendanceMarkAbsent');
+
+    expect(await dialog.findByText(inEnglish(words))).toBeInTheDocument();
   });
 
   it('offers no register for a day without one', async () => {

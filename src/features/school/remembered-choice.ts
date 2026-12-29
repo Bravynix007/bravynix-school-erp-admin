@@ -25,17 +25,21 @@ export function useRememberedChoice<T>(
   asked: string | null = null,
 ): [T | undefined, (id: string) => void] {
   const storageKey = `school.${key}`;
-  const [chosen, setChosen] = useState(
-    () => asked ?? (typeof window === 'undefined' ? null : read(storageKey)),
-  );
-  const selected = options.find((option) => idOf(option) === chosen) ?? fallback;
+  // The IDs to look for, the first that is among the options winning: the one the address names, then the remembered one.
+  const [wanted, setWanted] = useState(() => [
+    asked,
+    typeof window === 'undefined' ? null : read(storageKey),
+  ]);
+  const selected =
+    wanted.map((id) => options.find((option) => idOf(option) === id)).find((found) => found !== undefined) ??
+    fallback;
   const choose = (id: string) => {
     try {
       window.sessionStorage.setItem(storageKey, id);
     } catch {
       /* storage blocked: the choice is not remembered */
     }
-    setChosen(id);
+    setWanted([id]);
   };
   return [selected, choose];
 }

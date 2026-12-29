@@ -514,20 +514,21 @@ describe('choosing what to mark', () => {
   );
 
   it.each([
-    ['i2', 'i2'],
-    ['gone', 'i1'],
+    ['i1', 'i1'],
+    ['gone', 'i2'],
   ])('opens at the Institution a link names (%s), and keeps the one chosen', async (named, opened) => {
     institutions.list.mockResolvedValue([
       { id: 'i1', name: 'Sri Vidya High School' },
       { id: 'i2', name: 'Sri Vidya College' },
     ]);
-    window.sessionStorage.setItem('school.institution.s1', 'i1');
+    // Not the first of the list, which an unreachable one must not be taken for.
+    window.sessionStorage.setItem('school.institution.s1', 'i2');
     window.history.replaceState(null, '', `/school/attendance?institution=${named}&section=s5a`);
     show();
 
     await screen.findByRole('group', { name: 'Asha Rao' });
     expect(api.sections).toHaveBeenCalledExactlyOnceWith(opened);
-    expect(window.sessionStorage.getItem('school.institution.s1')).toBe('i1');
+    expect(window.sessionStorage.getItem('school.institution.s1')).toBe('i2');
   });
 
   it.each([
