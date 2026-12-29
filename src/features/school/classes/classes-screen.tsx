@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
+import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import { InstitutionScope } from '../institutions/institution-switcher';
 import { RecordList } from '../record-list';
+import { sectionsHref } from '../sections/sections-href';
 import { SetupOnly } from '../setup-only';
 import { ClassBulkDialog } from './class-bulk-dialog';
 import { ClassDialog } from './class-dialog';
@@ -71,6 +73,16 @@ function Classes({ institutionId }: { institutionId: string }) {
           </Button>
         }
         editLabel={t('classEdit')}
+        actions={(schoolClass, named) => (
+          <LinkButton
+            href={sectionsHref(institutionId, schoolClass.id)}
+            variant="secondary"
+            size="sm"
+            aria-describedby={named['aria-describedby']}
+          >
+            {t('classOpenSections')}
+          </LinkButton>
+        )}
         form={(schoolClass, onClose) => (
           <ClassDialog institutionId={institutionId} schoolClass={schoolClass} onClose={onClose} />
         )}

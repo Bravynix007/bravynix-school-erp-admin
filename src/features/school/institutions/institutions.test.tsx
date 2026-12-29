@@ -151,6 +151,7 @@ const LISTS: Record<MasterList['type'], { id: string; name: string }[]> = {
     { id: 'cat3', name: 'Pre-primary' },
   ],
   'predefined-classes': [],
+  'predefined-sections': [],
   countries: [{ id: 'in', name: 'India' }],
   states: [
     { id: 'ka', name: 'Karnataka' },

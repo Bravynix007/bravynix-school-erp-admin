@@ -148,6 +148,18 @@ const CLASSES = [
     version: 1,
   },
 ];
+const SECTIONS = [
+  {
+    id: 's1',
+    classId: 'c11',
+    predefinedSection: { id: 'pa', code: 'A', name: 'A' },
+    // As long as a name may be, with nowhere to break it.
+    displayName: 'Saraswathi'.repeat(3),
+    capacity: 32767,
+    currentStudentCount: 1234,
+    version: 1,
+  },
+];
 const greeting = { firstName: 'Priya', date: '2026-12-28', logoUrl: null };
 const upcomingEvents = [
   {
@@ -275,6 +287,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
+  await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
   await mockApi(page, 'masters/class-categories', () => envelope([PRIMARY, PRE_UNIVERSITY]));
   await mockApi(page, 'masters/predefined-classes?*', (route) =>
     envelope(
@@ -431,6 +444,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Period timings',
     'Subjects',
     'Grade bands',
+    'Classes',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -526,6 +540,7 @@ for (const [width, height] of [
       'subjects',
       'grade-bands',
       'classes',
+      'classes/sections?institution=i1&class=c11',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -538,7 +553,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(8);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(9);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -1059,4 +1074,43 @@ test('an Admin adds classes one at a time and several at once', async ({ page })
       body: { institutionId: 'i1', classes: [{ predefinedClassId: 'p6' }, { predefinedClassId: 'p7' }] },
     },
   ]);
+});
+
+test('an Admin opens a class’s sections from the menu and adds one', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: unknown[] = [];
+  let sections: typeof SECTIONS = [];
+  await mockApi(page, 'classes/c6/sections', () => envelope(sections));
+  await mockApi(page, 'masters/predefined-sections', () => envelope([{ id: 'pa', name: 'A' }]));
+  await mockApi(page, 'sections', (route) => {
+    sent.push(route.request().postDataJSON());
+    sections = [{ ...SECTIONS[0]!, classId: 'c6', displayName: 'A', capacity: 40 }];
+    return envelope(sections[0]);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Classes' }).click();
+  await page
+    .getByRole('row', { name: /Class 6/ })
+    .getByRole('link', { name: 'Sections' })
+    .click();
+  await expect(page).toHaveTitle('Sections · Bravynix ERP');
+  await expect(page.getByText('Add the sections of Class 6, such as A and B.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Add section' }).click();
+  await dialog.getByRole('combobox', { name: /^Section/ }).selectOption('pa');
+  await dialog.getByRole('textbox', { name: /^Capacity/ }).fill('40');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Section saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: '40', exact: true })).toBeVisible();
+  expect(sent).toEqual([{ classId: 'c6', predefinedSectionId: 'pa', capacity: 40 }]);
+
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Classes' }).click();
+  await expect(page.getByRole('table', { name: 'Classes' })).toBeVisible();
 });

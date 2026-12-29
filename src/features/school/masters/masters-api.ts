@@ -12,6 +12,7 @@ export interface MasterEntry {
 export type MasterList =
   | { type: 'class-categories' }
   | { type: 'predefined-classes'; classCategoryId: string }
+  | { type: 'predefined-sections' }
   | { type: 'countries' }
   | { type: 'states'; countryId: string }
   | { type: 'cities'; stateId: string };
