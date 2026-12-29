@@ -10,6 +10,8 @@ const BOARDS: Record<number, WordKey> = {
   6: 'boardOther',
 };
 
+export const BOARD_CODES = Object.keys(BOARDS).map(Number);
+
 /** Null where none is set, or for a code this version does not know. */
 export function boardName(t: Translate, code: number | null): string | null {
   const key = code === null ? undefined : BOARDS[code];

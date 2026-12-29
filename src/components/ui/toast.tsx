@@ -23,6 +23,8 @@ export interface ToastAction {
 
 export interface ToastOptions {
   action?: ToastAction;
+  /** Names the close button, where the page is not in English. */
+  dismissLabel?: string;
 }
 
 interface ToastItem {
@@ -30,6 +32,7 @@ interface ToastItem {
   kind: 'success' | 'error';
   message: string;
   action?: ToastAction;
+  dismissLabel: string;
 }
 
 interface ToastApi {
@@ -93,7 +96,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         `Toast "${message}" was raised while a dialog is open; it will be inert. Use an ErrorBanner inside the dialog, or close it first.`,
       );
     }
-    const item: ToastItem = { id: next.current++, kind, message, action: options?.action };
+    const { action, dismissLabel = 'Dismiss' } = options ?? {};
+    const item: ToastItem = { id: next.current++, kind, message, action, dismissLabel };
     setItems((all) => {
       const next = [...all, item];
       // Over the cap, the oldest toast that can be lost goes: never an error, never an Undo.
@@ -216,7 +220,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
       ) : null}
       <button
         type="button"
-        aria-label="Dismiss"
+        aria-label={item.dismissLabel}
         onClick={leave}
         className="-mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-on-frame hover:text-on-primary"
       >

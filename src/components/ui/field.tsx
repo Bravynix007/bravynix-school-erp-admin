@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from 'react';
+import { useContext, useId, type ReactNode } from 'react';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { cn } from '@/lib/cn';
+import { RequiredLabel } from './required-label';
 
 /** Outline of every input box: the field border token reaches 3:1 on white (WCAG 1.4.11). */
 export function fieldBox(error?: string): string {
@@ -33,6 +34,7 @@ export interface FieldProps {
 /** Label above, control, then the error (assertive) or the hint (DESIGN.md 12). */
 export function Field({ label, error, hint, requiredMark, hideLabel, id, className, children }: FieldProps) {
   const autoId = useId();
+  const requiredLabel = useContext(RequiredLabel);
   const controlId = id ?? autoId;
   const describedBy = describedById(controlId, error, hint);
   return (
@@ -42,7 +44,7 @@ export function Field({ label, error, hint, requiredMark, hideLabel, id, classNa
         className={cn('text-label font-medium wrap-anywhere text-ink', hideLabel && 'sr-only')}
       >
         {label}
-        {requiredMark ? <span className="ml-1.5 text-caption text-ink-tertiary">Required</span> : null}
+        {requiredMark ? <span className="ml-1.5 text-caption text-ink-tertiary">{requiredLabel}</span> : null}
       </label>
       {children({
         id: controlId,

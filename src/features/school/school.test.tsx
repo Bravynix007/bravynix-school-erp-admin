@@ -194,6 +194,7 @@ describe('the school frame and Profile', () => {
       'Home',
       'Notifications',
       'Profile',
+      'Institutions',
     ]);
     expect(await header.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument();
     expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');

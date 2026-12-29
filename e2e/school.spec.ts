@@ -9,6 +9,7 @@ const admin = {
   societyName: 'Sri Vidya Educational Society',
   isBlocked: false,
 };
+const owner = { ...admin, roleCode: 2 };
 const parent = {
   roleCode: 5,
   societyId: null,
@@ -160,6 +161,15 @@ async function schoolApi(page: Page) {
     ]),
   );
   await mockApi(page, 'institutions/i1', () => envelope(institution));
+  await mockApi(page, 'masters/class-categories', () =>
+    envelope([
+      { id: 'cat1', name: 'Primary' },
+      { id: 'cat2', name: 'Pre-University (Science, Commerce and Arts)' },
+    ]),
+  );
+  await mockApi(page, 'masters/countries', () => envelope([{ id: 'in', name: 'India' }]));
+  await mockApi(page, 'masters/states?*', () => envelope([{ id: 'ka', name: 'Karnataka' }]));
+  await mockApi(page, 'masters/cities?*', () => envelope([{ id: 'blr', name: 'Bengaluru Urban' }]));
   await mockApi(page, 'home?*', (route) =>
     envelope(route.request().url().includes('studentId') ? CHILD_HOME : ADMIN_HOME),
   );
@@ -297,6 +307,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Home',
     'Notifications',
     'Profile',
+    'Institutions',
   ]);
   await page.goto('/');
   await expect(page).toHaveURL(/\/school\/home\/$/);
@@ -364,8 +375,9 @@ for (const [width, height] of [
     }
 
     const account = await schoolApi(page);
-    account.userType = 3;
-    account.activeContext = admin;
+    // An Owner, who sees every school page. The menu below is read as theirs too.
+    account.userType = 2;
+    account.activeContext = owner;
     await page.unroute('http://localhost:3000/v1/auth/refresh');
     await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
     for (const path of [
@@ -375,6 +387,8 @@ for (const [width, height] of [
       'profile',
       'institutions',
       'institutions/view/?id=i1',
+      'institutions/new',
+      'institutions/edit/?id=i1',
     ]) {
       await page.goto(path.includes('?') ? `/school/${path}` : `/school/${path}/`);
       for (const language of ['en', 'hi', 'kn', 'te']) {
@@ -386,7 +400,7 @@ for (const [width, height] of [
     }
     if (width < 1024) {
       await page.getByRole('banner').getByRole('button').first().click();
-      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(3);
+      await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(4);
       expect(await axeViolations(page)).toEqual([]);
     }
   });
@@ -527,4 +541,71 @@ test('an Admin opens an Institution from the list and adds its logo', async ({ p
 
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
   await expect(page).toHaveURL(/\/school\/institutions\/$/);
+});
+
+test('an Owner adds an Institution, edits it and deactivates it from the menu', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { method: string; body: unknown }[] = [];
+  let current = institution;
+  await mockApi(page, 'institutions', (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return envelope([current]);
+    sent.push({ method: 'POST', body: request.postDataJSON() });
+    return envelope(current);
+  });
+  await mockApi(page, 'institutions/i1', (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return envelope(current);
+    sent.push({ method: request.method(), body: request.postDataJSON() });
+    if (request.method() === 'PATCH') current = { ...current, version: 2, name: 'Sri Vidya School' };
+    return envelope(request.method() === 'PATCH' ? current : null);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Institutions' }).click();
+  await page.getByRole('link', { name: 'Add Institution' }).click();
+  await expect(page).toHaveTitle('Add Institution · Bravynix ERP');
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Sri Vidya Play Home');
+  await page.getByRole('textbox', { name: /^Code/ }).fill('SVPH');
+  await page.getByRole('textbox', { name: /^Address line 1/ }).fill('1 Temple Road');
+  await page.getByRole('combobox', { name: 'State' }).selectOption('Karnataka');
+  await page.getByRole('combobox', { name: 'City' }).selectOption('Bengaluru Urban');
+  await page.getByRole('checkbox', { name: 'Primary' }).check();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/school\/institutions\/$/);
+  await expect(page.getByText('Institution saved')).toBeVisible();
+
+  await page.getByRole('cell', { name: /Higher Primary/ }).click();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await expect(page).toHaveTitle('Edit Institution · Bravynix ERP');
+  await page.getByRole('textbox', { name: /^Name/ }).fill('Sri Vidya School');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sri Vidya School' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Deactivate Institution' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Deactivate Sri Vidya School?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Deactivate Institution' }).click();
+  await expect(page).toHaveURL(/\/school\/institutions\/$/);
+  await expect(page.getByText('Institution deactivated')).toBeVisible();
+
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      body: {
+        name: 'Sri Vidya Play Home',
+        code: 'SVPH',
+        classesOffered: ['cat1'],
+        address: { line1: '1 Temple Road', countryId: 'in', stateId: 'ka', cityId: 'blr' },
+      },
+    },
+    { method: 'PATCH', body: expect.objectContaining({ version: 1, name: 'Sri Vidya School' }) },
+    { method: 'DELETE', body: null },
+  ]);
 });

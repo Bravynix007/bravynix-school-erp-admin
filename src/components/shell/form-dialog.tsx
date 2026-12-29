@@ -94,6 +94,6 @@ export function useServerErrors(error: unknown) {
   const server = fieldErrorsOf(error);
   return {
     of: (field: string): string | undefined => (fields.has(field) ? undefined : server[field]),
-    edit: (field: string) => setEdited({ error, fields: new Set(fields).add(field) }),
+    edit: (...changed: string[]) => setEdited({ error, fields: new Set([...fields, ...changed]) }),
   };
 }
