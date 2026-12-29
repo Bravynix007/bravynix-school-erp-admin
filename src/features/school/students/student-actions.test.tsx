@@ -354,6 +354,20 @@ describe('moving a student', () => {
   const select = (label: RegExp) =>
     within(dialog()).getByRole<HTMLSelectElement>('combobox', { name: label });
 
+  it('keeps the keyboard in the form after another read of the choices', async () => {
+    const choices = await classes.list();
+    classes.list.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await opened();
+    await press('Move');
+    const again = await within(dialog()).findByRole('button', { name: 'Try again' });
+    classes.list.mockResolvedValue(choices);
+    await userEvent.click(again);
+
+    await within(dialog()).findByRole('combobox', { name: /^Section/ });
+    await waitFor(() => expect(dialog()).toContainElement(document.activeElement as HTMLElement));
+  });
+
   it('sends only what changed, with the day chosen', async () => {
     api.move.mockResolvedValue({ data: student(), warnings: ['SECTION_OVER_CAPACITY'] });
     await open();
