@@ -24,10 +24,11 @@ function useYearChange<T>(institutionId: string, change: (input: T) => Promise<u
   });
 }
 
-export function useAcademicYears(institutionId: string) {
+export function useAcademicYears(institutionId: string, { enabled = true } = {}) {
   return useQuery({
     queryKey: yearsKey(institutionId),
     queryFn: () => academicYearsApi.list(institutionId),
+    enabled,
   });
 }
 

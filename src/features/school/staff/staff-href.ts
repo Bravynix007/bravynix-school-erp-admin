@@ -9,5 +9,9 @@ export const editStaffHref = (id: string) => `/school/staff/edit?id=${encodeURIC
 export const newStaffHref = (institutionId: string, listQuery: string) =>
   fromList('/school/staff/new', institutionId, listQuery);
 
+/** The page that adds the staff of a file to one Institution. */
+export const importStaffHref = (institutionId: string, listQuery: string) =>
+  fromList('/school/staff/import', institutionId, listQuery);
+
 /** The list as it was when a page was opened from it. */
 export const backToStaffHref = (pageQuery: string) => backToList('/school/staff', pageQuery);
