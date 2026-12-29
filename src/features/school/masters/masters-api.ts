@@ -11,6 +11,7 @@ export interface MasterEntry {
 /** Which list, and for a list that hangs on another, the parent's ID. */
 export type MasterList =
   | { type: 'class-categories' }
+  | { type: 'designations' }
   | { type: 'predefined-classes'; classCategoryId: string }
   | { type: 'predefined-sections' }
   | { type: 'countries' }

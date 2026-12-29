@@ -3,61 +3,18 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { DataTable, type Column } from '@/components/ui/data-table';
-import { Mono } from '@/components/ui/mono';
 import { Pagination } from '@/components/ui/pagination';
-import { StatusChip } from '@/components/ui/status-chip';
 import type { Page } from '@/lib/api/lists';
 import type { ListControls } from '@/lib/hooks/use-list-controls';
-import { useWords, type Translate } from '@/words/words';
-import { CardsSkeleton } from '../cards-skeleton';
-import { fullName } from '../display-name';
-import { PersonAvatar } from '../person-avatar';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
-import type { StudentSummary } from './types';
+import { useWords } from '@/words/words';
+import { CardsSkeleton } from './cards-skeleton';
+import { ReadFailed } from './read-failed';
+import { RefreshFailed } from './refresh-failed';
 
-export const STUDENT_PAGE_SIZE = 20;
+export const PAGE_SIZE = 20;
 
-/** The columns every list of students has: who they are, where they sit and their roll number. */
-export function studentColumns(
-  t: Translate,
-  sections: { id: string; name: string }[],
-): Column<StudentSummary>[] {
-  return [
-    {
-      key: 'name',
-      header: t('studentProfileTitle'),
-      primary: true,
-      cell: (student) => (
-        <span className="flex min-w-0 items-center gap-3 max-md:justify-end">
-          <PersonAvatar name={fullName(student)} photoFileId={student.photoFileId} />
-          <span className="flex min-w-0 flex-wrap items-center gap-2 max-md:justify-end">
-            <span className="font-medium wrap-anywhere">{fullName(student)}</span>
-            {student.isBlocked ? <StatusChip tone="error" label={t('studentsBlocked')} /> : null}
-          </span>
-        </span>
-      ),
-    },
-    {
-      key: 'place',
-      header: t('studentFormPlacement'),
-      // Nothing for a section that is no longer offered.
-      cell: (student) => (
-        <span className="wrap-anywhere">
-          {sections.find((section) => section.id === student.placement.sectionId)?.name ?? '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'roll',
-      header: t('studentRollNumber'),
-      cell: (student) => <Mono className="wrap-anywhere">{student.placement.rollNumber}</Mono>,
-    },
-  ];
-}
-
-/** A page of students, with what stands in for it while it is read or cannot be. */
-export function StudentTable({
+/** A page of records, with what stands in for it while it is read or cannot be. */
+export function PagedTable<Row extends { id: string }>({
   list,
   controls,
   caption,
@@ -65,11 +22,11 @@ export function StudentTable({
   empty,
   onOpen,
 }: {
-  list: UseQueryResult<Page<StudentSummary>>;
+  list: UseQueryResult<Page<Row>>;
   controls: ListControls;
   caption: string;
-  columns: Column<StudentSummary>[];
-  /** What to say when there is nobody. */
+  columns: Column<Row>[];
+  /** What to say when there is nothing. */
   empty: ReactNode;
   onOpen: (id: string) => void;
 }) {
@@ -87,7 +44,7 @@ export function StudentTable({
   const beyond = list.data !== undefined && list.data.items.length === 0 && controls.page > 1;
   const { setPage } = controls;
   useEffect(() => {
-    if (beyond) setPage(Math.max(1, Math.ceil((total ?? 0) / STUDENT_PAGE_SIZE)));
+    if (beyond) setPage(Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE)));
   }, [beyond, total, setPage]);
 
   return (
@@ -105,15 +62,15 @@ export function StudentTable({
             caption={caption}
             columns={columns}
             rows={list.data.items}
-            getRowId={(student) => student.id}
-            onRowOpen={(student) => onOpen(student.id)}
+            getRowId={(row) => row.id}
+            onRowOpen={(row) => onOpen(row.id)}
             refreshing={list.isPlaceholderData}
             refreshingLabel={t('loading')}
             empty={empty}
             footer={
               <Pagination
                 page={controls.page}
-                pageSize={STUDENT_PAGE_SIZE}
+                pageSize={PAGE_SIZE}
                 total={list.data.meta.totalItems}
                 onPageChange={controls.setPage}
                 labels={{

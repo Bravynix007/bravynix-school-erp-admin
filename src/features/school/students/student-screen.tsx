@@ -15,7 +15,7 @@ import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { DetailCard, given, personalFacts, phoneText } from '../details';
 import { fullName } from '../display-name';
-import { usePlaceNames } from '../masters/use-masters';
+import { useAddressText } from '../masters/use-masters';
 import { PersonAvatar } from '../person-avatar';
 import { relationName } from '../person-names';
 import { ReadFailed } from '../read-failed';
@@ -90,9 +90,7 @@ function Profile({
 }) {
   const t = useWords();
   const name = fullName(student);
-  const places = usePlaceNames(student.address);
-  const { line1, line2, pincode } = student.address;
-  const address = [line1, line2, places, pincode].filter(Boolean).join('\n');
+  const address = useAddressText(student.address);
   const contact = given([
     [t('studentContactEmail'), student.contactEmail],
     [t('personMobile'), phoneText(student.mobile)],

@@ -29,5 +29,6 @@
   "webPreviousPage": "మునుపటి",
   "webNextPage": "తదుపరి",
   "webPageOf": "పేజీ {page} / {total}",
-  "webDateIncomplete": "తేదీని పూర్తి చేయండి, లేదా ఫీల్డ్‌ను ఖాళీ చేయండి."
+  "webDateIncomplete": "తేదీని పూర్తి చేయండి, లేదా ఫీల్డ్‌ను ఖాళీ చేయండి.",
+  "webStaffCount": "{count, plural, =1{{count} సిబ్బంది} other{{count} సిబ్బంది}}"
 }

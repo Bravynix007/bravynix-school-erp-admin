@@ -54,7 +54,8 @@ export interface RoleContext {
   societyId: string | null;
   societyName: string | null;
   isBlocked: boolean;
-  /** Teacher and Staff only: the Institution of their staff record. */
+  /** Teacher and Staff only: their own staff record, and the Institution it is in. */
+  staffMemberId?: string;
   homeInstitutionId?: string;
   /** Student / Parent only. */
   children?: LinkedChild[];

@@ -15,12 +15,13 @@ import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
 import { CardsSkeleton } from '../cards-skeleton';
 import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
+import { PAGE_SIZE, PagedTable } from '../paged-table';
 import { ReadFailed } from '../read-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { PromoteDialog } from './promote-dialog';
 import { importStudentsHref, newStudentHref, studentHref } from './student-href';
-import { STUDENT_PAGE_SIZE, studentColumns, StudentTable } from './student-table';
+import { studentColumns } from './student-columns';
 import type { StudentSummary } from './types';
 import { useStudentList } from './use-students';
 
@@ -69,7 +70,7 @@ function Students({ institutionId }: { institutionId: string }) {
   const list = useStudentList({
     institutionId,
     page: controls.page,
-    limit: STUDENT_PAGE_SIZE,
+    limit: PAGE_SIZE,
     q: controls.q,
     ...filter,
   });
@@ -178,7 +179,7 @@ function Students({ institutionId }: { institutionId: string }) {
           }}
         />
       ) : null}
-      <StudentTable
+      <PagedTable
         list={list}
         controls={controls}
         caption={t('studentsTitle')}

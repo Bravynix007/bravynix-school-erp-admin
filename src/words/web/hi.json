@@ -29,5 +29,6 @@
   "webPreviousPage": "पिछला",
   "webNextPage": "अगला",
   "webPageOf": "पेज {page} / {total}",
-  "webDateIncomplete": "तारीख पूरी भरें, या फ़ील्ड खाली करें।"
+  "webDateIncomplete": "तारीख पूरी भरें, या फ़ील्ड खाली करें।",
+  "webStaffCount": "{count, plural, =1{{count} स्टाफ़ सदस्य} other{{count} स्टाफ़ सदस्य}}"
 }

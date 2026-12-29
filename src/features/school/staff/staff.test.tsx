@@ -1,0 +1,662 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
+import { ApiError } from '@/lib/api/api-error';
+import type * as ClientModule from '@/lib/api/client';
+import type { ApiClient } from '@/lib/api/client';
+import type { RoleContext } from '@/lib/auth/auth-api';
+import type * as MeModule from '@/lib/auth/me';
+import { inEnglish, WordsProvider } from '@/words/words';
+import { OwnRecordScreen } from './own-record-screen';
+import { createStaffApi } from './staff-api';
+import { StaffMemberScreen } from './staff-member-screen';
+import { StaffScreen } from './staff-screen';
+import type { StaffMember, StaffSummary } from './types';
+
+const api = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  deactivate: vi.fn(),
+  block: vi.fn(),
+  setPhoto: vi.fn(),
+}));
+vi.mock('./staff-api', async (original) => ({ ...(await original<object>()), staffApi: api }));
+
+const institutions = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: institutions }));
+
+const masters = vi.hoisted(() => vi.fn());
+vi.mock('../masters/masters-api', () => ({ schoolMastersApi: { list: masters } }));
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/upload-picture', () => ({ uploadPhoto: upload }));
+vi.mock('@/lib/files/use-file-link', () => ({
+  useFileLink: (fileId: string | null) => (fileId ? `https://store.test/${fileId}` : undefined),
+}));
+
+vi.mock('@/lib/api/client', async (original) => ({
+  ...(await original<typeof ClientModule>()),
+  api: { data: vi.fn() },
+}));
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+const signedIn = vi.hoisted(() => ({ role: {} as Partial<RoleContext> }));
+vi.mock('@/lib/auth/me', async (original) => ({
+  ...(await original<typeof MeModule>()),
+  useMe: () => ({ data: { session: { activeContext: { societyId: 's1', ...signedIn.role } } } }),
+}));
+
+const admin = { roleCode: 3 };
+const teacher = { roleCode: 4, staffMemberId: 'm1' };
+
+function summary(overrides: Partial<StaffSummary> = {}): StaffSummary {
+  return {
+    id: 'm1',
+    homeInstitutionId: 'i1',
+    employeeCode: 'T-12',
+    firstName: 'Meera',
+    lastName: 'Nair',
+    photoFileId: null,
+    designationId: 'd1',
+    classCategoryId: 'cat1',
+    isBlocked: false,
+    ...overrides,
+  };
+}
+
+function member(overrides: Partial<StaffMember> = {}): StaffMember {
+  return {
+    ...summary(),
+    person: { id: 'p9', email: 'meera@staff.test' },
+    gender: 2,
+    dateOfBirth: '1990-05-17',
+    bloodGroup: 'O+',
+    nationality: 'Indian',
+    mobile: { countryCode: '91', number: '9000000011' },
+    alternateNumber: '9000000012',
+    address: {
+      line1: '4 Lake Road',
+      line2: null,
+      countryId: 'in',
+      stateId: 'ka',
+      cityId: 'blr',
+      pincode: '560002',
+    },
+    joiningDate: '2020-06-01',
+    resignationDate: '2027-03-31',
+    employmentType: 4,
+    educations: [
+      {
+        degree: 'B.Ed',
+        qualification: 'Bachelor',
+        specialization: 'Mathematics',
+        institutionName: 'Mysore College',
+        yearOfPassing: 2012,
+      },
+      {
+        degree: 'M.Sc',
+        qualification: null,
+        specialization: null,
+        institutionName: null,
+        yearOfPassing: null,
+      },
+    ],
+    emergencyContacts: [
+      {
+        contactName: 'Arun',
+        relation: 'Brother',
+        phone: { countryCode: '91', number: '9000000013' },
+        alternateNumber: '9000000014',
+        isPrimary: true,
+      },
+      {
+        contactName: 'Latha',
+        relation: null,
+        phone: { countryCode: '91', number: '9000000015' },
+        alternateNumber: null,
+        isPrimary: false,
+      },
+    ],
+    status: 1,
+    version: 3,
+    ...overrides,
+  };
+}
+
+const page = (items: StaffSummary[]) => ({
+  items,
+  meta: { page: 1, limit: 20, totalItems: items.length, totalPages: 1 },
+});
+
+const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
+
+function show(
+  screenOf: 'list' | 'one' | 'own' = 'list',
+  {
+    id = 'm1',
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  }: { id?: string; queryClient?: QueryClient } = {},
+) {
+  if (screenOf === 'one') window.history.replaceState(null, '', `/school/staff/view?id=${id}`);
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <WordsProvider>
+          {screenOf === 'list' ? (
+            <StaffScreen />
+          ) : screenOf === 'one' ? (
+            <StaffMemberScreen />
+          ) : (
+            <OwnRecordScreen />
+          )}
+        </WordsProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    unmount: view.unmount,
+    // What a read settles to is told to the screen on the next tick.
+    reread: () =>
+      act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve));
+      }),
+  };
+}
+
+const table = () => screen.findByRole('table', { name: 'Teachers / Staff' });
+const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+const opened = () => screen.findByRole('heading', { level: 1, name: 'Meera Nair' });
+const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const dialog = () => screen.getByRole('dialog');
+const confirm = (name: string) => userEvent.click(within(dialog()).getByRole('button', { name }));
+/** What a label says beside it, or null while the row is not shown. */
+const detail = (label: string) =>
+  screen.queryByText(label, { selector: 'dt' })?.nextElementSibling?.textContent ?? null;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/school/staff');
+  signedIn.role = admin;
+  institutions.list.mockResolvedValue([{ id: 'i1', name: 'Sri Vidya High School' }]);
+  masters.mockImplementation(async ({ type }: { type: string }) => {
+    if (type === 'designations') return [{ id: 'd1', name: 'Senior Teacher' }];
+    if (type === 'class-categories') return [{ id: 'cat1', name: 'High School' }];
+    if (type === 'countries') return [{ id: 'in', name: 'India' }];
+    if (type === 'states') return [{ id: 'ka', name: 'Karnataka' }];
+    return [{ id: 'blr', name: 'Bengaluru' }];
+  });
+  api.list.mockResolvedValue(page([summary()]));
+  api.get.mockResolvedValue(member());
+});
+
+describe('the staff list', () => {
+  it('lists the staff with their designation and category', async () => {
+    api.list.mockResolvedValue(
+      page([
+        summary(),
+        summary({
+          id: 'm2',
+          firstName: 'Ravi',
+          lastName: null,
+          employeeCode: null,
+          designationId: null,
+          classCategoryId: 'hidden',
+          isBlocked: true,
+        }),
+      ]),
+    );
+    show();
+    await table();
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Senior Teacher'));
+    expect(rows()[0]).toHaveTextContent('Meera Nair');
+    expect(rows()[0]).toHaveTextContent('T-12');
+    expect(rows()[0]).toHaveTextContent('High School');
+    expect(rows()[0]).not.toHaveTextContent('Blocked');
+    // What is not given, or no longer listed, is a dash.
+    expect(rows()[1]).toHaveTextContent('Blocked');
+    expect(within(rows()[1]!).getAllByText('—')).toHaveLength(3);
+    expect(screen.getByText('2 staff')).toBeInTheDocument();
+    expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i1', page: 1, limit: 20, q: '' });
+  });
+
+  it('opens a staff member', async () => {
+    show();
+    await table();
+    await userEvent.click(within(rows()[0]!).getByRole('button'));
+    expect(router.push).toHaveBeenCalledWith('/school/staff/view?id=m1');
+  });
+
+  it('reads what is searched for, keeping the rows until it arrives', async () => {
+    show();
+    await table();
+    let answer = (_: ReturnType<typeof page>) => {};
+    api.list.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search name or ID' }), 'ra');
+
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith({ institutionId: 'i1', page: 1, limit: 20, q: 'ra' }),
+    );
+    expect(rows()[0]).toHaveTextContent('Meera Nair');
+    act(() => answer(page([summary({ id: 'm2', firstName: 'Ravi', lastName: null })])));
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Ravi'));
+  });
+
+  it('gives the keyboard to what says a page could not be read', async () => {
+    api.list.mockResolvedValueOnce({
+      items: [summary()],
+      meta: { page: 1, limit: 20, totalItems: 25, totalPages: 2 },
+    });
+    api.list.mockRejectedValue(refused(500, 'INTERNAL'));
+    show();
+    await table();
+
+    await press('Next');
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toContainElement(again);
+  });
+
+  it('says when nobody is listed, and when nobody matches', async () => {
+    api.list.mockResolvedValue(page([]));
+    show();
+    expect(await screen.findByText('No staff yet')).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search name or ID' }), 'zz');
+    expect(await screen.findByText('No staff match "zz"')).toBeInTheDocument();
+    expect(screen.getByText('Check the spelling, or search by Employee ID.')).toBeInTheDocument();
+  });
+
+  it('says so when the Institution is no longer theirs', async () => {
+    api.list.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    expect(
+      await screen.findByText('This Institution could not be found. It may have been deactivated.'),
+    ).toBeInTheDocument();
+  });
+
+  it('is not a teacher’s page', () => {
+    signedIn.role = teacher;
+    show();
+    expect(screen.getByRole('heading', { name: "You don't have access to this." })).toBeInTheDocument();
+    expect(api.list).not.toHaveBeenCalled();
+  });
+});
+
+describe('a staff profile', () => {
+  it('shows who they are, how to reach them, their work, education and contacts', async () => {
+    show('one');
+    await opened();
+    await waitFor(() => expect(detail('Designation')).toBe('Senior Teacher'));
+    expect(detail('Employee ID')).toBe('T-12');
+    expect(detail('Category')).toBe('High School');
+    expect(detail('Gender')).toBe('Female');
+    expect(detail('Date of birth')).toBe('17-05-1990');
+    expect(detail('Blood group')).toBe('O+');
+    expect(detail('Nationality')).toBe('Indian');
+    expect(detail('Email')).toBe('meera@staff.test');
+    expect(detail('Mobile')).toBe('+91 9000000011');
+    expect(detail('Alternate number')).toBe('9000000012');
+    await waitFor(() => expect(detail('Address')).toBe('4 Lake Road\nBengaluru, Karnataka, India\n560002'));
+    expect(detail('Employment type')).toBe('Contract');
+    expect(detail('Joining date')).toBe('01-06-2020');
+    expect(detail('Resignation date')).toBe('31-03-2027');
+    expect(screen.getByText('Bachelor · Mathematics · Mysore College · 2012')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'M.Sc' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Arun (Brother)' })).toBeInTheDocument();
+    expect(screen.getByText('+91 9000000013 · 9000000014')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Latha' })).toBeInTheDocument();
+    expect(screen.getAllByText('Primary')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Teachers / Staff' })).toHaveAttribute('href', '/school/staff');
+    expect(api.get).toHaveBeenCalledWith('m1');
+  });
+
+  it('leaves out what is not given', async () => {
+    api.get.mockResolvedValue(
+      member({
+        employmentType: null,
+        joiningDate: null,
+        resignationDate: null,
+        educations: [],
+        emergencyContacts: [],
+      }),
+    );
+    show('one');
+    await opened();
+    for (const title of ['Employment', 'Education', 'Emergency contacts']) {
+      expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    [404, 'NOT_FOUND', 'This staff member could not be found. They may have been deactivated.'],
+    [500, 'INTERNAL', /went wrong/],
+  ])('says why %d %s shows nobody', async (status, code, copy) => {
+    api.get.mockRejectedValue(refused(status, code));
+    show('one');
+    expect(await screen.findByText(copy)).toBeInTheDocument();
+  });
+
+  it('sends a photo and sets it', async () => {
+    upload.mockResolvedValue('f7');
+    api.setPhoto.mockResolvedValue(member({ photoFileId: 'f7' }));
+    show('one');
+    await opened();
+    const picture = new File(['x'], 'me.png', { type: 'image/png' });
+    await userEvent.upload(screen.getByLabelText('Staff photo'), picture);
+    await waitFor(() => expect(api.setPhoto).toHaveBeenCalledExactlyOnceWith('m1', 'f7'));
+    expect(upload).toHaveBeenCalledWith({ purpose: 4, institutionId: 'i1' }, picture);
+  });
+
+  it('takes the photo off', async () => {
+    api.get.mockResolvedValue(member({ photoFileId: 'f1' }));
+    api.setPhoto.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+    await opened();
+    await press('Remove photo');
+    await waitFor(() => expect(api.setPhoto).toHaveBeenCalledWith('m1', null));
+    expect(upload).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText('This staff member could not be found. They may have been deactivated.'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers to change a photo there is, and says nothing of uploading while it is taken off', async () => {
+    api.get.mockResolvedValue(member({ photoFileId: 'f1' }));
+    api.setPhoto.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await opened();
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeInTheDocument();
+
+    await press('Remove photo');
+
+    await waitFor(() => expect(api.setPhoto).toHaveBeenCalledWith('m1', null));
+    expect(screen.queryByText('Uploading photo')).not.toBeInTheDocument();
+  });
+
+  it('marks the primary contact and no other', async () => {
+    show('one');
+    await opened();
+    const contact = (name: RegExp) => screen.getByRole('heading', { level: 3, name }).closest('li')!;
+    expect(contact(/^Arun/)).toHaveTextContent('Primary');
+    expect(contact(/^Latha/)).not.toHaveTextContent('Primary');
+  });
+
+  it('keeps the record, with a warning, when reading it again fails', async () => {
+    const { reread } = show('one');
+    await opened();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+  });
+
+  it('takes down a member who can no longer be reached', async () => {
+    const { reread } = show('one');
+    await opened();
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+
+    await reread();
+
+    expect(await screen.findByText(inEnglish('errorStaffNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['VALIDATION_FAILED', 'errorPhotoNotUsable'],
+    ['REFERENCE_INACTIVE', 'errorReferenceInactive'],
+  ] as const)('says why %s refused a photo', async (code, key) => {
+    upload.mockResolvedValue('f7');
+    api.setPhoto.mockRejectedValue(refused(422, code));
+    show('one');
+    await opened();
+    await userEvent.upload(
+      screen.getByLabelText('Staff photo'),
+      new File(['x'], 'me.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText(inEnglish(key))).toBeInTheDocument();
+  });
+
+  it('holds the question while they are being deactivated', async () => {
+    api.deactivate.mockReturnValue(new Promise(() => {}));
+    show('one');
+    await opened();
+    await press('Deactivate');
+    await confirm('Deactivate');
+
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('button', { name: 'Deactivate' })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      ),
+    );
+  });
+
+  it('has the classes read again after deactivating, for they may have lost a class teacher', async () => {
+    api.deactivate.mockResolvedValue({ id: 'm1', status: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['school', 'classes', 'list'], []);
+    show('one', { queryClient });
+    await opened();
+    await press('Deactivate');
+    await confirm('Deactivate');
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(['school', 'classes', 'list'])?.isInvalidated).toBe(true),
+    );
+  });
+
+  it('does not show one member while the next is read', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = show('one', { queryClient });
+    await opened();
+    first.unmount();
+    api.get.mockReturnValue(new Promise(() => {}));
+
+    show('one', { id: 'm2', queryClient });
+
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
+  it('blocks their access after asking, and offers to restore it', async () => {
+    api.block.mockResolvedValue(member({ isBlocked: true }));
+    show('one');
+    await opened();
+    expect(screen.getByText('They can use the app as staff.')).toBeInTheDocument();
+    await press('Block access');
+    expect(dialog()).toHaveTextContent('Block Meera Nair?');
+    api.get.mockResolvedValue(member({ isBlocked: true }));
+    await confirm('Block access');
+    expect(await screen.findByText('Meera Nair blocked')).toBeInTheDocument();
+    expect(api.block).toHaveBeenCalledExactlyOnceWith('m1', true);
+    expect(await screen.findByRole('button', { name: 'Unblock access' })).toBeInTheDocument();
+    expect(screen.getByText('Blocked')).toBeInTheDocument();
+  });
+
+  it.each([
+    [403, 'FORBIDDEN', 'Only the Society Owner can change the access of an Institution Admin.'],
+    [409, 'INVALID_STATE', 'Their access is already as you asked. The screen is up to date now.'],
+    [409, 'CANNOT_ACT_ON_SELF', "You can't do this to your own record."],
+  ])('says why %d %s refused a block', async (status, code, copy) => {
+    api.block.mockRejectedValue(refused(status, code));
+    show('one');
+    await opened();
+    await press('Block access');
+    await confirm('Block access');
+    expect(await screen.findByText(copy)).toBeInTheDocument();
+  });
+
+  it('deactivates after saying what goes with it, and returns to the list', async () => {
+    api.deactivate.mockResolvedValue({ id: 'm1', status: 0 });
+    show('one');
+    await opened();
+    await press('Deactivate');
+    expect(dialog()).toHaveTextContent('Deactivate Meera Nair?');
+    expect(dialog()).toHaveTextContent('any Admin Access they hold is taken away');
+    // The record can still be read once deactivated; the page is read again before the change is reported done.
+    api.get.mockResolvedValue(member({ status: 0 }));
+    await confirm('Deactivate');
+    expect(await screen.findByText('Meera Nair deactivated')).toBeInTheDocument();
+    expect(api.deactivate).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(router.push).toHaveBeenCalledWith('/school/staff');
+  });
+
+  it('says why the caller’s own record is not deactivated', async () => {
+    api.deactivate.mockRejectedValue(refused(409, 'CANNOT_ACT_ON_SELF'));
+    show('one');
+    await opened();
+    await press('Deactivate');
+    await confirm('Deactivate');
+    expect(await within(dialog()).findByText("You can't do this to your own record.")).toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalled();
+    await confirm('Cancel');
+    await press('Deactivate');
+    expect(within(dialog()).queryByText("You can't do this to your own record.")).not.toBeInTheDocument();
+  });
+
+  it('keeps the keyboard when the dialog is closed over a member who turns out to be deactivated', async () => {
+    api.deactivate.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show('one');
+    await opened();
+    await press('Deactivate');
+    api.get.mockResolvedValue(member({ status: 0 }));
+    await confirm('Deactivate');
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    // The button that opened the dialog is gone from the page behind it.
+    await confirm('Cancel');
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('offers nothing to change of a deactivated one, and keeps the keyboard when the buttons go', async () => {
+    const view = show('one');
+    await opened();
+    screen.getByRole('button', { name: 'Block access' }).focus();
+    api.get.mockResolvedValue(member({ status: 0, photoFileId: 'f1' }));
+    await view.reread();
+    expect(await screen.findByText('Deactivated')).toBeInTheDocument();
+    for (const name of ['Block access', 'Deactivate', 'Remove photo']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByLabelText('Staff photo')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('is not a teacher’s page', () => {
+    signedIn.role = teacher;
+    show('one');
+    expect(screen.getByRole('heading', { name: "You don't have access to this." })).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('a teacher’s own record', () => {
+  beforeEach(() => {
+    signedIn.role = teacher;
+  });
+
+  it('shows their details, with the photo theirs to change and nothing else', async () => {
+    upload.mockResolvedValue('f7');
+    show('own');
+    await opened();
+    expect(detail('Email')).toBe('meera@staff.test');
+    expect(api.get).toHaveBeenCalledWith('m1');
+    expect(screen.getByLabelText('Staff photo')).toBeInTheDocument();
+    for (const name of ['Block access', 'Deactivate']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Aadhaar/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/school/profile');
+  });
+
+  it('says why it could not be read, and reads it again', async () => {
+    api.get.mockRejectedValueOnce(refused(500, 'INTERNAL'));
+    show('own');
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await opened()).toBeInTheDocument();
+  });
+
+  it('takes the record down once it can no longer be reached', async () => {
+    const { reread } = show('own');
+    await opened();
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+
+    await reread();
+
+    expect(await screen.findByText(inEnglish('errorStaffNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Meera Nair' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the record, with a warning, when reading it again fails', async () => {
+    const { reread } = show('own');
+    await opened();
+    api.get.mockRejectedValue(refused(500, 'INTERNAL'));
+
+    await reread();
+
+    expect(screen.getByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+  });
+
+  it('offers no photo to change once deactivated', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('own');
+    await opened();
+
+    expect(screen.queryByLabelText('Staff photo')).not.toBeInTheDocument();
+  });
+
+  it('is not an Admin’s page', () => {
+    signedIn.role = admin;
+    show('own');
+    expect(screen.getByRole('heading', { name: "You don't have access to this." })).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('says so for a teacher with no record named', () => {
+    signedIn.role = { roleCode: 4 };
+    show('own');
+    expect(
+      screen.getByText('This staff member could not be found. They may have been deactivated.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('the staff API', () => {
+  it('reads and writes staff', async () => {
+    const request = vi.fn().mockResolvedValue({ data: [], meta: { totalItems: 0 } });
+    const data = vi.fn().mockResolvedValue(null);
+    const client = createStaffApi({ request, data } as unknown as ApiClient);
+
+    await client.list({ institutionId: 'i1', page: 1, limit: 20, q: ' a ' });
+    expect(request.mock.lastCall).toEqual([
+      'staff',
+      { query: { institutionId: 'i1', page: 1, limit: 20, q: undefined } },
+    ]);
+    await client.list({ institutionId: 'i1', page: 2, limit: 20, q: ' me ' });
+    expect(request.mock.lastCall![1]).toEqual({
+      query: { institutionId: 'i1', page: 2, limit: 20, q: 'me' },
+    });
+    await client.get('a/b');
+    expect(data).toHaveBeenLastCalledWith('staff/a%2Fb');
+    await client.deactivate('m1');
+    expect(data).toHaveBeenLastCalledWith('staff/m1', { method: 'DELETE' });
+    await client.block('m1', true);
+    expect(data).toHaveBeenLastCalledWith('staff/m1/block', { method: 'POST' });
+    await client.block('m1', false);
+    expect(data).toHaveBeenLastCalledWith('staff/m1/unblock', { method: 'POST' });
+    await client.setPhoto('m1', null);
+    expect(data).toHaveBeenLastCalledWith('staff/m1/photo', { method: 'PUT', body: { photoFileId: null } });
+  });
+});
