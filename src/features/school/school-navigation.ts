@@ -10,6 +10,7 @@ import {
   IconReceipt,
   IconClock,
   IconHome,
+  IconListCheck,
   IconNote,
   IconNotebook,
   IconSchool,
@@ -35,7 +36,10 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
     { label: t('eventsTitle'), href: '/school/events', icon: IconCalendarStar },
   ] as const;
   // The person's own, in every role (PRD 7.10).
-  const own = [{ label: t('notesTitle'), href: '/school/notes', icon: IconNote }] as const;
+  const own = [
+    { label: t('notesTitle'), href: '/school/notes', icon: IconNote },
+    { label: t('checklistsTitle'), href: '/school/checklists', icon: IconListCheck },
+  ] as const;
   if (roleCode === ROLE.teacherStaff) {
     everyone.splice(
       1,
