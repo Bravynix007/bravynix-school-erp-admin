@@ -52,6 +52,8 @@ export function AccessCard({
         {change.error ? <WriteFailed error={change.error} words={errors} /> : null}
         <Button
           variant="secondary"
+          // The words are long in some languages: they wrap rather than pass the edge of a narrow card.
+          className="h-auto min-h-10 py-2 whitespace-normal"
           onClick={() => {
             change.reset();
             setAsked(!blocked);
