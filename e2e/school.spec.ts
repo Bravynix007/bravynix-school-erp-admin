@@ -1051,7 +1051,19 @@ test('a parent makes a checklist, ticks it off, adds a point and deletes it', as
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('link', { name: 'Annual Day' }).click();
   await expect(page).toHaveTitle('Checklist · Bravynix ERP');
+  // A tick on a slow line: every box is seen to wait for it, as in the app.
+  let arrive = () => {};
+  const slow = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('http://localhost:3000/v1/checklists/k9/items/*', async (route) => {
+    await slow;
+    await route.fallback();
+  });
   await page.getByRole('checkbox', { name: 'Count chairs' }).press('Space');
+  const other = page.getByRole('checkbox', { name: 'Call the bus' });
+  await expect(other).toHaveCSS('opacity', '0.6');
+  await expect(other).toHaveCSS('cursor', 'not-allowed');
+  arrive();
+  await expect(other).toHaveCSS('opacity', '1');
   await expect(page.getByText('1 of 2 done')).toBeVisible();
   // The box keeps the keyboard.
   await expect(page.getByRole('checkbox', { name: 'Count chairs' })).toBeFocused();
