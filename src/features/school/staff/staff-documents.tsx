@@ -32,12 +32,15 @@ import { useAttachDocument, useDocumentUpload, useRemoveDocument, useStaffDocume
 /** The codes STF-14, STF-15, DOC-03 and FIL-03 add (API design 10.5b). */
 const DOCUMENT_ERRORS: ErrorWords = {
   DUPLICATE: 'errorDocumentDuplicate',
-  INVALID_VALUE: 'errorDocumentInvalid',
   NOT_FOUND: 'errorDocumentNotFound',
 };
 
-/** The fields of the form, which say their own refusals. */
-const FIELDS: ReadonlySet<string> = new Set(['title', 'file']);
+/** The fields of the form, which say their own refusals, named as the API names them (STF-15). */
+const FIELDS: ReadonlySet<string> = new Set(['title', 'fileId']);
+
+/** A file the server will not take is refused under `fileId` (`INVALID_VALUE`), and worded there as the app does. */
+const fieldWords = (field: string): ErrorWords =>
+  field === 'fileId' ? { INVALID_VALUE: 'errorDocumentInvalid' } : {};
 
 /** STF-15: a title is at most this long. */
 const TITLE_MAX = 150;
@@ -53,7 +56,7 @@ export function StaffDocuments({ member, manage }: { member: StaffMember; manage
   const attempt = useGuardedWrite();
   const toast = useSchoolToast();
   const [removing, setRemoving] = useState<StaffDocument | null>(null);
-  // The button that asked goes with the document, or with the member's buttons.
+  // A button that goes, with the document it removed or once a retry works, leaves the keyboard on the list.
   const [list, keepFocus] = useFocusIfLost<HTMLDivElement>();
   const close = () => {
     setRemoving(null);
@@ -92,7 +95,7 @@ export function StaffDocuments({ member, manage }: { member: StaffMember; manage
             <ReadFailed
               error={documents.error}
               words={DOCUMENT_ERRORS}
-              onRetry={() => void documents.refetch()}
+              onRetry={() => void documents.refetch().then(keepFocus)}
             />
           ) : (
             <div role="status" aria-label={t('loading')}>
@@ -197,6 +200,7 @@ function DocumentPicture({ document, onClose }: { document: StaffDocument; onClo
     staleTime: Infinity,
     refetchOnReconnect: false,
   });
+  const [body, rescue] = useFocusIfLost<HTMLDivElement>();
   return (
     <Dialog
       open
@@ -205,20 +209,26 @@ function DocumentPicture({ document, onClose }: { document: StaffDocument; onClo
       title={document.title}
       footer={<Button onClick={onClose}>{t('fileViewerClose')}</Button>}
     >
-      {link.data ? (
-        <ScrollPicture
-          src={link.data.url}
-          alt={document.title}
-          label={document.title}
-          failedText={t('fileViewerNotShowable')}
-        />
-      ) : link.isError ? (
-        <ReadFailed error={link.error} words={DOCUMENT_ERRORS} onRetry={() => void link.refetch()} />
-      ) : (
-        <div role="status" aria-label={t('loading')}>
-          <Skeleton className="h-64 w-full" />
-        </div>
-      )}
+      <div ref={body} tabIndex={-1} className="rounded-md">
+        {link.data ? (
+          <ScrollPicture
+            src={link.data.url}
+            alt={document.title}
+            label={document.title}
+            failedText={t('fileViewerNotShowable')}
+          />
+        ) : link.isError ? (
+          <ReadFailed
+            error={link.error}
+            words={DOCUMENT_ERRORS}
+            onRetry={() => void link.refetch().then(rescue)}
+          />
+        ) : (
+          <div role="status" aria-label={t('loading')}>
+            <Skeleton className="h-64 w-full" />
+          </div>
+        )}
+      </div>
     </Dialog>
   );
 }
@@ -231,7 +241,7 @@ function AddDocument({ member }: { member: StaffMember }) {
   const attach = useAttachDocument(member.id);
   const attempt = useGuardedWrite();
   const [title, setTitle] = useState('');
-  const { body, ...form } = useSchoolForm<HTMLFormElement>(attach.error);
+  const { body, ...form } = useSchoolForm<HTMLFormElement>(attach.error, fieldWords);
   const heading = useId();
 
   function submit(event: FormEvent) {
@@ -239,7 +249,7 @@ function AddDocument({ member }: { member: StaffMember }) {
     if (attach.isPending || upload.isPending) return;
     const problems = formProblems({
       title: title.trim() === '' && t('errorFieldRequired'),
-      file: upload.data === undefined && t('errorFieldRequired'),
+      fileId: upload.data === undefined && t('errorFieldRequired'),
     });
     if (!form.accept(problems)) return;
     attempt(
@@ -282,18 +292,14 @@ function AddDocument({ member }: { member: StaffMember }) {
         chooseLabel={t('filesChooseDocument')}
         hint={t('filesDocumentHint')}
         disabled={attach.isPending}
+        error={form.errorOf('fileId')}
         onFile={(file) => {
           attach.reset();
-          form.edit('file');
+          form.edit('fileId');
           if (file) upload.mutate(file);
           else upload.reset();
         }}
       />
-      {form.errorOf('file') ? (
-        <p role="alert" className="text-caption text-error">
-          {form.errorOf('file')}
-        </p>
-      ) : null}
       <SaveRefused error={form.error} fields={FIELDS} words={DOCUMENT_ERRORS} />
       <Button
         type="submit"
