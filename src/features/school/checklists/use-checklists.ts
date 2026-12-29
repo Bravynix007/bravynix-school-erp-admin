@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { rethrowUnlessGone } from '../gone';
+import { keepAnswer } from '../keep-answer';
 import { checklistsApi } from './checklists-api';
 import type { Checklist } from './types';
 
@@ -36,7 +37,7 @@ export function useChangeChecklist(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (change: () => Promise<Checklist>) => change(),
-    onSuccess: (changed) => queryClient.setQueryData(oneKey(id), changed),
+    onSuccess: (changed) => keepAnswer(queryClient, oneKey(id), changed),
     onError: () => void queryClient.invalidateQueries({ queryKey: oneKey(id) }),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: LIST_KEY }),
   });

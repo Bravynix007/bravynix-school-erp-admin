@@ -219,6 +219,22 @@ describe('one note', () => {
     expect(await screen.findByRole('button', { name: inEnglish('notePin') })).toBeInTheDocument();
   });
 
+  it('keeps a pin against a read that was already on its way', async () => {
+    const client = await openNote();
+    let arrive: (stored: Note[]) => void = () => {};
+    api.list.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    void client.invalidateQueries({ queryKey: ['school', 'notes', 'one', 'n1'] });
+
+    await userEvent.click(button('notePin'));
+    expect(await screen.findByRole('button', { name: inEnglish('noteUnpin') })).toBeInTheDocument();
+    await act(async () => {
+      arrive([note()]);
+      // What a query answers is shown on the next turn of the clock.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(button('noteUnpin')).toBeInTheDocument();
+  });
+
   it('pins once on a double click', async () => {
     await openNote();
     api.update.mockReturnValue(new Promise(() => {}));

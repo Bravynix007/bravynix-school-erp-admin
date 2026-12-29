@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/api-error';
 import { rethrowUnlessGone } from '../gone';
+import { keepAnswer } from '../keep-answer';
 import { notesApi } from './notes-api';
 import type { Note, NoteFields } from './types';
 
@@ -44,7 +45,7 @@ function useNoteChange<T>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: (saved) => queryClient.setQueryData(oneKey(saved.id), saved),
+    onSuccess: (saved) => keepAnswer(queryClient, oneKey(saved.id), saved),
     onError: () => {
       if (id) void queryClient.invalidateQueries({ queryKey: oneKey(id), refetchType: reread });
     },

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -208,6 +208,23 @@ describe('one checklist', () => {
 
     await userEvent.click(box('Count chairs'));
     expect(api.setDone).toHaveBeenLastCalledWith('c1', 'p1', false);
+  });
+
+  it('keeps a tick against a read that was already on its way', async () => {
+    const client = await openOne();
+    let arrive: (stored: ReturnType<typeof checklist>) => void = () => {};
+    api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    void client.invalidateQueries({ queryKey: ['school', 'checklists', 'one', 'c1'] });
+
+    await userEvent.click(box('Call the bus'));
+    await waitFor(() => expect(box('Call the bus')).toBeChecked());
+    await act(async () => {
+      arrive(checklist());
+      // What a query answers is shown on the next turn of the clock.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(box('Call the bus')).toBeChecked();
+    expect(count(2, 2)).toBeInTheDocument();
   });
 
   it('makes one change at a time', async () => {

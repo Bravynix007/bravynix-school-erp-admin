@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { CardsSkeleton } from './cards-skeleton';
-import { ReadFailed } from './read-failed';
+import { ReadFailed, retryFailed } from './read-failed';
 import { RefreshFailed } from './refresh-failed';
 import type { useEditRead } from './use-edit-read';
 
@@ -54,7 +54,7 @@ export function EditRecord<T>({
       <ReadFailed
         error={failed.error}
         notFound={notFound}
-        onRetry={() => void failed.refetch().then(rescue)}
+        onRetry={() => void retryFailed([query, ...lists]).then(rescue)}
       />
     ) : (
       <CardsSkeleton />

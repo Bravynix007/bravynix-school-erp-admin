@@ -13,7 +13,7 @@ import { CardsSkeleton } from '../cards-skeleton';
 import { useAllClassChoices } from '../classes/use-classes';
 import { useInstitutions } from '../institutions/use-institutions';
 import { backToList } from '../list-href';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
 import { EVENT_WRITE_ERRORS } from './errors';
@@ -67,7 +67,7 @@ function AddEvent({ owner }: { owner: boolean }) {
         <ReadFailed
           error={failed.error}
           words={EVENT_WRITE_ERRORS}
-          onRetry={() => void failed.refetch().then(rescue)}
+          onRetry={() => void retryFailed([institutions, classes]).then(rescue)}
         />
       ) : (
         <CardsSkeleton />

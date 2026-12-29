@@ -12,7 +12,7 @@ import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { useClasses } from '../classes/use-classes';
 import { DeactivateDialog } from '../deactivate-dialog';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { sectionsHref } from '../sections/sections-href';
 import { useSections } from '../sections/use-sections';
 import { SetupOnly } from '../setup-only';
@@ -110,7 +110,7 @@ function OfSection({
         <ReadFailed
           error={failed.error}
           notFound={t('errorTimetableNotFound')}
-          onRetry={() => void failed.refetch().then(rescue)}
+          onRetry={() => void retryFailed([classes, sections]).then(rescue)}
         />
       ) : classes.isPending || sections.isPending ? (
         <CardsSkeleton />
