@@ -21,5 +21,12 @@
   "webTime": "Time",
   "webRange": "Range",
   "webCategory": "Category",
-  "webOpenInNewTab": "Open in a new tab"
+  "webOpenInNewTab": "Open in a new tab",
+  "webAppliedFilters": "Applied filters",
+  "webRemoveFilter": "Remove filter {filter}: {value}",
+  "webPages": "Pages",
+  "webShownRange": "Showing {from} to {to} of {total}",
+  "webPreviousPage": "Previous",
+  "webNextPage": "Next",
+  "webPageOf": "Page {page} of {total}"
 }

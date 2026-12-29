@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/api-error';
+import { clearQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
@@ -23,7 +24,12 @@ export function useChosenInstitution(societyId: string | null) {
     (item) => item.id,
     list[0],
   );
-  return { query, selected, choose };
+  const chooseAnother = (id: string) => {
+    // What the address says of the list on screen is of this Institution's.
+    clearQuery();
+    choose(id);
+  };
+  return { query, selected, choose: chooseAnother };
 }
 
 /** Names the Institution a page is about and, with more than one, lets the person change it. */

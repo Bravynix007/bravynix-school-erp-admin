@@ -1,19 +1,19 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
-import { KeyValueList, type KeyValueItem } from '@/components/ui/key-value-list';
+import { KeyValueList } from '@/components/ui/key-value-list';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { ApiError } from '@/lib/api/api-error';
 import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
+import { ChosenRecord } from '../chosen-record';
+import { DetailCard, given, phoneText } from '../details';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
-import { ChosenInstitution } from './chosen-institution';
 import { DeactivateInstitution } from './deactivate-institution';
 import { editInstitutionHref } from './institution-href';
 import { InstitutionLogo } from './institution-logo';
@@ -23,12 +23,13 @@ import { useInstitution } from './use-institutions';
 
 /** School setup → one Institution (INS-03). */
 export function InstitutionScreen() {
+  const t = useWords();
   return (
     <SetupOnly>
       {(role) => (
-        <ChosenInstitution>
+        <ChosenRecord notFound={t('errorInstitutionNotFound')}>
           {(id) => <OneInstitution id={id} owner={role.roleCode === ROLE.societyOwner} />}
-        </ChosenInstitution>
+        </ChosenRecord>
       )}
     </SetupOnly>
   );
@@ -61,11 +62,6 @@ function OneInstitution({ id, owner }: { id: string; owner: boolean }) {
   return <Details institution={query.data} owner={owner} stale={query.isError} />;
 }
 
-/** The rows of `entries` that have something to show. */
-function given(entries: [label: string, value: ReactNode][]): KeyValueItem[] {
-  return entries.flatMap(([label, value]) => (value ? [{ label, value }] : []));
-}
-
 function Details({
   institution,
   owner,
@@ -95,7 +91,7 @@ function Details({
       />
       <div className="flex max-w-3xl flex-col gap-4">
         {stale ? <RefreshFailed /> : null}
-        <Card>
+        <DetailCard>
           <InstitutionLogo institution={institution} />
           <KeyValueList
             className="mt-6"
@@ -107,8 +103,8 @@ function Details({
               [t('institutionGstin'), code(institution.gstin)],
             ])}
           />
-        </Card>
-        <Card title={t('institutionContact')}>
+        </DetailCard>
+        <DetailCard title={t('institutionContact')}>
           <KeyValueList
             items={given([
               [
@@ -118,12 +114,12 @@ function Details({
                 </span>,
               ],
               [t('profileEmail'), institution.email],
-              [t('institutionPhone'), phone ? `+${phone.countryCode} ${phone.number}` : null],
+              [t('institutionPhone'), phoneText(phone)],
               [t('institutionTelephone'), institution.telephone],
             ])}
           />
-        </Card>
-        <Card title={t('institutionClassesOffered')}>
+        </DetailCard>
+        <DetailCard title={t('institutionClassesOffered')}>
           {institution.classesOffered.length === 0 ? (
             <p className="text-body">{t('institutionNoClassesOffered')}</p>
           ) : (
@@ -135,17 +131,8 @@ function Details({
               ))}
             </ul>
           )}
-        </Card>
+        </DetailCard>
       </div>
     </>
-  );
-}
-
-function Card({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-6">
-      {title ? <h2 className="mb-4 text-h3 font-semibold">{title}</h2> : null}
-      {children}
-    </div>
   );
 }

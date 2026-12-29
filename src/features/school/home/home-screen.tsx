@@ -12,6 +12,7 @@ import {
   useChosenInstitution,
 } from '../institutions/institution-switcher';
 import { useRememberedChoice } from '../remembered-choice';
+import { fullName } from '../display-name';
 import { BlockedNotice, SocietyBlocks } from './blocks-notice';
 import { HomeFrame, ScopedHome } from './home-cards';
 
@@ -101,14 +102,13 @@ function ChildHome({ me, linked, notices }: { me: Me; linked: LinkedChild[]; not
       ? t('childDetail', { classSection: placed, institution: child.institutionName })
       : `${child.institutionName} · ${t('childNoClass')}`;
   };
-  const name = (child: LinkedChild) => [child.firstName, child.lastName].filter(Boolean).join(' ');
   const lead = (
     <>
       <Select
         label={t('childSwitchTitle')}
         value={selected.studentId}
         onChange={(event) => choose(event.target.value)}
-        options={linked.map((child) => ({ value: child.studentId, label: name(child) }))}
+        options={linked.map((child) => ({ value: child.studentId, label: fullName(child) }))}
         hint={detail(selected)}
         className="max-w-md"
       />

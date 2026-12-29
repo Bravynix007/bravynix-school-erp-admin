@@ -7,13 +7,13 @@ import { ApiError } from '@/lib/api/api-error';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
+import { ChosenRecord } from '../chosen-record';
 import type { MasterEntry } from '../masters/masters-api';
 import { useMasterEntries } from '../masters/use-masters';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
-import { ChosenInstitution } from './chosen-institution';
 import { InstitutionForm } from './institution-form';
 import { institutionHref } from './institution-href';
 import { InstitutionTrail } from './institution-trail';
@@ -23,9 +23,12 @@ import { useInstitution, useSaveInstitution } from './use-institutions';
 
 /** School setup → one Institution → Edit (INS-04), for Owners. */
 export function InstitutionEditScreen() {
+  const t = useWords();
   return (
     <SetupOnly ownerOnly>
-      {() => <ChosenInstitution>{(id) => <EditById id={id} />}</ChosenInstitution>}
+      {() => (
+        <ChosenRecord notFound={t('errorInstitutionNotFound')}>{(id) => <EditById id={id} />}</ChosenRecord>
+      )}
     </SetupOnly>
   );
 }

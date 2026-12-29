@@ -19,6 +19,19 @@ export interface FilterDef {
   onChange: (value: string) => void;
 }
 
+/** The words of {@link FilterBar}, for a page that is not in English. */
+export interface FilterBarLabels {
+  clear: string;
+  applied: string;
+  remove: (filter: string, value: string) => string;
+}
+
+const IN_ENGLISH: FilterBarLabels = {
+  clear: 'Clear',
+  applied: 'Applied filters',
+  remove: (filter, value) => `Remove filter ${filter}: ${value}`,
+};
+
 /** A list the API can search gives all of the search props; a list it cannot search gives none of them. */
 type SearchProps =
   | {
@@ -46,10 +59,12 @@ export function FilterBar({
   onSearchChange,
   filters,
   countLabel,
+  labels = IN_ENGLISH,
 }: SearchProps & {
   filters: FilterDef[];
   /** "142 Institutions". */
   countLabel: string;
+  labels?: FilterBarLabels;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -115,7 +130,7 @@ export function FilterBar({
         ))}
         {anyApplied ? (
           <Button variant="tertiary" size="sm" onClick={clear}>
-            Clear
+            {labels.clear}
           </Button>
         ) : null}
         <p role="status" className="ml-auto text-caption text-ink-secondary tabular">
@@ -123,7 +138,7 @@ export function FilterBar({
         </p>
       </div>
       {applied.length > 0 ? (
-        <ul aria-label="Applied filters" className="flex flex-wrap gap-2">
+        <ul aria-label={labels.applied} className="flex flex-wrap gap-2">
           {applied.map(({ filter, text }) => (
             <li key={filter.key}>
               <button
@@ -133,7 +148,7 @@ export function FilterBar({
                   // This chip goes away; keep focus in the bar instead of dropping it to the page.
                   focusBar();
                 }}
-                aria-label={`Remove filter ${filter.label}: ${text}`}
+                aria-label={labels.remove(filter.label, text)}
                 className="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary-tint px-3 text-caption font-medium text-primary hover:brightness-95"
               >
                 {filter.label}: {text}

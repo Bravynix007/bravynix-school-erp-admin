@@ -21,5 +21,12 @@
   "webTime": "ಸಮಯ",
   "webRange": "ವ್ಯಾಪ್ತಿ",
   "webCategory": "ವರ್ಗ",
-  "webOpenInNewTab": "ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ"
+  "webOpenInNewTab": "ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ",
+  "webAppliedFilters": "ಅನ್ವಯಿಸಿದ ಫಿಲ್ಟರ್‌ಗಳು",
+  "webRemoveFilter": "ಫಿಲ್ಟರ್ ತೆಗೆಯಿರಿ {filter}: {value}",
+  "webPages": "ಪುಟಗಳು",
+  "webShownRange": "{total} ರಲ್ಲಿ {from} ರಿಂದ {to} ತೋರಿಸಲಾಗುತ್ತಿದೆ",
+  "webPreviousPage": "ಹಿಂದಿನ",
+  "webNextPage": "ಮುಂದಿನ",
+  "webPageOf": "ಪುಟ {page} / {total}"
 }
