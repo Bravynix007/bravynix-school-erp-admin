@@ -22,6 +22,7 @@ export function FormDialog({
   description,
   submitLabel,
   dismissLabel = 'Cancel',
+  submitDisabled = false,
   tone = 'primary',
   write,
   onSubmit,
@@ -33,6 +34,8 @@ export function FormDialog({
   submitLabel: string;
   /** The button that closes without writing; "Cancel" unless that word means something else on this dialog. */
   dismissLabel?: string;
+  /** There is nothing to send yet. */
+  submitDisabled?: boolean;
   tone?: 'primary' | 'danger';
   write: WriteState;
   onSubmit: () => void;
@@ -42,7 +45,7 @@ export function FormDialog({
   const formId = useId();
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!write.pending) onSubmit();
+    if (!write.pending && !submitDisabled) onSubmit();
   }
   return (
     <Dialog
@@ -62,6 +65,8 @@ export function FormDialog({
             form={formId}
             variant={tone === 'danger' ? 'danger' : 'primary'}
             loading={write.pending}
+            // Kept in the tab order: it may become unavailable while it has the focus.
+            aria-disabled={submitDisabled || undefined}
           >
             {submitLabel}
           </Button>

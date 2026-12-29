@@ -4,11 +4,14 @@ import { api, type ApiClient } from '@/lib/api/client';
 export interface MasterEntry {
   id: string;
   name: string;
+  /** The platform's own name for it, where the list has one. */
+  code?: string | null;
 }
 
 /** Which list, and for a list that hangs on another, the parent's ID. */
 export type MasterList =
   | { type: 'class-categories' }
+  | { type: 'predefined-classes'; classCategoryId: string }
   | { type: 'countries' }
   | { type: 'states'; countryId: string }
   | { type: 'cities'; stateId: string };
