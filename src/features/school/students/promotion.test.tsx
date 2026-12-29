@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -93,13 +93,21 @@ function show(screenOf: 'list' | 'one') {
     screenOf === 'list' ? '/school/students' : '/school/students/view?id=st1',
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <WordsProvider>{screenOf === 'list' ? <StudentsScreen /> : <StudentScreen />}</WordsProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return {
+    // What a read settles to is told to the screen on the next tick.
+    reread: () =>
+      act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve));
+      }),
+  };
 }
 
 const dialog = () => screen.getByRole('dialog');
@@ -122,16 +130,18 @@ const banner = () =>
 
 /** The student's profile, with the form open and its choices read. */
 async function promoteOne() {
-  show('one');
+  const shown = show('one');
   await userEvent.click(await screen.findByRole('button', { name: 'Promote' }));
   await within(dialog()).findByRole('group', { name: 'Promote to' });
+  return shown;
 }
 
 /** The list, with the form for a class open and its choices read. */
 async function promoteClass() {
-  show('list');
+  const shown = show('list');
   await userEvent.click(await screen.findByRole('button', { name: 'Promote a class' }));
   await within(dialog()).findByRole('group', { name: 'Promote from' });
+  return shown;
 }
 
 beforeEach(() => {
@@ -235,6 +245,9 @@ describe('promoting one student', () => {
 
     await userEvent.click(submit());
     expect(question()).toHaveTextContent('Complete the final class?');
+    expect(question()).toHaveTextContent(inEnglish('promotionConfirmCompletes'));
+    // It cannot be undone, so the keyboard starts on the way out.
+    expect(within(question()).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     await press('Cancel', question());
     expect(api.promote).not.toHaveBeenCalled();
 
@@ -325,6 +338,8 @@ describe('promoting a class', () => {
     await userEvent.selectOptions(to(/^Section/), 's6a');
     await userEvent.click(submit());
     expect(question()).toHaveTextContent('Promote to Class 6 · A?');
+    expect(question()).toHaveTextContent(inEnglish('promotionConfirmGroup'));
+    expect(within(question()).getByRole('button', { name: 'Cancel' })).not.toHaveFocus();
     expect(api.promoteClass).not.toHaveBeenCalled();
     await press('Promote', question());
 
@@ -425,6 +440,138 @@ describe('promoting a class', () => {
     const [first, second, third] = api.promoteClass.mock.calls.map((call) => call[1] as string);
     expect(second).toBe(first);
     expect(third).not.toBe(second);
+  });
+});
+
+describe('the choices of a promotion', () => {
+  it('offer only the years after the one the student is in', async () => {
+    await promoteOne();
+
+    const offered = [...to(/^Academic year/).options].map((option) => option.value).filter(Boolean);
+    expect(offered).toEqual(['y2', 'y3']);
+  });
+
+  it('start from the first year listed when none is the current one', async () => {
+    years.mockResolvedValue(YEARS.map((year) => ({ ...year, isCurrent: false })));
+    await promoteClass();
+
+    expect(from(/^Academic year/)).toHaveValue('y3');
+  });
+
+  it('are proposed afresh for another source, and the refusals of the old ones go', async () => {
+    api.promoteClass.mockRejectedValue(refused(409, 'SOME_REFUSAL', 'toSectionId'));
+    await promoteClass();
+    await userEvent.selectOptions(to(/^Academic year/), 'y3');
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.click(submit());
+    await press('Promote', question());
+    await waitFor(() => expect(to(/^Section/)).toHaveAccessibleDescription('as the server says'));
+
+    await userEvent.selectOptions(from(/^Class/), 'c6');
+
+    expect(to(/^Academic year/)).toHaveValue('y2');
+    expect(to(/^Section/)).not.toHaveAccessibleDescription();
+  });
+
+  it('leave no section of one class chosen for another, on either side', async () => {
+    await promoteClass();
+    await userEvent.selectOptions(from(/^Section/), 's5a');
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+
+    await userEvent.selectOptions(from(/^Class/), 'c6');
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.selectOptions(to(/^Class/), 'c5');
+    expect(submit()).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.selectOptions(to(/^Section/), 's5b');
+    await userEvent.click(submit());
+    await press('Promote', question());
+
+    expect(api.promoteClass.mock.lastCall![0]).toMatchObject({ fromSectionId: null, toSectionId: 's5b' });
+  });
+
+  it.each([
+    [
+      'toAcademicYearId',
+      () => to(/^Academic year/),
+      () => userEvent.selectOptions(to(/^Academic year/), 'y3'),
+    ],
+    ['toClassId', () => to(/^Class/), () => userEvent.selectOptions(to(/^Class/), 'c6')],
+    ['toSectionId', () => to(/^Section/), () => userEvent.selectOptions(to(/^Section/), 's5b')],
+    [
+      'rollNumber',
+      () => within(dialog()).getByLabelText('Roll number'),
+      () => userEvent.type(within(dialog()).getByLabelText('Roll number'), '3'),
+    ],
+  ])('say a refusal of %s under it alone, until it is changed', async (name, control, change) => {
+    api.promote.mockRejectedValue(refused(409, 'SOME_REFUSAL', name));
+    await promoteOne();
+    await userEvent.selectOptions(to(/^Class/), 'c5');
+    await userEvent.selectOptions(to(/^Section/), 's5a');
+    await userEvent.click(submit());
+
+    await waitFor(() => expect(control()).toHaveAccessibleDescription(/as the server says/));
+    expect(within(dialog()).queryByText(/SOME_REFUSAL/)).toBeNull();
+
+    await change();
+
+    expect(within(dialog()).queryByText('as the server says')).toBeNull();
+  });
+
+  it('send no new roll number for a student who completes the final class', async () => {
+    await promoteOne();
+    await userEvent.type(within(dialog()).getByLabelText('Roll number'), '3');
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Completes the final class' }));
+    await userEvent.click(submit());
+    await press('Promote', question());
+
+    expect(api.promote).toHaveBeenCalledExactlyOnceWith('st1', {
+      toAcademicYearId: null,
+      toClassId: null,
+      toSectionId: null,
+    });
+  });
+});
+
+describe('the promotion dialog', () => {
+  it('stays with its years when they cannot be read again', async () => {
+    const { reread } = await promoteOne();
+    years.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+
+    await reread();
+
+    expect(to(/^Academic year/)).toHaveValue('y2');
+    expect(within(dialog()).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps the place the student was in when it was asked for', async () => {
+    const { reread } = await promoteOne();
+    api.get.mockResolvedValue(
+      student({ placement: { ...PLACEMENT, classId: 'c6', sectionId: 's6a', rollNumber: '40' } }),
+    );
+
+    await reread();
+
+    expect(dialog()).toHaveTextContent('Asha Rao · Class 5 · A · Roll 12');
+  });
+
+  it('of a class closes, and warns of a section over its capacity', async () => {
+    api.promoteClass.mockResolvedValue({
+      data: { promotedCount: 30, skipped: [] },
+      warnings: ['SECTION_OVER_CAPACITY'],
+    });
+    await promoteClass();
+    await press('Cancel', dialog());
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await press('Promote a class');
+    await within(dialog()).findByRole('group', { name: 'Promote to' });
+    await userEvent.selectOptions(to(/^Section/), 's6a');
+    await userEvent.click(submit());
+    await press('Promote', question());
+
+    expect(await within(dialog()).findByRole('listitem')).toHaveTextContent(
+      'The section is now over its capacity.',
+    );
   });
 });
 
