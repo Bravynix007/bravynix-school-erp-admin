@@ -22,9 +22,14 @@ vi.mock('./attendance-api', () => ({ attendanceApi: api }));
 const institutions = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../institutions/institutions-api', () => ({ schoolInstitutionsApi: institutions }));
 
+/**
+ * Next's search params do not follow what a screen writes into the address. A test that depends on that keeps here
+ * what they said; otherwise they read the address, as after a page was opened.
+ */
+const nextSearch = vi.hoisted(() => ({ kept: undefined as string | undefined }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => new URLSearchParams(nextSearch.kept ?? window.location.search),
 }));
 
 /** 2 an Owner, 3 an Institution Admin, 4 a Teacher, 5 a Parent. */
@@ -94,6 +99,7 @@ let held: Roster;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  nextSearch.kept = undefined;
   window.history.replaceState(null, '', '/school/attendance');
   window.sessionStorage.clear();
   signedIn.roleCode = 3;
@@ -854,6 +860,51 @@ describe('what is read again', () => {
 
     await waitFor(() => expect(api.sections).toHaveBeenLastCalledWith('i2'));
     expect(api.sections).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts on today, with nothing chosen for it by the address of another Institution', async () => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    api.sections.mockImplementation(async (institution: string) =>
+      institution === 'i1'
+        ? oneSection
+        : [{ classId: 'c9', className: 'Class 9', sections: [{ id: 's9z', displayName: 'Z' }] }],
+    );
+    const before = addDays(today, -3);
+    nextSearch.kept = `?section=s5a&date=${before}`;
+    window.history.replaceState(null, '', `/school/attendance${nextSearch.kept}`);
+    show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    expect(dateField()).toHaveValue(before);
+
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('institutionTitle')), 'i2');
+
+    await waitFor(() => expect(api.roster).toHaveBeenLastCalledWith('s9z', today));
+    expect(dateField()).toHaveValue(today);
+    expect(screen.queryByText(inEnglish('errorAttendanceNotFound'))).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+
+  it('keeps nothing of the address after the Institution on screen left the list', async () => {
+    institutions.list.mockResolvedValueOnce([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    institutions.list.mockResolvedValue([{ id: 'i2', name: 'Sri Vidya College' }]);
+    const before = addDays(today, -3);
+    nextSearch.kept = `?date=${before}`;
+    window.history.replaceState(null, '', `/school/attendance${nextSearch.kept}`);
+    const client = show();
+    await screen.findByRole('group', { name: 'Asha Rao' });
+
+    await act(() => client.invalidateQueries());
+    await screen.findByText(inEnglish('errorInstitutionNotFound'));
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('institutionTitle')), 'i2');
+
+    await screen.findByRole('group', { name: 'Asha Rao' });
+    expect(dateField()).toHaveValue(today);
   });
 
   it('is what Home says of the registers, after a send', async () => {

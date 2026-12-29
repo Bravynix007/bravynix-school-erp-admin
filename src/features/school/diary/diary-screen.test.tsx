@@ -26,9 +26,14 @@ vi.mock('../classes/classes-api', () => ({ classesApi: classes }));
 const sections = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../sections/sections-api', () => ({ sectionsApi: sections }));
 
+/**
+ * Next's search params do not follow what a screen writes into the address. A test that depends on that keeps here
+ * what they said; otherwise they read the address, as after a page was opened.
+ */
+const nextSearch = vi.hoisted(() => ({ kept: undefined as string | undefined }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => new URLSearchParams(nextSearch.kept ?? window.location.search),
 }));
 
 /** 2 an Owner, 3 an Institution Admin, 4 a Teacher, 5 a Parent. */
@@ -64,6 +69,7 @@ let held: DiaryEntry[];
 
 beforeEach(() => {
   vi.resetAllMocks();
+  nextSearch.kept = undefined;
   window.history.replaceState(null, '', '/school/diary');
   window.sessionStorage.clear();
   Object.assign(signedIn, { roleCode: 3, homeInstitutionId: undefined, staffMemberId: undefined });
@@ -120,6 +126,35 @@ const openEdit = async () => {
   await userEvent.click(editButton());
   await dialog().findByRole('option', { name: 'Science' });
 };
+
+describe('the diary after another Institution is chosen', () => {
+  it('is of today, with no section or earlier date taken from the address of the one left', async () => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    classes.list.mockImplementation(async (institutionId: string) => [
+      { id: institutionId === 'i1' ? 'c5' : 'c9', displayName: 'Class 5', sectionCount: 1 },
+    ]);
+    sections.list.mockImplementation(async (classId: string) => [
+      classId === 'c5' ? { id: 's5a', displayName: 'A' } : { id: 's9z', displayName: 'Z' },
+    ]);
+    // Older than the date field goes by itself, as a link to an earlier year names one.
+    const old = addDays(today, -500);
+    nextSearch.kept = `?section=s5a&date=${old}`;
+    window.history.replaceState(null, '', `/school/diary${nextSearch.kept}`);
+    show();
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('s5a', old));
+
+    await userEvent.selectOptions(screen.getByLabelText(inEnglish('institutionTitle')), 'i2');
+
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('s9z', today));
+    expect(dateField()).toHaveValue(today);
+    expect(dateField().min).not.toBe(old);
+    expect(screen.queryByText(inEnglish('errorDiaryNotFound'))).not.toBeInTheDocument();
+    expect(window.location.search).toBe('');
+  });
+});
 
 describe('the diary of a day', () => {
   it('shows today’s entries of the one section there is', async () => {

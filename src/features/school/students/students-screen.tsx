@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import type { Column } from '@/components/ui/data-table';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { LinkButton } from '@/components/ui/link-button';
 import { Mono } from '@/components/ui/mono';
 import { useListControls } from '@/lib/hooks/use-list-controls';
-import { useUrlState } from '@/lib/hooks/use-url-state';
+import { useUrlState, useWrittenQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -55,7 +55,7 @@ function offered(id: string, list: { id: string }[] | undefined): string {
 function Students({ institutionId }: { institutionId: string }) {
   const t = useWords();
   const router = useRouter();
-  const address = useSearchParams();
+  const listQuery = useWrittenQuery();
   const controls = useListControls('name');
   const [yearChosen, setYear] = useUrlState('year', '');
   const [classChosen, setClass] = useUrlState('class', '');
@@ -113,10 +113,8 @@ function Students({ institutionId }: { institutionId: string }) {
     <>
       {list.data ? (
         <div className="flex flex-wrap gap-2">
-          <LinkButton href={newStudentHref(institutionId, address.toString())}>
-            {t('studentsAddTitle')}
-          </LinkButton>
-          <LinkButton variant="secondary" href={importStudentsHref(institutionId, address.toString())}>
+          <LinkButton href={newStudentHref(institutionId, listQuery)}>{t('studentsAddTitle')}</LinkButton>
+          <LinkButton variant="secondary" href={importStudentsHref(institutionId, listQuery)}>
             {t('importFromFile')}
           </LinkButton>
           <Button variant="secondary" onClick={() => setPromoting(true)}>

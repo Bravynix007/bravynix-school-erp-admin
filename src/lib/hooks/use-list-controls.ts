@@ -1,9 +1,8 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { SortDirection } from '@/components/ui/data-table';
-import { writeQuery } from './use-url-state';
+import { useStartingQuery, writeQuery } from './use-url-state';
 
 export const SEARCH_DELAY_MS = 300;
 
@@ -36,7 +35,7 @@ function parseSort(value: string | null, fallback: string): { key: string; direc
  * opens the same list (DESIGN.md 13).
  */
 export function useListControls(defaultSort: string): ListControls {
-  const params = useSearchParams();
+  const params = useStartingQuery();
   const startPage = Number(params.get('page'));
   const [search, setSearchValue] = useState(params.get('q') ?? '');
   const [q, setQ] = useState(search);

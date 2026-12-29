@@ -1,6 +1,5 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -8,7 +7,7 @@ import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { addDays, todayIst } from '@/lib/format/date';
 import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
-import { useUrlState } from '@/lib/hooks/use-url-state';
+import { useStartingQuery, useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 
 /** A class to choose from, with its sections. */
@@ -65,7 +64,7 @@ export function SectionDay({
   const t = useWords();
   const today = todayIst();
   // A link to correct a day of an earlier year names one the date field would not otherwise reach.
-  const named = useSearchParams().get('date');
+  const named = useStartingQuery().get('date');
   const [first] = useState(() => {
     const floor = yearBefore(today);
     return named && isDay(named) && named < floor ? named : floor;

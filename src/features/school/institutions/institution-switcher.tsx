@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/api-error';
-import { clearQuery } from '@/lib/hooks/use-url-state';
+import { AddressCleared, clearQuery } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
@@ -118,6 +118,12 @@ export function InstitutionScope({
 }) {
   const { query, selected, choose } = useChosenInstitution(societyId, asked);
   const [onScreen, setOnScreen] = useState<string>();
+  // Once another is chosen, what the address said before belongs to the one left behind.
+  const [chosenAnother, setChosenAnother] = useState(false);
+  const chooseAnother = (id: string) => {
+    setChosenAnother(true);
+    choose(id);
+  };
   const lost =
     onScreen !== undefined && query.data !== undefined && !query.data.some((item) => item.id === onScreen);
   if (!lost && selected && selected.id !== onScreen) setOnScreen(selected.id);
@@ -127,7 +133,7 @@ export function InstitutionScope({
       <InstitutionLost
         list={query.data ?? []}
         onChoose={(id) => {
-          choose(id);
+          chooseAnother(id);
           setOnScreen(id);
         }}
       />
@@ -136,9 +142,9 @@ export function InstitutionScope({
   if (!selected) return <NoInstitution query={query} />;
   return (
     <div className="flex flex-col gap-4">
-      <InstitutionSwitcher list={query.data ?? []} selected={selected} onChoose={choose} />
+      <InstitutionSwitcher list={query.data ?? []} selected={selected} onChoose={chooseAnother} />
       <div key={selected.id} className="flex flex-col gap-4">
-        {children(selected)}
+        <AddressCleared value={chosenAnother}>{children(selected)}</AddressCleared>
       </div>
     </div>
   );
