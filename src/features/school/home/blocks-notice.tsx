@@ -36,7 +36,8 @@ const TITLE = {
 export function SocietyBlocks({ societyName }: { societyName: string }) {
   const t = useWords();
   const blocks = useSocietyBlocks();
-  if (blocks.isError) return <ReadFailed error={blocks.error} onRetry={() => void blocks.refetch()} />;
+  if (blocks.isError && !blocks.data)
+    return <ReadFailed error={blocks.error} onRetry={() => void blocks.refetch()} />;
   if (!blocks.data?.length) return null;
   const title = (block: SocietyBlock) =>
     block.section === 'owners'

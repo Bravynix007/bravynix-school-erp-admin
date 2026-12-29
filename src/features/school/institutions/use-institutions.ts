@@ -26,7 +26,10 @@ export function useInstitution(id: string, { readAgain = false } = {}) {
   });
 }
 
-/** INS-02, or INS-04 when `id` is given. The saved record is shown at once, and the list is read again. */
+/**
+ * INS-02, or INS-04 when `id` is given. The saved record is shown at once, and the list is read again. After a failure
+ * everything is: the server may have made a change whose answer was lost.
+ */
 export function useSaveInstitution() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -38,10 +41,11 @@ export function useSaveInstitution() {
       queryClient.setQueryData(oneKey(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY, exact: true });
     },
+    onError: () => void queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
   });
 }
 
-/** INS-05: it leaves the list. */
+/** INS-05: it leaves the list. After a failure the reads run again, as for a save. */
 export function useDeactivateInstitution(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -54,10 +58,14 @@ export function useDeactivateInstitution(id: string) {
       // Asked again only when it is next opened: the page that is closing must not read it now.
       void queryClient.invalidateQueries({ queryKey: oneKey(id), refetchType: 'none' });
     },
+    onError: () => void queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
   });
 }
 
-/** A picture becomes the Institution's logo, or `null` takes it off. Home and the list show it too. */
+/**
+ * A picture becomes the Institution's logo, or `null` takes it off. Home and the list show it too. They are read again
+ * after a failure as well: the server may have made a change whose answer was lost.
+ */
 export function useSetInstitutionLogo(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -66,6 +74,6 @@ export function useSetInstitutionLogo(id: string) {
         id,
         file === null ? null : await uploadLogo({ purpose: INSTITUTION_LOGO, institutionId: id }, file),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
   });
 }

@@ -11,6 +11,7 @@ import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
 import { institutionHref } from './institution-href';
@@ -41,7 +42,11 @@ function InstitutionList({ owner }: { owner: boolean }) {
         </span>
       ),
     },
-    { key: 'place', header: t('institutionPlace'), cell: (row) => row.place ?? '—' },
+    {
+      key: 'place',
+      header: t('institutionPlace'),
+      cell: (row) => <span className="wrap-anywhere">{row.place ?? '—'}</span>,
+    },
     { key: 'board', header: t('institutionBoard'), cell: (row) => boardName(t, row.boardCode) ?? '—' },
   ];
   return (
@@ -53,8 +58,11 @@ function InstitutionList({ owner }: { owner: boolean }) {
         }
       />
       {list.isPending ? <CardsSkeleton /> : null}
-      {list.isError ? <ReadFailed error={list.error} onRetry={() => void list.refetch()} /> : null}
-      {list.isSuccess ? (
+      {list.isError && !list.data ? (
+        <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
+      ) : null}
+      {list.isError && list.data ? <RefreshFailed /> : null}
+      {list.data ? (
         <DataTable
           caption={t('institutionsTitle')}
           columns={columns}

@@ -25,6 +25,7 @@ export function DeactivateInstitution({ institution }: { institution: Institutio
     oneAtATime((release) =>
       deactivate.mutate(undefined, {
         onSuccess: () => {
+          setAsking(false);
           toast(t('institutionDeactivated'));
           router.replace('/school/institutions');
         },

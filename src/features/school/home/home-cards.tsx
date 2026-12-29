@@ -7,6 +7,7 @@ import type { Me } from '@/lib/auth/auth-api';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { AdminTiles } from './admin-tiles';
 import { Banners } from './banners';
 import { ChildAttendanceCard } from './child-attendance';
@@ -74,7 +75,7 @@ export function ScopedHome({
         />
       ) : null}
       {home.isError && home.data ? (
-        <InlineAlert tone="warning">{t('homeRefreshFailed')}</InlineAlert>
+        <RefreshFailed />
       ) : home.data?.isPartial ? (
         <InlineAlert
           tone="warning"
