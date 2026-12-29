@@ -3,11 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ApiError } from '@/lib/api/api-error';
-import { classesKey } from '../classes/use-classes';
+import { CLASSES_KEY, classesKey } from '../classes/use-classes';
 import { diaryApi } from './diary-api';
 import type { DiaryEntry, DiaryFields } from './types';
 
 const ENTRIES_KEY = ['school', 'diary', 'entries'] as const;
+const SUBJECTS_KEY = ['school', 'diary', 'subjects'] as const;
 
 /** DIA-01: the entries of a section on a day. A section that is not found is looked for in the list again. */
 export function useDiary(institutionId: string, sectionId: string, date: string) {
@@ -26,7 +27,7 @@ export function useDiary(institutionId: string, sectionId: string, date: string)
 /** DIA-05, read each time the form is opened. */
 export function useDiarySubjects(sectionId: string) {
   return useQuery({
-    queryKey: ['school', 'diary', 'subjects', sectionId],
+    queryKey: [...SUBJECTS_KEY, sectionId],
     queryFn: () => diaryApi.subjects(sectionId),
     gcTime: 0,
   });
@@ -34,17 +35,19 @@ export function useDiarySubjects(sectionId: string) {
 
 /**
  * A change to the diary. However it ends, the entries are read again, which finds a list out of date, and so is Home,
- * which counts the entries still to write and shows the last ones.
+ * which counts the entries still to write and shows the last ones. A refusal of a section or a subject that was closed
+ * since it was offered reads what is offered again: the entries of a closed section are still answered, so reading
+ * them would not say.
  */
 function useDiaryWrite<V, R>(write: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ENTRIES_KEY }),
-        queryClient.invalidateQueries({ queryKey: ['school', 'home'] }),
-      ]),
+    onSettled: (_, error) => {
+      const closed = error instanceof ApiError && error.code === 'REFERENCE_INACTIVE';
+      const stale = [ENTRIES_KEY, ['school', 'home'], ...(closed ? [CLASSES_KEY, SUBJECTS_KEY] : [])];
+      return Promise.all(stale.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    },
   });
 }
 

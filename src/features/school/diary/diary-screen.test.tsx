@@ -370,6 +370,50 @@ describe('adding an entry', () => {
     expect(dialog().queryByRole('button', { name: inEnglish('backToList') })).not.toBeInTheDocument();
   });
 
+  const write = async () => {
+    await userEvent.selectOptions(field('diarySubject'), 'sub1');
+    await userEvent.type(field('diaryDescription'), 'Fractions');
+    await submit();
+  };
+
+  it('looks for the section again when a write is refused as closed', async () => {
+    classes.list.mockResolvedValue([{ id: 'c5', displayName: 'Class 5', sectionCount: 2 }]);
+    sections.list.mockResolvedValue([
+      { id: 's5a', displayName: 'A' },
+      { id: 's5b', displayName: 'B' },
+    ]);
+    window.history.replaceState(null, '', '/school/diary?section=s5b');
+    api.add.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE'));
+    show();
+    await openAdd();
+    // The diary of a closed section is still answered: only the list of sections says it has gone.
+    sections.list.mockResolvedValue([{ id: 's5a', displayName: 'A' }]);
+
+    await write();
+
+    expect(await screen.findByText(inEnglish('errorDiaryNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks for another subject when the chosen one was taken out of use', async () => {
+    api.add.mockRejectedValue(
+      new ApiError(422, 'REFERENCE_INACTIVE', 'refused', 'req-1', [
+        { field: 'subjectId', code: 'REFERENCE_INACTIVE', message: 'refused' },
+      ]),
+    );
+    show();
+    await openAdd();
+    api.subjects.mockResolvedValue([{ id: 'sub2', name: 'Science' }]);
+
+    await write();
+
+    await waitFor(() => expect(api.subjects).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(field('diarySubject')).toHaveValue(''));
+    expect(dialog().queryByRole('option', { name: 'Mathematics' })).not.toBeInTheDocument();
+    expect(dialog().getByText(inEnglish('errorReferenceInactive'))).toBeInTheDocument();
+    expect(field('diaryDescription')).toHaveValue('Fractions');
+  });
+
   it('says when there is no subject to write for', async () => {
     api.subjects.mockResolvedValue([]);
     show();
