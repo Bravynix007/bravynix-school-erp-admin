@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formProblems } from '@/lib/api/field-errors';
 import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { addDays, todayIst } from '@/lib/format/date';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
@@ -67,6 +68,8 @@ export function EntryDialog({
   // A subject that is no longer offered must be chosen again.
   const subjectId = offered?.some((subject) => subject.id === fields.subjectId) ? fields.subjectId : '';
   const ready = offered !== undefined && offered.length > 0;
+  // Try again goes while the subjects are read, and the keyboard stays in the form.
+  const [choices, rescue] = useFocusIfLost<HTMLDivElement>();
 
   const change = (key: keyof DiaryFields, value: string) => {
     setFields((held) => ({ ...held, [key]: value }));
@@ -104,47 +107,53 @@ export function EntryDialog({
       onClose={onClose}
       onSubmit={submit}
     >
-      <div ref={body} className="flex flex-col gap-4">
-        {ready ? (
-          <>
-            <Select
-              ref={focusOnArrival}
-              label={t('diarySubject')}
-              requiredMark
-              placeholder={t('staffTeachingChoose')}
-              value={subjectId}
-              error={form.errorOf('subjectId')}
-              options={offered.map((subject) => ({ value: subject.id, label: subject.name }))}
-              onChange={(event) => change('subjectId', event.target.value)}
+      <div ref={choices} tabIndex={-1} className="rounded-md">
+        <div ref={body} className="flex flex-col gap-4">
+          {ready ? (
+            <>
+              <Select
+                ref={focusOnArrival}
+                label={t('diarySubject')}
+                requiredMark
+                placeholder={t('staffTeachingChoose')}
+                value={subjectId}
+                error={form.errorOf('subjectId')}
+                options={offered.map((subject) => ({ value: subject.id, label: subject.name }))}
+                onChange={(event) => change('subjectId', event.target.value)}
+              />
+              <DateField
+                label={t('diaryDate')}
+                requiredMark
+                value={fields.diaryDate}
+                min={first}
+                max={today}
+                error={form.errorOf('diaryDate')}
+                onChange={(event) => change('diaryDate', event.target.value)}
+              />
+              <Textarea
+                label={t('diaryDescription')}
+                requiredMark
+                rows={5}
+                maxLength={MAX_DESCRIPTION}
+                // What is on its way is what is sent; typing over it would be lost when it arrives.
+                readOnly={save.isPending}
+                value={fields.description}
+                error={form.errorOf('description')}
+                onChange={(event) => change('description', event.target.value)}
+              />
+            </>
+          ) : offered ? (
+            <InlineAlert tone="info">{t('diaryNoSubjects')}</InlineAlert>
+          ) : subjects.isError ? (
+            <ReadFailed
+              error={subjects.error}
+              words={DIARY_ERRORS}
+              onRetry={() => void subjects.refetch().then(rescue)}
             />
-            <DateField
-              label={t('diaryDate')}
-              requiredMark
-              value={fields.diaryDate}
-              min={first}
-              max={today}
-              error={form.errorOf('diaryDate')}
-              onChange={(event) => change('diaryDate', event.target.value)}
-            />
-            <Textarea
-              label={t('diaryDescription')}
-              requiredMark
-              rows={5}
-              maxLength={MAX_DESCRIPTION}
-              // What is on its way is what is sent; typing over it would be lost when it arrives.
-              readOnly={save.isPending}
-              value={fields.description}
-              error={form.errorOf('description')}
-              onChange={(event) => change('description', event.target.value)}
-            />
-          </>
-        ) : offered ? (
-          <InlineAlert tone="info">{t('diaryNoSubjects')}</InlineAlert>
-        ) : subjects.isError ? (
-          <ReadFailed error={subjects.error} words={DIARY_ERRORS} onRetry={() => void subjects.refetch()} />
-        ) : (
-          <CardsSkeleton />
-        )}
+          ) : (
+            <CardsSkeleton />
+          )}
+        </div>
       </div>
       <SaveRefused
         error={form.error}

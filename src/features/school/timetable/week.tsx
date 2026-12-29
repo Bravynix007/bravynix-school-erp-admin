@@ -8,6 +8,7 @@ import { StatusChip } from '@/components/ui/status-chip';
 import { ApiError } from '@/lib/api/api-error';
 import { cn } from '@/lib/cn';
 import { todayIst } from '@/lib/format/date';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useLanguage } from '@/words/language';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -52,37 +53,52 @@ export function Week({
   add?: ReactNode;
 }) {
   const t = useWords();
+  // Try again goes once the week is read.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   // A week the person may no longer see is not shown from what was read before.
   const refused = query.error instanceof ApiError && query.error.code in WEEK_ERRORS;
-  if (!query.data || refused) {
-    return query.isError ? (
-      <ReadFailed error={query.error} words={WEEK_ERRORS} onRetry={() => void query.refetch()} />
-    ) : (
-      <CardsSkeleton />
-    );
-  }
+  const read = refused ? undefined : query.data;
+
   return (
-    <>
-      {query.isError ? <RefreshFailed /> : null}
-      {query.data.length === 0 ? (
-        <EmptyState title={t('timetableEmptyTitle')} description={t('timetableEmptyMessage')} action={add} />
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
+      {!read ? (
+        query.isError ? (
+          <ReadFailed
+            error={query.error}
+            words={WEEK_ERRORS}
+            onRetry={() => void query.refetch().then(rescue)}
+          />
+        ) : (
+          <CardsSkeleton />
+        )
       ) : (
         <>
-          {add}
-          <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {SCHOOL_DAYS.map((day) => (
-              <Day
-                key={day}
-                day={day}
-                entries={query.data.filter((entry) => entry.dayOfWeek === day)}
-                ownWeek={ownWeek}
-                arrange={arrange}
-              />
-            ))}
-          </div>
+          {query.isError ? <RefreshFailed /> : null}
+          {read.length === 0 ? (
+            <EmptyState
+              title={t('timetableEmptyTitle')}
+              description={t('timetableEmptyMessage')}
+              action={add}
+            />
+          ) : (
+            <>
+              {add}
+              <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {SCHOOL_DAYS.map((day) => (
+                  <Day
+                    key={day}
+                    day={day}
+                    entries={read.filter((entry) => entry.dayOfWeek === day)}
+                    ownWeek={ownWeek}
+                    arrange={arrange}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
-    </>
+    </div>
   );
 }
 

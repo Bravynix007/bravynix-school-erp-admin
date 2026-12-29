@@ -1,13 +1,13 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DateField } from '@/components/ui/date-field';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { addDays, todayIst } from '@/lib/format/date';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords } from '@/words/words';
 
@@ -94,12 +94,7 @@ export function SectionDay({
     ? undefined
     : (schoolClass?.sections.find((one) => one.id === sectionId) ?? only(schoolClass?.sections ?? []));
   // What had the keyboard goes with its section.
-  const [page, rescue] = useFocusIfLost<HTMLDivElement>();
-  const listed = useRef(false);
-  useEffect(() => {
-    if (missing && listed.current) rescue();
-    listed.current = !missing;
-  }, [missing, rescue]);
+  const [page] = useFocusWhenGone<HTMLDivElement>(!missing);
   const dayError =
     day === '' ? t('chooseDate') : day > today ? words.future : day < first ? words.outsideYear : undefined;
 

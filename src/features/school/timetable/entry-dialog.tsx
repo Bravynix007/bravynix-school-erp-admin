@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
 import { ApiError } from '@/lib/api/api-error';
 import { formProblems } from '@/lib/api/field-errors';
+import { focusOnArrival } from '@/lib/dom/focus-on-arrival';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -69,6 +71,9 @@ export function EntryDialog({
   }));
   const { body, ...form } = useSchoolForm<HTMLDivElement>(save.error, ENTRY_FIELD_ERRORS);
 
+  // Try again goes while the lists are read, and the keyboard stays in the form.
+  const [choices, rescue] = useFocusIfLost<HTMLDivElement>();
+
   const reads = [slots, subjects, teachers];
   const failed = reads.filter((read) => read.isError && !read.data);
   const ready = reads.every((read) => read.data !== undefined) && (slots.data?.length ?? 0) > 0;
@@ -125,80 +130,86 @@ export function EntryDialog({
       onClose={onClose}
       onSubmit={submit}
     >
-      <div ref={body} className="flex flex-col gap-4">
-        {failed.length > 0 ? (
-          <ReadFailed
-            error={failed[0]!.error}
-            words={ENTRY_ERRORS}
-            onRetry={() => failed.forEach((read) => void read.refetch())}
-          />
-        ) : slots.data?.length === 0 ? (
-          <EmptyState
-            title={t('timetableEntryNoPeriodsTitle')}
-            description={t('timetableEntryNoPeriodsMessage')}
-          />
-        ) : !ready ? (
-          <CardsSkeleton />
-        ) : (
-          <>
-            <Select
-              label={t('timetableEntryDay')}
-              requiredMark
-              placeholder={t('staffTeachingChoose')}
-              value={fields.dayOfWeek}
-              error={form.errorOf('dayOfWeek')}
-              options={SCHOOL_DAYS.map((day) => ({ value: String(day), label: dayName(day) }))}
-              onChange={(event) => change('dayOfWeek', event.target.value)}
+      <div ref={choices} tabIndex={-1} className="rounded-md">
+        <div ref={body} className="flex flex-col gap-4">
+          {failed.length > 0 ? (
+            <ReadFailed
+              error={failed[0]!.error}
+              words={ENTRY_ERRORS}
+              onRetry={() => void Promise.all(failed.map((read) => read.refetch())).then(rescue)}
             />
-            <Select
-              label={t('timetableEntryPeriod')}
-              requiredMark
-              placeholder={t('staffTeachingChoose')}
-              value={timeSlotId}
-              error={form.errorOf('timeSlotId')}
-              options={slots.data!.map((slot) => ({
-                value: slot.id,
-                label: `${slot.label ?? t('timeSlotName', { number: slot.periodNo })} · ${t('timeSlotTimes', {
-                  start: slot.startTime,
-                  end: slot.endTime,
-                })}`,
-              }))}
-              onChange={(event) => change('timeSlotId', event.target.value)}
+          ) : slots.data?.length === 0 ? (
+            <EmptyState
+              title={t('timetableEntryNoPeriodsTitle')}
+              description={t('timetableEntryNoPeriodsMessage')}
             />
-            <Checkbox
-              label={t('timetableEntryBreak')}
-              hint={t('timetableEntryBreakHelper')}
-              checked={isBreak}
-              disabled={breakSlot}
-              onChange={(event) => {
-                const checked = event.target.checked;
-                setFields((held) => ({ ...held, isBreak: checked }));
-              }}
-            />
-            {isBreak ? null : (
-              <>
-                <Select
-                  label={t('timetableEntrySubject')}
-                  requiredMark
-                  placeholder={t('staffTeachingChoose')}
-                  value={subjectId}
-                  error={form.errorOf('subjectId')}
-                  options={subjects.data!.map((subject) => ({ value: subject.id, label: subject.name }))}
-                  onChange={(event) => change('subjectId', event.target.value)}
-                />
-                <Select
-                  label={t('timetableEntryTeacher')}
-                  requiredMark
-                  placeholder={t('staffTeachingChoose')}
-                  value={staffMemberId}
-                  error={form.errorOf('staffMemberId')}
-                  options={teachers.data!.map((member) => ({ value: member.id, label: fullName(member) }))}
-                  onChange={(event) => change('staffMemberId', event.target.value)}
-                />
-              </>
-            )}
-          </>
-        )}
+          ) : !ready ? (
+            <CardsSkeleton />
+          ) : (
+            <>
+              <Select
+                ref={focusOnArrival}
+                label={t('timetableEntryDay')}
+                requiredMark
+                placeholder={t('staffTeachingChoose')}
+                value={fields.dayOfWeek}
+                error={form.errorOf('dayOfWeek')}
+                options={SCHOOL_DAYS.map((day) => ({ value: String(day), label: dayName(day) }))}
+                onChange={(event) => change('dayOfWeek', event.target.value)}
+              />
+              <Select
+                label={t('timetableEntryPeriod')}
+                requiredMark
+                placeholder={t('staffTeachingChoose')}
+                value={timeSlotId}
+                error={form.errorOf('timeSlotId')}
+                options={slots.data!.map((slot) => ({
+                  value: slot.id,
+                  label: `${slot.label ?? t('timeSlotName', { number: slot.periodNo })} · ${t(
+                    'timeSlotTimes',
+                    {
+                      start: slot.startTime,
+                      end: slot.endTime,
+                    },
+                  )}`,
+                }))}
+                onChange={(event) => change('timeSlotId', event.target.value)}
+              />
+              <Checkbox
+                label={t('timetableEntryBreak')}
+                hint={t('timetableEntryBreakHelper')}
+                checked={isBreak}
+                disabled={breakSlot}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setFields((held) => ({ ...held, isBreak: checked }));
+                }}
+              />
+              {isBreak ? null : (
+                <>
+                  <Select
+                    label={t('timetableEntrySubject')}
+                    requiredMark
+                    placeholder={t('staffTeachingChoose')}
+                    value={subjectId}
+                    error={form.errorOf('subjectId')}
+                    options={subjects.data!.map((subject) => ({ value: subject.id, label: subject.name }))}
+                    onChange={(event) => change('subjectId', event.target.value)}
+                  />
+                  <Select
+                    label={t('timetableEntryTeacher')}
+                    requiredMark
+                    placeholder={t('staffTeachingChoose')}
+                    value={staffMemberId}
+                    error={form.errorOf('staffMemberId')}
+                    options={teachers.data!.map((member) => ({ value: member.id, label: fullName(member) }))}
+                    onChange={(event) => change('staffMemberId', event.target.value)}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
       <SaveRefused
         error={form.error}

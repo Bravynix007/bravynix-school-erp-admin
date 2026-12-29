@@ -24,12 +24,18 @@ const WITHDRAWN = new Set([
 
 const teachersKey = (institutionId: string) => [...STAFF_KEY, 'teachers', institutionId] as const;
 
+/*
+ * A week is read each time it is opened: what changes it is often changed on another page, such as a period's times,
+ * a subject's name or the current year.
+ */
+
 /** TT-01: the week of a section. A section that is not found is looked for in its class again. */
 export function useSectionWeek(institutionId: string, sectionId: string) {
   const queryClient = useQueryClient();
   const week = useQuery({
     queryKey: [...TIMETABLE_KEY, 'section', sectionId],
     queryFn: () => timetableApi.sectionWeek(sectionId),
+    staleTime: 0,
   });
   const gone = week.error instanceof ApiError && week.error.code === 'NOT_FOUND';
   useEffect(() => {
@@ -43,6 +49,7 @@ export function useOwnWeek(institutionId: string) {
   return useQuery({
     queryKey: [...TIMETABLE_KEY, 'own', institutionId],
     queryFn: () => timetableApi.ownWeek(institutionId),
+    staleTime: 0,
   });
 }
 

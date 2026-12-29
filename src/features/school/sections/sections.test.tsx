@@ -230,10 +230,10 @@ describe('a section’s week', () => {
     show();
     await listed();
 
-    expect(within(row('A')).getByRole('link', { name: 'Timetable' })).toHaveAttribute(
-      'href',
-      '/school/classes/timetable?institution=i1&class=c6&section=sa',
-    );
+    const link = within(row('A')).getByRole('link', { name: 'Timetable' });
+    expect(link).toHaveAttribute('href', '/school/classes/timetable?institution=i1&class=c6&section=sa');
+    // The link of every row reads the same, so each says which section it is of.
+    expect(link).toHaveAccessibleDescription('A');
   });
 });
 

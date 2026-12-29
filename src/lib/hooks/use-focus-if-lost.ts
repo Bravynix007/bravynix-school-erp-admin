@@ -20,3 +20,17 @@ export function useFocusIfLost<T extends HTMLElement>(): [RefObject<T | null>, (
   const rescue = useCallback(() => setAsked((times) => times + 1), []);
   return [ref, rescue];
 }
+
+/**
+ * As `useFocusIfLost`, which it also calls by itself when what was `shown` goes away: what had the keyboard went with
+ * it.
+ */
+export function useFocusWhenGone<T extends HTMLElement>(shown: boolean): [RefObject<T | null>, () => void] {
+  const [ref, rescue] = useFocusIfLost<T>();
+  const was = useRef(false);
+  useEffect(() => {
+    if (!shown && was.current) rescue();
+    was.current = shown;
+  }, [shown, rescue]);
+  return [ref, rescue];
+}

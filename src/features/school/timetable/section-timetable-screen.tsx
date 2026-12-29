@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusIfLost, useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -96,30 +96,28 @@ function OfSection({
   const schoolClass = classes.data?.find((one) => one.id === classId);
   const section = sections.data?.find((one) => one.id === sectionId);
   const back = { institutionId, classId };
-  if (schoolClass && section) {
-    return (
-      <>
-        <Heading name={`${schoolClass.displayName} - ${section.displayName}`} back={back} />
-        <Arranged institutionId={institutionId} sectionId={sectionId} />
-      </>
-    );
-  }
+  const name = schoolClass && section ? `${schoolClass.displayName} - ${section.displayName}` : undefined;
+  // The section can be closed while its week is being arranged, and Try again goes once the section is found.
+  const [page, rescue] = useFocusWhenGone<HTMLDivElement>(name !== undefined);
   const failed = [classes, sections].find((query) => query.isError && !query.data);
+
   return (
-    <>
-      <Heading back={back} />
-      {failed ? (
+    <div ref={page} tabIndex={-1} className="rounded-md">
+      <Heading name={name} back={back} />
+      {name !== undefined ? (
+        <Arranged institutionId={institutionId} sectionId={sectionId} />
+      ) : failed ? (
         <ReadFailed
           error={failed.error}
           notFound={t('errorTimetableNotFound')}
-          onRetry={() => void failed.refetch()}
+          onRetry={() => void failed.refetch().then(rescue)}
         />
       ) : classes.isPending || sections.isPending ? (
         <CardsSkeleton />
       ) : (
         <EmptyState title={t('errorTimetableNotFound')} />
       )}
-    </>
+    </div>
   );
 }
 

@@ -46,7 +46,8 @@ export function ErrorBanner({
       )}
       {/* The words ask for some width, so that with little room the action goes below them instead of squeezing them. */}
       <div className="min-w-0 grow basis-40 text-ink">
-        <p>{message}</p>
+        {/* A sentence can name a school's own class or section, which may have no space to break at. */}
+        <p className="wrap-anywhere">{message}</p>
         {code || requestId ? (
           <p className="mt-1 flex flex-wrap items-center gap-2 text-caption text-ink-secondary">
             {code ? <CodeTag code={code} /> : null}
