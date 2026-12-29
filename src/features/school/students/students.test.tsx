@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
 import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
+import { setLanguage } from '@/words/language';
 import { WordsProvider } from '@/words/words';
 import { StudentScreen } from './student-screen';
 import { createStudentsApi } from './students-api';
@@ -127,12 +128,22 @@ const refused = (status: number, code: string) => new ApiError(status, code, 're
 
 function show(screenOf: 'list' | 'one' = 'list') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={queryClient}>
       <WordsProvider>{screenOf === 'list' ? <StudentsScreen /> : <StudentScreen />}</WordsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return {
+    ...view,
+    /** As the page does after the address changes. */
+    again: () => view.rerender(tree()),
+    /** Everything shown is read again, as when the person comes back to the tab. */
+    reread: () => act(() => queryClient.invalidateQueries()),
+  };
 }
+
+const STALE = 'Could not refresh. Showing what was loaded before.';
 
 const table = () => screen.findByRole('table', { name: 'Students' });
 const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
@@ -207,6 +218,20 @@ describe('the list', () => {
       expect(container.querySelector('img')).toHaveAttribute('src', 'https://store.test/photo.jpg'),
     );
     expect(fileLink).toHaveBeenCalledExactlyOnceWith('files/f9/download');
+  });
+
+  it('shows each student their own photo', async () => {
+    api.list.mockResolvedValue(page([summary({ photoFileId: 'f1' }), ravi]));
+    fileLink.mockImplementation(async (path: string) => ({ url: `https://store.test/${path}` }));
+    const { container } = show();
+    await table();
+
+    await waitFor(() =>
+      expect([...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual([
+        'https://store.test/files/f1/download',
+        'https://store.test/files/f9/download',
+      ]),
+    );
   });
 
   it('opens the profile of a row', async () => {
@@ -321,6 +346,83 @@ describe('the list', () => {
     await userEvent.click(within(pages).getByRole('button', { name: 'Next' }));
 
     await waitFor(() => expect(asked()).toMatchObject({ page: 2 }));
+  });
+
+  it('goes back to the first page when any filter is chosen', async () => {
+    api.list.mockResolvedValue(page([summary()], 41));
+    show();
+    await table();
+
+    for (const [name, option] of [
+      ['Year', '2025-26'],
+      ['Class', 'Class 5'],
+      ['Section', 'Class 5 · A'],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await waitFor(() => expect(asked()).toMatchObject({ page: 2 }));
+      await choose(name, option);
+      await waitFor(() => expect(asked()).toMatchObject({ page: 1 }));
+    }
+  });
+
+  it('asks for what the address says from the start, before the choices are read', async () => {
+    window.history.replaceState(null, '', '/school/students?year=y0&class=c5&section=s5a');
+    show();
+    await table();
+
+    expect(api.list.mock.calls[0]![0]).toMatchObject({
+      academicYearId: 'y0',
+      classId: 'c5',
+      sectionId: 's5a',
+    });
+  });
+
+  it('keeps the page before, dimmed and announced, while the next is read', async () => {
+    api.list.mockImplementation((query: { page: number }) =>
+      query.page === 1 ? Promise.resolve(page([summary()], 41)) : new Promise(() => {}),
+    );
+    show();
+    await table();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    expect(rows()[0]).toHaveTextContent('Asha Rao');
+    expect(screen.getByText('Loading')).toBeInTheDocument();
+  });
+
+  it('says when the list on screen could not be read again', async () => {
+    const { reread } = show();
+    await table();
+
+    api.list.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await reread();
+
+    expect(await screen.findByText(STALE)).toBeInTheDocument();
+    expect(rows()[0]).toHaveTextContent('Asha Rao');
+  });
+
+  it('says when the years alone cannot be read, and reads them again on request', async () => {
+    years.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await table();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await within(filter('Year')).findByRole('option', { name: '2025-26' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('does not name a single letter as searched, for it is not', async () => {
+    api.list.mockResolvedValue(page([]));
+    show();
+    await screen.findByText('No students yet');
+
+    await userEvent.type(screen.getByRole('searchbox'), 'z');
+
+    await waitFor(() => expect(asked()).toMatchObject({ q: 'z' }));
+    expect(await screen.findByText('No students yet')).toBeInTheDocument();
+    expect(screen.queryByText(/No students match/)).toBeNull();
   });
 
   it('keeps the keyboard when the next page cannot be read', async () => {
@@ -469,6 +571,53 @@ describe('one student', () => {
     expect(masters).not.toHaveBeenCalled();
   });
 
+  it('shows the other gender and a guardian’s second number', async () => {
+    api.get.mockResolvedValue(
+      student({ gender: 3, guardians: [{ ...student().guardians[0]!, alternatePhone: '9000000004' }] }),
+    );
+    show('one');
+
+    expect(await screen.findByText('Other')).toBeInTheDocument();
+    expect(screen.getByText('9000000004')).toBeInTheDocument();
+  });
+
+  it('never shows one student’s details for another', async () => {
+    api.get.mockImplementation((id: string) =>
+      id === 'st1' ? Promise.resolve(student()) : new Promise(() => {}),
+    );
+    const { again } = show('one');
+    await screen.findByRole('heading', { level: 1, name: 'Asha Rao' });
+
+    window.history.replaceState(null, '', '/school/students/view?id=st2');
+    again();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('st2'));
+    expect(screen.queryByRole('heading', { name: 'Asha Rao' })).toBeNull();
+    expect(screen.queryByText('asha@school.test')).toBeNull();
+  });
+
+  it('says when the profile could not be read again', async () => {
+    const { reread } = show('one');
+    await screen.findByRole('heading', { level: 1, name: 'Asha Rao' });
+
+    api.get.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await reread();
+
+    expect(await screen.findByText(STALE)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument();
+  });
+
+  it('takes down a profile the person no longer reaches', async () => {
+    const { reread } = show('one');
+    await screen.findByRole('heading', { level: 1, name: 'Asha Rao' });
+
+    api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await reread();
+
+    expect(await screen.findByText('This student could not be found.')).toBeInTheDocument();
+    expect(screen.queryByText('asha@school.test')).toBeNull();
+  });
+
   it('says when the student cannot be found', async () => {
     api.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
     show('one');
@@ -485,6 +634,30 @@ describe('one student', () => {
   });
 });
 
+describe('on a school page in another language', () => {
+  afterEach(() => act(() => setLanguage('en')));
+
+  it('says the filter and page controls in it', async () => {
+    window.history.replaceState(null, '', '/school/students?year=y0');
+    api.list.mockImplementation((query: { page: number }) =>
+      query.page === 1 ? Promise.resolve(page([summary()], 41)) : new Promise(() => {}),
+    );
+    act(() => setLanguage('hi'));
+    show();
+
+    const pages = await screen.findByRole('navigation', { name: 'पेज' });
+    expect(within(pages).getByRole('button', { name: 'पिछला' })).toBeInTheDocument();
+    const applied = screen.getByRole('list', { name: 'लगाए गए फ़िल्टर' });
+    expect(
+      await within(applied).findByRole('button', { name: 'फ़िल्टर हटाएँ साल: 2025-26' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(pages).getByRole('button', { name: 'अगला' }));
+
+    expect(screen.getByText('लोड हो रहा है')).toBeInTheDocument();
+  });
+});
+
 describe('the students calls', () => {
   it('send only what narrows the list, and a search from two letters', async () => {
     const request = vi.fn().mockResolvedValue({ data: [], meta: { page: 1, totalItems: 0 } });
@@ -496,8 +669,18 @@ describe('the students calls', () => {
       query: { institutionId: 'i1', page: 1, limit: 20, q: undefined },
     });
 
-    await students.list({ ...all, q: ' as ', classId: 'c5' });
-    expect(request.mock.lastCall![1]).toMatchObject({ query: { q: 'as', classId: 'c5' } });
+    await students.list({ ...all, q: ' as ', academicYearId: 'y1', classId: 'c5', sectionId: 's5a' });
+    expect(request.mock.lastCall![1]).toEqual({
+      query: {
+        institutionId: 'i1',
+        page: 1,
+        limit: 20,
+        q: 'as',
+        academicYearId: 'y1',
+        classId: 'c5',
+        sectionId: 's5a',
+      },
+    });
 
     await students.get('st/1');
     expect(request.mock.lastCall![0]).toBe('students/st%2F1');
