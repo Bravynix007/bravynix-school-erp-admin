@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
@@ -44,6 +44,13 @@ export function SectionDialog({
   const toast = useSchoolToast();
   const save = useSaveSection(institutionId, classId);
   const attempt = useGuardedWrite();
+  // Adding starts from the sections the class does not have yet: nothing else is asked, and nothing sent, without one.
+  const entries = useMasterEntries(section ? null : { type: 'predefined-sections' });
+  // As they were when the form opened: one refused as taken stays chosen, with the reason under it.
+  const [had] = useState(() => taken);
+  const free = entries.data?.filter((entry) => !had.has(entry.id));
+  const offered = free?.length ? free : null;
+  const ready = section !== undefined || offered !== null;
   const [fields, setFields] = useState<SectionFields>(() => ({
     choiceId: '',
     displayName: section?.displayName ?? '',
@@ -78,6 +85,7 @@ export function SectionDialog({
     <FormDialog
       title={section ? t('sectionEditTitle') : t('sectionAddTitle')}
       submitLabel={t('sectionSave')}
+      submitDisabled={!ready}
       dismissLabel={t('cancel')}
       write={{ pending: save.isPending, error: null }}
       onClose={onClose}
@@ -89,36 +97,42 @@ export function SectionDialog({
             <span className="text-label font-medium text-ink-secondary">{t('sectionPredefined')}</span>
             <span className="text-body font-semibold wrap-anywhere">{section.predefinedSection.name}</span>
           </div>
-        ) : (
+        ) : offered ? (
           <SectionPicker
-            taken={taken}
+            choices={offered}
             value={fields.choiceId}
             error={form.errorOf('predefinedSectionId')}
             onChoose={(id) => change('choiceId', id)}
           />
+        ) : (
+          <NoSections read={entries} />
         )}
-        <TextField
-          label={t('sectionDisplayName')}
-          // Empty, a new section takes the predefined section's name.
-          placeholder={section ? undefined : t('sectionDisplayNameHint')}
-          requiredMark={section !== undefined}
-          maxLength={30}
-          value={fields.displayName}
-          error={form.errorOf('displayName')}
-          onChange={(event) => change('displayName', event.target.value)}
-        />
-        <TextField
-          label={t('sectionCapacityLabel')}
-          hint={t('sectionCapacityHelper')}
-          inputMode="numeric"
-          inputClassName="font-mono"
-          value={fields.capacity}
-          error={form.errorOf('capacity')}
-          // A key that would make it no whole number is not taken.
-          onChange={(event) => {
-            if (/^\d{0,5}$/.test(event.target.value)) change('capacity', event.target.value);
-          }}
-        />
+        {ready ? (
+          <>
+            <TextField
+              label={t('sectionDisplayName')}
+              // Empty, a new section takes the predefined section's name.
+              placeholder={section ? undefined : t('sectionDisplayNameHint')}
+              requiredMark={section !== undefined}
+              maxLength={30}
+              value={fields.displayName}
+              error={form.errorOf('displayName')}
+              onChange={(event) => change('displayName', event.target.value)}
+            />
+            <TextField
+              label={t('sectionCapacityLabel')}
+              hint={t('sectionCapacityHelper')}
+              inputMode="numeric"
+              inputClassName="font-mono"
+              value={fields.capacity}
+              error={form.errorOf('capacity')}
+              // A key that would make it no whole number is not taken.
+              onChange={(event) => {
+                if (/^\d{0,5}$/.test(event.target.value)) change('capacity', event.target.value);
+              }}
+            />
+          </>
+        ) : null}
       </div>
       <SaveRefused
         error={form.error}
@@ -130,36 +144,43 @@ export function SectionDialog({
   );
 }
 
+/** Stands where the sections to pick from would: they are being read, could not be, or there are none left. */
+function NoSections({ read }: { read: ReturnType<typeof useMasterEntries> }) {
+  const t = useWords();
+  if (read.isPending) return <CardsSkeleton />;
+  if (!read.data) {
+    return <ReadFailed error={read.error} onRetry={() => void read.refetch()} />;
+  }
+  return <p className="text-body">{t('sectionNoneLeft')}</p>;
+}
+
 /** The predefined sections the class does not have yet. */
 function SectionPicker({
-  taken,
+  choices,
   value,
   error,
   onChoose,
 }: {
-  taken: ReadonlySet<string>;
+  choices: { id: string; name: string }[];
   value: string;
   error?: string;
   onChoose: (id: string) => void;
 }) {
   const t = useWords();
-  const entries = useMasterEntries({ type: 'predefined-sections' });
-  // As they were when the form opened: one refused as taken stays chosen, with the reason under it.
-  const [had] = useState(() => taken);
-  if (entries.isPending) return <CardsSkeleton />;
-  if (!entries.data) {
-    return <ReadFailed error={entries.error} onRetry={() => void entries.refetch()} />;
-  }
-  const free = entries.data.filter((entry) => !had.has(entry.id));
-  if (free.length === 0) return <p className="text-body">{t('sectionNoneLeft')}</p>;
+  const select = useRef<HTMLSelectElement>(null);
+  // The list can arrive after the dialog has opened, with the keyboard already on Cancel.
+  useEffect(() => {
+    select.current?.focus();
+  }, []);
   return (
     <Select
+      ref={select}
       label={t('sectionPredefined')}
       requiredMark
       placeholder={t('sectionChooseOne')}
       value={value}
       error={error}
-      options={free.map((entry) => ({ value: entry.id, label: entry.name }))}
+      options={choices.map((entry) => ({ value: entry.id, label: entry.name }))}
       onChange={(event) => onChoose(event.target.value)}
     />
   );

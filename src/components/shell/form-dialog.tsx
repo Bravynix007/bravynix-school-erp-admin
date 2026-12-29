@@ -65,7 +65,8 @@ export function FormDialog({
             form={formId}
             variant={tone === 'danger' ? 'danger' : 'primary'}
             loading={write.pending}
-            disabled={submitDisabled}
+            // Kept in the tab order: it may become unavailable while it has the focus.
+            aria-disabled={submitDisabled || undefined}
           >
             {submitLabel}
           </Button>

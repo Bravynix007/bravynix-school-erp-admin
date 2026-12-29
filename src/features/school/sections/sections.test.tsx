@@ -165,6 +165,8 @@ describe('the list', () => {
     address.query = '';
     show();
     expect(screen.getByText(/This class could not be found/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Sections' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Classes' })).toHaveAttribute('href', '/school/classes');
     expect(classes.list).not.toHaveBeenCalled();
   });
 
@@ -218,6 +220,19 @@ describe('adding a section', () => {
     expect(await screen.findByText('Section saved')).toBeInTheDocument();
   });
 
+  it('puts the keyboard on the list to pick from once it is there, and offers no Save before', async () => {
+    let answer = (_: unknown) => {};
+    masters.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    show();
+    await listed();
+    await userEvent.click(screen.getByRole('button', { name: 'Add section' }));
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    answer([{ id: 'pc', name: 'C' }]);
+    expect(await picker()).toHaveFocus();
+    expect(button('Save')).not.toHaveAttribute('aria-disabled');
+  });
+
   it('asks for a section and a capacity in range before anything is sent', async () => {
     show();
     await openAdd();
@@ -260,6 +275,8 @@ describe('adding a section', () => {
     expect(
       await within(dialog()).findByText('Every predefined section is already added to this class.'),
     ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('can try again when the sections to choose from could not be read', async () => {
@@ -267,7 +284,9 @@ describe('adding a section', () => {
     show();
     await listed();
     await userEvent.click(screen.getByRole('button', { name: 'Add section' }));
-    await userEvent.click(await within(dialog()).findByRole('button', { name: 'Try again' }));
+    const again = await within(dialog()).findByRole('button', { name: 'Try again' });
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(again);
     expect(await picker()).toBeInTheDocument();
   });
 });

@@ -35,7 +35,14 @@ function FromAddress() {
   const address = useSearchParams();
   const institutionId = address.get('institution');
   const classId = address.get('class');
-  if (!institutionId || !classId) return <EmptyState title={t('errorClassNotFound')} />;
+  if (!institutionId || !classId) {
+    return (
+      <>
+        <Heading />
+        <EmptyState title={t('errorClassNotFound')} />
+      </>
+    );
+  }
   return <OfClass key={classId} institutionId={institutionId} classId={classId} />;
 }
 

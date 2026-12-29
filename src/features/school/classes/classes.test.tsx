@@ -238,6 +238,20 @@ describe('adding a class', () => {
     expect(masters).not.toHaveBeenCalledWith({ type: 'predefined-classes', classCategoryId: 'cat3' });
   });
 
+  it('puts the keyboard on the list to pick from once it is there, and offers no Save before', async () => {
+    let answer = (_: unknown) => {};
+    institutions.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    show();
+    await listed();
+    await userEvent.click(screen.getByRole('button', { name: 'Add class' }));
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    answer({ id: 'i1', classesOffered: [primary, puc] });
+    const choice = await picker();
+    expect(choice).toHaveFocus();
+    expect(button('Save')).not.toHaveAttribute('aria-disabled');
+  });
+
   it('asks for a class before anything is sent', async () => {
     show();
     await openAdd();
@@ -284,6 +298,10 @@ describe('adding a class', () => {
     await listed();
     await userEvent.click(screen.getByRole('button', { name: 'Add class' }));
     expect(await within(dialog()).findByText(/is already added, or needs a stream/)).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button('Save'));
+    expect(api.create).not.toHaveBeenCalled();
   });
 
   it('can try again when what can be added could not be read', async () => {
@@ -291,7 +309,10 @@ describe('adding a class', () => {
     show();
     await listed();
     await userEvent.click(screen.getByRole('button', { name: 'Add class' }));
-    await userEvent.click(await within(dialog()).findByRole('button', { name: 'Try again' }));
+    const again = await within(dialog()).findByRole('button', { name: 'Try again' });
+    expect(within(dialog()).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(button('Save')).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(again);
     expect(await picker()).toBeInTheDocument();
   });
 });
@@ -330,7 +351,7 @@ describe('adding several', () => {
     expect(box('Class 6')).toBeDisabled();
     expect(box('Class 6')).toHaveAccessibleDescription('Already added');
     expect(within(dialog()).queryByRole('checkbox', { name: 'PU 1' })).not.toBeInTheDocument();
-    expect(button('Add classes')).toBeDisabled();
+    expect(button('Add classes')).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(box('Class 8'));
     await userEvent.click(box('Class 7'));
     await userEvent.click(button('Add 2 classes'));
@@ -367,6 +388,27 @@ describe('adding several', () => {
     expect(await banner()).toHaveTextContent('Class 7: as the server says');
     await waitFor(() => expect(box('Class 7')).toBeDisabled());
     expect(box('Class 7')).not.toBeChecked();
-    expect(button('Add 1 class')).toBeEnabled();
+    expect(button('Add 1 class')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('keeps the keyboard on the button when every ticked class was added meanwhile', async () => {
+    api.createMany.mockRejectedValue(refused(409, 'DUPLICATE', 'classes[0].predefinedClassId'));
+    show();
+    await openBulk();
+    await userEvent.click(box('Class 7'));
+    api.list.mockResolvedValue([
+      schoolClass(),
+      schoolClass({
+        id: 'c7',
+        displayName: 'Seven',
+        predefinedClass: { id: 'p7', code: 'CLASS_7', name: 'Class 7' },
+      }),
+    ]);
+    await userEvent.click(button('Add 1 class'));
+    await waitFor(() => expect(box('Class 7')).toBeDisabled());
+    expect(button('Add classes')).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Add classes')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(api.createMany).toHaveBeenCalledTimes(1);
   });
 });
