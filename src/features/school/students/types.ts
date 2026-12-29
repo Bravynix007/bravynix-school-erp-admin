@@ -41,6 +41,8 @@ export interface Guardian {
   occupation: string | null;
   isPrimary: boolean;
   isEmergencyContact: boolean;
+  /** Sent back with a change (GDN-03). */
+  version: number;
 }
 
 /** One student as an Owner or Admin sees them (STU-03). */

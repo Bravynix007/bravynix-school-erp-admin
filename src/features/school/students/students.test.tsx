@@ -135,6 +135,7 @@ function student(overrides: Partial<Student> = {}): Student {
         occupation: 'Teacher',
         isPrimary: true,
         isEmergencyContact: true,
+        version: 3,
       },
     ],
     identity: { aadhaarMasked: 'XXXX XXXX 1234', birthCertificateNumber: null },
