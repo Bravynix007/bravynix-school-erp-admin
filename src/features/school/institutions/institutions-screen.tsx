@@ -10,6 +10,7 @@ import { Mono } from '@/components/ui/mono';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
 import type { InstitutionSummary } from './types';
@@ -41,15 +42,22 @@ function InstitutionList() {
         </span>
       ),
     },
-    { key: 'place', header: t('institutionPlace'), cell: (row) => row.place ?? '—' },
+    {
+      key: 'place',
+      header: t('institutionPlace'),
+      cell: (row) => <span className="wrap-anywhere">{row.place ?? '—'}</span>,
+    },
     { key: 'board', header: t('institutionBoard'), cell: (row) => boardName(t, row.boardCode) ?? '—' },
   ];
   return (
     <>
       <PageHeader title={t('institutionsTitle')} />
       {list.isPending ? <CardsSkeleton /> : null}
-      {list.isError ? <ReadFailed error={list.error} onRetry={() => void list.refetch()} /> : null}
-      {list.isSuccess ? (
+      {list.isError && !list.data ? (
+        <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
+      ) : null}
+      {list.isError && list.data ? <RefreshFailed /> : null}
+      {list.data ? (
         <DataTable
           caption={t('institutionsTitle')}
           columns={columns}

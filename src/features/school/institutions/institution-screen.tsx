@@ -10,6 +10,7 @@ import { Mono } from '@/components/ui/mono';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
+import { RefreshFailed } from '../refresh-failed';
 import { SetupOnly } from '../setup-only';
 import { boardName } from './board';
 import { InstitutionLogo } from './institution-logo';
@@ -62,7 +63,7 @@ function OneInstitution({ id }: { id: string }) {
       </>
     );
   }
-  return <Details institution={query.data} breadcrumb={trail(query.data.name)} />;
+  return <Details institution={query.data} stale={query.isError} breadcrumb={trail(query.data.name)} />;
 }
 
 /** The rows of `entries` that have something to show. */
@@ -70,7 +71,16 @@ function given(entries: [label: string, value: ReactNode][]): KeyValueItem[] {
   return entries.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }
 
-function Details({ institution, breadcrumb }: { institution: Institution; breadcrumb: ReactNode }) {
+function Details({
+  institution,
+  stale,
+  breadcrumb,
+}: {
+  institution: Institution;
+  /** Reading it again failed. */
+  stale: boolean;
+  breadcrumb: ReactNode;
+}) {
   const t = useWords();
   const { address, phone } = institution;
   const code = (value: string | null) => (value ? <Mono>{value}</Mono> : null);
@@ -78,6 +88,7 @@ function Details({ institution, breadcrumb }: { institution: Institution; breadc
     <>
       <PageHeader title={institution.name} breadcrumb={breadcrumb} />
       <div className="flex max-w-3xl flex-col gap-4">
+        {stale ? <RefreshFailed /> : null}
         <Card>
           <InstitutionLogo institution={institution} />
           <KeyValueList

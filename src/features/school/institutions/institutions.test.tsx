@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,11 +100,12 @@ const notFound = new ApiError(404, 'NOT_FOUND', 'not found', 'req-1');
 
 function show(node: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <WordsProvider>{node}</WordsProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 /** What a label of the details says beside it, or null while the row is not shown. */
@@ -165,6 +166,19 @@ describe('the list', () => {
     expect(router.push).toHaveBeenCalledWith('/school/institutions/view?id=i2');
   });
 
+  it('keeps what was read, and says so, when reading it again fails', async () => {
+    api.list
+      .mockResolvedValueOnce([institution()])
+      .mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broke', 'req-3'));
+    const queryClient = show(<InstitutionsScreen />);
+    await screen.findByRole('table');
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(screen.getByText('Sri Vidya High School')).toBeInTheDocument();
+    expect(screen.queryByText('INTERNAL_ERROR')).not.toBeInTheDocument();
+  });
+
   it('says so when there is none', async () => {
     api.list.mockResolvedValue([]);
     show(<InstitutionsScreen />);
@@ -199,6 +213,18 @@ describe('the list', () => {
 });
 
 describe('one Institution', () => {
+  it('keeps the details, and says so, when reading them again fails', async () => {
+    api.get
+      .mockResolvedValueOnce(institution())
+      .mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', 'broke', 'req-3'));
+    const queryClient = show(<InstitutionScreen />);
+    await screen.findByRole('heading', { level: 1, name: 'Sri Vidya High School' });
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+    expect(detail('Code')).toBe('SVHS');
+  });
+
   it('shows its details, contact and classes offered', async () => {
     api.get.mockResolvedValue(institution());
     show(<InstitutionScreen />);
@@ -311,8 +337,44 @@ describe('the logo', () => {
 
     expect(api.setLogo).toHaveBeenCalledWith('i1', null);
     expect(upload).not.toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Add logo' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add logo' })).toHaveFocus();
     expect(logoImage()).toBeNull();
+  });
+
+  it('does not say it is uploading while the logo is removed', async () => {
+    api.get.mockResolvedValue(institution({ logoFileId: 'f9', logoUrl }));
+    api.setLogo.mockReturnValue(new Promise(() => {}));
+    show(<InstitutionScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+    expect(screen.queryByText('Uploading logo')).not.toBeInTheDocument();
+  });
+
+  it('reads the list again too, which shows the logo', async () => {
+    api.list.mockResolvedValue([institution({ logoFileId: 'f9', logoUrl })]);
+    api.get.mockResolvedValue(institution({ logoFileId: 'f9', logoUrl }));
+    api.setLogo.mockResolvedValue(institution());
+    show(
+      <>
+        <InstitutionsScreen />
+        <InstitutionScreen />
+      </>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads the Institution again when the answer to a change is lost', async () => {
+    api.get
+      .mockResolvedValueOnce(institution({ logoFileId: 'f9', logoUrl }))
+      .mockResolvedValue(institution());
+    api.setLogo.mockRejectedValue(ApiError.network(new TypeError('lost')));
+    show(<InstitutionScreen />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove logo' }));
+
+    // The server had taken it off, so the page does, and still says the request failed.
+    expect(await screen.findByRole('button', { name: 'Add logo' })).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('NETWORK_ERROR');
   });
 
   it('sends one change at a time and says it is uploading', async () => {

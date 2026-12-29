@@ -21,7 +21,10 @@ export function useInstitution(id: string) {
   });
 }
 
-/** A picture becomes the Institution's logo, or `null` takes it off. Home and the list show it too. */
+/**
+ * A picture becomes the Institution's logo, or `null` takes it off. Home and the list show it too. They are read again
+ * after a failure as well: the server may have made a change whose answer was lost.
+ */
 export function useSetInstitutionLogo(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -30,6 +33,6 @@ export function useSetInstitutionLogo(id: string) {
         id,
         file === null ? null : await uploadLogo({ purpose: INSTITUTION_LOGO, institutionId: id }, file),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),
   });
 }
