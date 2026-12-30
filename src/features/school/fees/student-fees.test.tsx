@@ -477,6 +477,25 @@ describe('recording a payment', () => {
     expect(api.pay).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a payment again under its key although the balance read since has it off', async () => {
+    api.pay.mockImplementationOnce(() => Promise.reject(ApiError.network(new Error('offline'))));
+    await startPayment();
+    const paid = account();
+    api.account.mockResolvedValue(
+      tab(account({ summary: { ...paid.summary, paidAmount: '35000.00', balanceAmount: '0.00' } })),
+    );
+    await userEvent.type(amountBox(), '23000');
+    await save();
+    expect(
+      await dialog().findByText(inEnglish('feesPaymentHint', { amount: formatMoney('0.00') })),
+    ).toBeInTheDocument();
+    await save();
+    expect(
+      await screen.findByText(inEnglish('feesPaymentRecorded', { number: 'GVS/2026-27/000002' })),
+    ).toBeInTheDocument();
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
   it('keeps to the account it was begun on when another is read', async () => {
     api.pay.mockRejectedValue(refused(422, 'ACCOUNT_CLOSED'));
     await startPayment();
