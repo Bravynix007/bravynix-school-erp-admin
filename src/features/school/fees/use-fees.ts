@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { ApiError } from '@/lib/api/api-error';
 import { uploadDocument } from '@/lib/files/upload-picture';
 import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
@@ -34,11 +34,29 @@ export function useFeeStructure(institutionId: string, id: string) {
   });
 }
 
-/** FEE-07. */
+/** A receipt's PDF is drawn a few seconds after its payment: the account is looked at again this often, this long. */
+const PDF_LOOK_MS = 3000;
+const PDF_LOOKS = 20;
+
+/**
+ * FEE-07. While a receipt has no PDF yet, the account is read again, so that Download comes on by itself. The looking
+ * ends after a minute, or with a look that fails.
+ */
 export function useFeeAccount(institutionId: string, studentId: string, academicYearId: string) {
+  // The receipts waited for, and how many reads there had been when the wait for them began.
+  const wait = useRef({ receipts: '', since: 0 });
   return useQuery({
     queryKey: [...feesKey(institutionId), 'account', studentId, academicYearId],
     queryFn: () => feesApi.account(studentId, academicYearId),
+    refetchInterval: ({ state }) => {
+      const receipts = (state.data?.account?.receipts ?? [])
+        .filter((receipt) => !receipt.isPdfReady)
+        .map((receipt) => receipt.id)
+        .join();
+      if (receipts === '' || state.error) return false;
+      if (wait.current.receipts !== receipts) wait.current = { receipts, since: state.dataUpdateCount };
+      return state.dataUpdateCount - wait.current.since < PDF_LOOKS ? PDF_LOOK_MS : false;
+    },
     ...fresh,
   });
 }

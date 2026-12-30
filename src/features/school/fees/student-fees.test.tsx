@@ -245,6 +245,54 @@ describe('a student’s fees', () => {
     expect(api.receiptLink).not.toHaveBeenCalled();
   });
 
+  describe('while a receipt’s PDF is being drawn', () => {
+    const waiting = tab(account({ receipts: [receipt({ isPdfReady: false })] }));
+    const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    it('looks again by itself, turns Download on when the PDF is there and then stops looking', async () => {
+      api.account.mockResolvedValueOnce(waiting).mockResolvedValueOnce(waiting);
+      show();
+      await cardOf('feesReceiptsTitle');
+      const download = downloadOf('GVS/2026-27/000001');
+      expect(download).toHaveAttribute('aria-disabled', 'true');
+      await pass(3000);
+      expect(download).toHaveAttribute('aria-disabled', 'true');
+      await pass(3000);
+      await waitFor(() => expect(download).not.toHaveAttribute('aria-disabled'));
+      expect(screen.queryByText(inEnglish('feesReceiptPreparing'))).not.toBeInTheDocument();
+      await pass(30_000);
+      expect(api.account).toHaveBeenCalledTimes(3);
+    });
+
+    it('gives up after a minute, and waits afresh for a later receipt', async () => {
+      api.account.mockResolvedValue(waiting);
+      const client = newClient();
+      show(StudentFeesScreen, 'id=st1', client);
+      await cardOf('feesReceiptsTitle');
+      await pass(90_000);
+      expect(api.account).toHaveBeenCalledTimes(21);
+      await pass(30_000);
+      expect(api.account).toHaveBeenCalledTimes(21);
+
+      const later = receipt({ id: 'r2', receiptNo: 'GVS/2026-27/000002', isPdfReady: false });
+      api.account.mockResolvedValue(tab(account({ receipts: [receipt({ isPdfReady: false }), later] })));
+      await act(() => client.invalidateQueries());
+      await pass(90_000);
+      expect(api.account).toHaveBeenCalledTimes(42);
+    });
+
+    it('stops looking when a look fails', async () => {
+      api.account.mockResolvedValueOnce(waiting).mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+      show();
+      await cardOf('feesReceiptsTitle');
+      await pass(60_000);
+      expect(api.account.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+  });
+
   it('says why a receipt could not be downloaded', async () => {
     api.receiptLink.mockRejectedValue(refused(409, 'FILE_NOT_READY'));
     show();
