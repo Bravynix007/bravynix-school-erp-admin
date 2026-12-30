@@ -60,6 +60,11 @@ export function useRecordPayment(institutionId: string) {
   );
 }
 
+/** FEE-08 to FEE-11: `change` is the request to make. */
+export function useAdjustAccount(institutionId: string) {
+  return useMoneyWrite(institutionId, (change: () => Promise<unknown>) => change());
+}
+
 /** FEE-14. */
 export function useCancelReceipt(institutionId: string) {
   return useMoneyWrite(institutionId, ({ receiptId, reason }: { receiptId: string; reason: string }) =>

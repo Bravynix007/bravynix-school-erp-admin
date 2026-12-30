@@ -34,3 +34,12 @@ export const FEE_PAYMENT_ERRORS: ErrorWords = {
   IDEMPOTENCY_IN_PROGRESS: 'errorFeePaymentInProgress',
   ALREADY_CANCELLED: 'errorFeeAlreadyCancelled',
 };
+
+/** Changing one student's fees (API design 10.19). */
+export const FEE_ADJUST_ERRORS: ErrorWords = {
+  ...STUDENT_FEE_ERRORS,
+  DISCOUNT_EXCEEDS_TOTAL: 'errorFeeDiscountExceedsTotal',
+  INSTALMENTS_DONT_ADD_UP: 'errorFeeInstalmentsDontAdd',
+  WOULD_OVERPAY: 'errorFeeAccountWouldOverpay',
+  REFERENCE_INACTIVE: 'errorFeeYearClosed',
+};

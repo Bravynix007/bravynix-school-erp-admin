@@ -62,8 +62,9 @@ export function startValues(
   };
 }
 
-/** A typed amount in paise, a point with no digit before or after it read as one would read it. */
-export const typedPaise = (text: string) => toPaise(text.replace(/^\./, '0.').replace(/\.$/, ''));
+/** A typed amount in paise, a point with no digit before or after it read as one would read it; alone, it is none. */
+export const typedPaise = (text: string) =>
+  text === '.' ? undefined : toPaise(text.replace(/^\./, '0.').replace(/\.$/, ''));
 
 /**
  * The values without a year, class or section that is no longer offered: closed or removed while the form was open,

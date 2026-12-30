@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { MoneyBreakdown } from '@/components/ui/money-breakdown';
 import { StatusChip, type StatusTone } from '@/components/ui/status-chip';
@@ -7,6 +8,7 @@ import { formatSchoolDate } from '@/lib/format/date';
 import { formatMoney, toPaise } from '@/lib/format/money';
 import { useWords, type WordKey } from '@/words/words';
 import { DetailCard } from '../details';
+import type { Adjustment } from './adjust-dialogs';
 import { PaymentChip } from './payment-chip';
 import type { FeeAccount, InstalmentStatus } from './types';
 
@@ -40,7 +42,14 @@ const INSTALMENT_LOOKS: Record<InstalmentStatus, { word: WordKey; tone: StatusTo
   upcoming: { word: 'feesInstalmentUpcoming', tone: 'neutral' },
 };
 
-export function Instalments({ instalments }: { instalments: FeeAccount['instalments'] }) {
+export function Instalments({
+  instalments,
+  onEdit,
+}: {
+  instalments: FeeAccount['instalments'];
+  /** Absent for someone who changes no amounts. */
+  onEdit?: () => void;
+}) {
   const t = useWords();
   return (
     <DetailCard title={t('feesInstalmentsTitle')}>
@@ -73,12 +82,26 @@ export function Instalments({ instalments }: { instalments: FeeAccount['instalme
           );
         })}
       </ul>
+      {onEdit ? (
+        <div className="mt-3 flex justify-end">
+          <Button variant="secondary" size="sm" onClick={onEdit}>
+            {t('feesInstalmentsEdit')}
+          </Button>
+        </div>
+      ) : null}
     </DetailCard>
   );
 }
 
 /** Each category with its base amount, the discounts and what is left of it, then the totals (PRD 8.3). */
-export function AccountBreakdown({ account }: { account: FeeAccount }) {
+export function AccountBreakdown({
+  account,
+  onChange,
+}: {
+  account: FeeAccount;
+  /** Absent for someone who gives no discounts. */
+  onChange?: (adjustment: Adjustment) => void;
+}) {
   const t = useWords();
   const { breakdown, summary } = account;
   const concession = toPaise(breakdown.additionalConcessionAmount);
@@ -102,6 +125,16 @@ export function AccountBreakdown({ account }: { account: FeeAccount }) {
               ]
                 .filter(Boolean)
                 .join(' · '),
+              action: onChange ? (
+                <Button
+                  variant="tertiary"
+                  size="sm"
+                  aria-label={t('feesLineDiscountEditLabel', { category: line.categoryName })}
+                  onClick={() => onChange({ kind: 'line', line })}
+                >
+                  {t('feesLineDiscountEdit')}
+                </Button>
+              ) : null,
             })),
             {
               label: t('feesAdditionalDiscount'),
@@ -109,6 +142,12 @@ export function AccountBreakdown({ account }: { account: FeeAccount }) {
               note: breakdown.concessionNote
                 ? t('feesConcessionNote', { note: breakdown.concessionNote })
                 : undefined,
+              action:
+                onChange && concession ? (
+                  <Button variant="tertiary" size="sm" onClick={() => onChange({ kind: 'revert' })}>
+                    {t('feesRevert')}
+                  </Button>
+                ) : null,
             },
           ]}
           total={{ label: t('feesTotalPayable'), amount: summary.totalPayableAmount }}

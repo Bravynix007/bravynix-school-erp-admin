@@ -1545,6 +1545,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Period timings',
     'Subjects',
     'Grade bands',
+    'Manage Fees',
     'Fee receipt',
     'Exams',
     'Classes',
@@ -1830,7 +1831,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(19);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(20);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -2807,7 +2808,7 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
   await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
 });
 
-test('an Admin opens a student’s fees, records a payment, cancels a receipt and downloads one', async ({
+test('an Admin records a payment, cancels a receipt, changes the fees and downloads a receipt', async ({
   page,
 }) => {
   const account = await schoolApi(page);
@@ -2874,6 +2875,28 @@ test('an Admin opens a student’s fees, records a payment, cancels a receipt an
     },
     { url: '/v1/fee-receipts/r1/cancel', body: { reason: 'Entered twice' }, key: undefined },
   ]);
+
+  // What an Admin changes: the additional discount, and the instalment amounts at the narrowest width.
+  await mockApi(page, 'fee-accounts/a1/concession', (route) => {
+    record(route.request());
+    return envelope({});
+  });
+  await page.getByRole('button', { name: 'Modify Fees' }).click();
+  await dialog.getByRole('textbox', { name: /^Additional discount/ }).fill('100');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Fees updated')).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    url: '/v1/fee-accounts/a1/concession',
+    body: { version: 1, additionalConcessionAmount: '100.00' },
+  });
+
+  await page.getByRole('button', { name: 'Edit amounts' }).click();
+  await page.setViewportSize({ width: 320, height: full.height });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await page.setViewportSize(full);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 
   // The link forces a download; here it stands for a page, which the browser then goes to.
   await page.getByRole('button', { name: /^Download receipt/ }).click();

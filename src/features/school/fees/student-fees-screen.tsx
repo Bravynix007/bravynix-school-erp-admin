@@ -17,6 +17,7 @@ import { RefreshFailed } from '../refresh-failed';
 import { AdminStudentPage, TeacherStudentPage, type SubpageStudent } from '../students/student-subpage';
 import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
+import { AdjustDialog, type Adjustment } from './adjust-dialogs';
 import { STUDENT_FEE_ERRORS } from './errors';
 import { AccountBreakdown, AccountSummary, Instalments } from './fee-account-cards';
 import { Receipts } from './fee-receipts';
@@ -67,10 +68,19 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
   // none, while the question is open or says why it was refused.
   const [paying, setPaying] = useState<FeeAccount>();
   const [leaving, setLeaving] = useState<FeeReceipt>();
+  const [adjusting, setAdjusting] = useState<{ account: FeeAccount; adjustment: Adjustment }>();
   const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const cancelled = (message: string) => {
     setLeaving(undefined);
     rescue();
+    toast(message);
+  };
+  const closeAdjusting = () => {
+    setAdjusting(undefined);
+    rescue();
+  };
+  const adjusted = (message: string) => {
+    closeAdjusting();
     toast(message);
   };
 
@@ -108,6 +118,7 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
               account={account}
               onPay={canManage ? () => setPaying(account) : undefined}
               onCancel={canManage ? setLeaving : undefined}
+              onAdjust={canManage ? (adjustment) => setAdjusting({ account, adjustment }) : undefined}
             />
           ) : (
             <EmptyState title={t('feesTabNoStructureTitle')} description={t('feesTabNoStructureMessage')} />
@@ -127,6 +138,17 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
             setPaying(undefined);
             rescue();
           }}
+        />
+      ) : null}
+      {adjusting ? (
+        <AdjustDialog
+          {...adjusting}
+          institutionId={student.institutionId}
+          onSaved={() =>
+            adjusted(t(adjusting.adjustment.kind === 'revert' ? 'feesRevertSaved' : 'feesAdjustSaved'))
+          }
+          onOutdated={() => adjusted(t('feesAdjustOutdated'))}
+          onClose={closeAdjusting}
         />
       ) : null}
       {leaving ? (
@@ -150,11 +172,13 @@ function Account({
   account,
   onPay,
   onCancel,
+  onAdjust,
 }: {
   account: FeeAccount;
-  /** Both absent for someone who records no payment and cancels no receipt. */
+  /** All absent for someone who only reads the fees. */
   onPay?: () => void;
   onCancel?: (receipt: FeeReceipt) => void;
+  onAdjust?: (adjustment: Adjustment) => void;
 }) {
   const t = useWords();
   const link = useReceiptLink();
@@ -166,13 +190,23 @@ function Account({
     );
   return (
     <>
-      {onPay && (toPaise(account.summary.balanceAmount) ?? 0n) > 0n ? (
-        <Button className="self-start" onClick={onPay}>
-          {t('feesRecordPayment')}
-        </Button>
+      {onPay || onAdjust ? (
+        <div className="flex flex-wrap gap-2">
+          {onPay && (toPaise(account.summary.balanceAmount) ?? 0n) > 0n ? (
+            <Button onClick={onPay}>{t('feesRecordPayment')}</Button>
+          ) : null}
+          {onAdjust ? (
+            <Button variant="secondary" onClick={() => onAdjust({ kind: 'concession' })}>
+              {t('feesModify')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       <AccountSummary summary={account.summary} />
-      <Instalments instalments={account.instalments} />
+      <Instalments
+        instalments={account.instalments}
+        onEdit={onAdjust ? () => onAdjust({ kind: 'instalments' }) : undefined}
+      />
       <Receipts
         receipts={account.receipts}
         opening={link.isPending ? link.variables : undefined}
@@ -180,7 +214,7 @@ function Account({
         onCancel={onCancel}
         failure={link.error ? <WriteFailed error={link.error} words={STUDENT_FEE_ERRORS} /> : null}
       />
-      <AccountBreakdown account={account} />
+      <AccountBreakdown account={account} onChange={onAdjust} />
     </>
   );
 }

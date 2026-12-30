@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatMoney } from '@/lib/format/money';
 
 export interface MoneyRow {
@@ -5,6 +6,8 @@ export interface MoneyRow {
   /** Exact decimal string; a leading "-" shows as a deduction. */
   amount: string;
   note?: string;
+  /** What can be done about this row, such as changing it; on a line of its own under it. */
+  action?: ReactNode;
 }
 
 /** Ledger rows, a strong rule, then the total in h2 (DESIGN.md 9). */
@@ -30,6 +33,7 @@ export function MoneyBreakdown({
             {row.note ? <span className="block text-caption text-ink-tertiary">{row.note}</span> : null}
           </dt>
           <dd className="ml-auto text-body text-ink tabular">{formatMoney(row.amount)}</dd>
+          {row.action ? <dd className="flex w-full justify-end">{row.action}</dd> : null}
         </div>
       ))}
       {/* A large total on a narrow screen goes under its label rather than out of the box. */}

@@ -36,9 +36,10 @@ const scopeQuery = ({ institutionId, academicYearId, classId, sectionId }: FeeSc
   sectionId: sectionId || undefined,
 });
 
-/** FEE-01 to FEE-07, FEE-12, FEE-14 and FEE-15. */
+/** FEE-01 to FEE-12, FEE-14 and FEE-15. */
 export function createFeesApi(client: ApiClient = api) {
   const one = (id: string) => `fee-structures/${encodeURIComponent(id)}`;
+  const accountOf = (id: string) => `fee-accounts/${encodeURIComponent(id)}`;
   return {
     /** The structure that applies: a section's own, else its class's; null when neither has one. */
     applying: (scope: FeeScope) =>
@@ -59,10 +60,34 @@ export function createFeesApi(client: ApiClient = api) {
     },
     /** FEE-12: records a payment, which gets the next receipt number. The key makes a second send harmless. */
     pay: (accountId: string, body: NewPayment, idempotencyKey: string) =>
-      client.data<{ receipt: { receiptNo: string } }>(
-        `fee-accounts/${encodeURIComponent(accountId)}/payments`,
-        { method: 'POST', body, idempotencyKey },
-      ),
+      client.data<{ receipt: { receiptNo: string } }>(`${accountOf(accountId)}/payments`, {
+        method: 'POST',
+        body,
+        idempotencyKey,
+      }),
+    /** FEE-08: the additional discount with its note, both replaced. */
+    setConcession: (
+      accountId: string,
+      body: { version: number; additionalConcessionAmount: string; concessionNote?: string },
+    ) => client.data<unknown>(`${accountOf(accountId)}/concession`, { method: 'PUT', body }),
+    /** FEE-09. */
+    revertConcession: (accountId: string, version: number) =>
+      client.data<unknown>(`${accountOf(accountId)}/concession`, { method: 'DELETE', query: { version } }),
+    /** FEE-10: what this student is given off one category. */
+    setLineDiscount: (
+      accountId: string,
+      categoryId: string,
+      body: { version: number; discountAmount: string },
+    ) =>
+      client.data<unknown>(`${accountOf(accountId)}/lines/${encodeURIComponent(categoryId)}/discount`, {
+        method: 'PUT',
+        body,
+      }),
+    /** FEE-11: every instalment's amount. */
+    setInstalments: (
+      accountId: string,
+      body: { version: number; instalments: { instalmentNo: number; amountDue: string }[] },
+    ) => client.data<unknown>(`${accountOf(accountId)}/instalments`, { method: 'PUT', body }),
     /** FEE-14: the receipt stays, marked, and the balance goes back up. */
     cancel: (receiptId: string, reason: string) =>
       client.data<unknown>(`fee-receipts/${encodeURIComponent(receiptId)}/cancel`, {

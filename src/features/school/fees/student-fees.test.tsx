@@ -9,12 +9,21 @@ import type * as MeModule from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
 import { formatMoney } from '@/lib/format/money';
 import { inEnglish, WordsProvider } from '@/words/words';
-import { FEE_PAYMENT_ERRORS } from './errors';
+import { FEE_ADJUST_ERRORS, FEE_PAYMENT_ERRORS } from './errors';
 import { createFeesApi } from './fees-api';
 import { ClassroomFeesScreen, StudentFeesScreen } from './student-fees-screen';
 import type { FeeAccount, FeeReceipt, FeeTab } from './types';
 
-const api = vi.hoisted(() => ({ account: vi.fn(), receiptLink: vi.fn(), pay: vi.fn(), cancel: vi.fn() }));
+const api = vi.hoisted(() => ({
+  account: vi.fn(),
+  receiptLink: vi.fn(),
+  pay: vi.fn(),
+  cancel: vi.fn(),
+  setConcession: vi.fn(),
+  revertConcession: vi.fn(),
+  setLineDiscount: vi.fn(),
+  setInstalments: vi.fn(),
+}));
 vi.mock('./fees-api', async (original) => ({ ...(await original<object>()), feesApi: api }));
 const students = vi.hoisted(() => ({ get: vi.fn(), getInClassroom: vi.fn() }));
 vi.mock('../students/students-api', () => ({ studentsApi: students }));
@@ -597,6 +606,274 @@ describe('cancelling a receipt', () => {
   });
 });
 
+const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const inDialog = (name: string) => userEvent.click(dialog().getByRole('button', { name }));
+const box = (name: RegExp) => dialog().getByRole('textbox', { name });
+const saveChange = () => inDialog(inEnglish('feesAdjustSave'));
+const editLine = (category: string) => inEnglish('feesLineDiscountEditLabel', { category });
+
+async function startChange(name = inEnglish('feesModify')) {
+  show();
+  await userEvent.click(await screen.findByRole('button', { name }));
+}
+
+describe('changing a student’s fees', () => {
+  const discountBox = () => box(/^Additional discount/);
+  const noteBox = () => box(/^Note/);
+  const newTotal = () => dialog().getByText(inEnglish('feesNewTotalPayable')).nextElementSibling!.textContent;
+
+  it('is offered to nobody but an Owner or an Admin', async () => {
+    signedIn.roleCode = 4;
+    show(ClassroomFeesScreen);
+    await cardOf('feesSummaryTitle');
+    for (const name of [
+      inEnglish('feesModify'),
+      inEnglish('feesInstalmentsEdit'),
+      inEnglish('feesRevert'),
+      editLine('Tuition'),
+    ]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('starts on the discount and note there are, and sends what is typed with the version', async () => {
+    await startChange();
+    expect(discountBox()).toHaveValue('5000.00');
+    expect(noteBox()).toHaveValue('Sibling concession');
+    expect(newTotal()).toBe(formatMoney('35000.00'));
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '1000');
+    expect(newTotal()).toBe(formatMoney('39000.00'));
+    await userEvent.clear(noteBox());
+    await userEvent.type(noteBox(), ' Staff child ');
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustSaved'))).toBeInTheDocument();
+    expect(api.setConcession).toHaveBeenCalledWith('a1', {
+      version: 4,
+      additionalConcessionAmount: '1000.00',
+      concessionNote: 'Staff child',
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.account).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('takes the discount and its note off when both are left empty', async () => {
+    await startChange();
+    await userEvent.clear(discountBox());
+    await userEvent.clear(noteBox());
+    await saveChange();
+    await waitFor(() => expect(api.setConcession).toHaveBeenCalled());
+    expect(api.setConcession.mock.calls[0]![1]).toEqual({
+      version: 4,
+      additionalConcessionAmount: '0.00',
+      concessionNote: undefined,
+    });
+  });
+
+  it('takes a discount of all the categories leave to pay, and no more', async () => {
+    await startChange();
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '40000.01');
+    expect(newTotal()).toBe('—');
+    await saveChange();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsTotal'))).toBeInTheDocument();
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '.');
+    await saveChange();
+    expect(dialog().getByText(inEnglish('feesProblemAmount'))).toBeInTheDocument();
+    expect(api.setConcession).not.toHaveBeenCalled();
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '40000');
+    expect(newTotal()).toBe(formatMoney('0.00'));
+    await saveChange();
+    await waitFor(() => expect(api.setConcession).toHaveBeenCalled());
+  });
+
+  it('takes no more than ten digits of rupees', async () => {
+    await startChange();
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '12345678901');
+    expect(discountBox()).toHaveValue('1234567890');
+  });
+
+  it('says a discount the server refuses under its field', async () => {
+    api.setConcession.mockRejectedValue(
+      refused(422, 'DISCOUNT_EXCEEDS_TOTAL', [
+        { field: 'additionalConcessionAmount', code: 'DISCOUNT_EXCEEDS_TOTAL' },
+      ]),
+    );
+    await startChange();
+    await saveChange();
+    expect(await dialog().findByText(inEnglish('errorFeeDiscountExceedsTotal'))).toBeInTheDocument();
+    expect(screen.queryByText('server words')).not.toBeInTheDocument();
+  });
+
+  it('closes and says so when someone else changed the fees first', async () => {
+    api.setConcession.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    await startChange();
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustOutdated'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.account).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(Object.entries(FEE_ADJUST_ERRORS).filter(([code]) => code !== 'FORBIDDEN'))(
+    'says %s in the app’s words, even once the account is read as another',
+    async (code, word) => {
+      api.setConcession.mockRejectedValue(refused(422, code));
+      await startChange();
+      api.account.mockResolvedValue(tab(account({ id: 'a9' })));
+      await saveChange();
+      await waitFor(() => expect(api.account).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      expect(dialog().getByText(inEnglish(word as 'errorGeneric'))).toBeInTheDocument();
+    },
+  );
+
+  it('sends one change for a double press, and none when cancelled', async () => {
+    await startChange();
+    await inDialog(inEnglish('cancel'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.setConcession).not.toHaveBeenCalled();
+    api.setConcession.mockReturnValue(new Promise(() => {}));
+    await press(inEnglish('feesModify'));
+    const save = dialog().getByRole('button', { name: inEnglish('feesAdjustSave') });
+    act(() => {
+      save.click();
+      save.click();
+    });
+    await waitFor(() => expect(api.setConcession).toHaveBeenCalled());
+    expect(api.setConcession).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a discount on one category, up to what it costs after the structure’s own', async () => {
+    await startChange(editLine('Tuition'));
+    expect(
+      screen.getByRole('dialog', { name: inEnglish('feesLineDiscountTitle', { category: 'Tuition' }) }),
+    ).toBeInTheDocument();
+    expect(
+      dialog().getByText(inEnglish('feesLineStructureDiscount', { amount: formatMoney('2000.00') })),
+    ).toBeInTheDocument();
+    expect(
+      dialog().getByText(inEnglish('feesLineDiscountMost', { amount: formatMoney('28000.00') })),
+    ).toBeInTheDocument();
+    const amount = () => box(/^Discount for this student/);
+    expect(amount()).toHaveValue('');
+    await userEvent.type(amount(), '28000.01');
+    await saveChange();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsTotal'))).toBeInTheDocument();
+    await userEvent.clear(amount());
+    await userEvent.type(amount(), '28000');
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustSaved'))).toBeInTheDocument();
+    expect(api.setLineDiscount).toHaveBeenCalledWith('a1', 'c1', {
+      version: 4,
+      discountAmount: '28000.00',
+    });
+  });
+
+  it('takes a category discount off when left empty', async () => {
+    const given = account();
+    api.account.mockResolvedValue(
+      tab({
+        ...given,
+        breakdown: {
+          ...given.breakdown,
+          lines: [{ ...given.breakdown.lines[1]!, studentDiscountAmount: '750.00' }],
+        },
+      }),
+    );
+    await startChange(editLine('Transport'));
+    const amount = box(/^Discount for this student/);
+    expect(amount).toHaveValue('750.00');
+    await userEvent.clear(amount);
+    await saveChange();
+    await waitFor(() => expect(api.setLineDiscount).toHaveBeenCalled());
+    expect(api.setLineDiscount.mock.calls[0]![2]).toEqual({ version: 4, discountAmount: '0.00' });
+  });
+
+  it('saves instalment amounts only once they add up to the total', async () => {
+    await startChange(inEnglish('feesInstalmentsEdit'));
+    const amountOf = (number: number) => box(new RegExp(`^Instalment ${number} amount`));
+    const standing = (text: string) =>
+      expect(dialog().getByText(text, { selector: '[role="status"]' })).toBeInTheDocument();
+    const saveButton = () => dialog().getByRole('button', { name: inEnglish('feesAdjustSave') });
+    standing(inEnglish('feesInstalmentsAddUp'));
+    await userEvent.clear(amountOf(1));
+    standing(inEnglish('feesProblemAmount'));
+    // And under the field that has none.
+    expect(dialog().getAllByText(inEnglish('feesProblemAmount'))).toHaveLength(2);
+    await userEvent.type(amountOf(1), '10000');
+    standing(inEnglish('feesInstalmentsLeft', { amount: formatMoney('7500.00') }));
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(saveButton());
+    await userEvent.clear(amountOf(2));
+    await userEvent.type(amountOf(2), '26000');
+    standing(inEnglish('feesInstalmentsOver', { amount: formatMoney('1000.00') }));
+    expect(api.setInstalments).not.toHaveBeenCalled();
+    await userEvent.clear(amountOf(2));
+    await userEvent.type(amountOf(2), '25000');
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustSaved'))).toBeInTheDocument();
+    expect(api.setInstalments).toHaveBeenCalledWith('a1', {
+      version: 4,
+      instalments: [
+        { instalmentNo: 1, amountDue: '10000.00' },
+        { instalmentNo: 2, amountDue: '25000.00' },
+      ],
+    });
+  });
+
+  it('takes the additional discount off once confirmed', async () => {
+    await startChange(inEnglish('feesRevert'));
+    // Read again without it, so that the button that asked is gone.
+    const plain = account();
+    api.account.mockResolvedValue(
+      tab({ ...plain, breakdown: { ...plain.breakdown, additionalConcessionAmount: '0.00' } }),
+    );
+    expect(dialog().getByText(inEnglish('feesRevertMessage'))).toBeInTheDocument();
+    await inDialog(inEnglish('feesRevertConfirm'));
+    expect(await screen.findByText(inEnglish('feesRevertSaved'))).toBeInTheDocument();
+    expect(api.revertConcession).toHaveBeenCalledWith('a1', 4);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: inEnglish('feesRevert') })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says why a discount could not be taken off', async () => {
+    api.revertConcession.mockRejectedValue(refused(422, 'WOULD_OVERPAY'));
+    await startChange(inEnglish('feesRevert'));
+    await inDialog(inEnglish('feesRevertConfirm'));
+    expect(await dialog().findByText(inEnglish('errorFeeAccountWouldOverpay'))).toBeInTheDocument();
+  });
+
+  it('offers no revert where there is no additional discount', async () => {
+    const plain = account();
+    api.account.mockResolvedValue(
+      tab({ ...plain, breakdown: { ...plain.breakdown, additionalConcessionAmount: '0.00' } }),
+    );
+    show();
+    await cardOf('feesBreakdownFullTitle');
+    expect(screen.getByRole('button', { name: inEnglish('feesModify') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: inEnglish('feesRevert') })).not.toBeInTheDocument();
+  });
+
+  it('opens Modify Fees empty where there is no discount yet', async () => {
+    const plain = account();
+    api.account.mockResolvedValue(
+      tab({
+        ...plain,
+        breakdown: { ...plain.breakdown, additionalConcessionAmount: '0.00', concessionNote: null },
+      }),
+    );
+    await startChange();
+    expect(discountBox()).toHaveValue('');
+    expect(noteBox()).toHaveValue('');
+    expect(newTotal()).toBe(formatMoney('40000.00'));
+  });
+});
+
 /** Each row of a list of figures: what it is, with any line under it, and the figure. */
 const rowsOf = (list: HTMLElement) =>
   [...list.querySelectorAll('dt')].map((term) => [term.textContent, term.nextElementSibling!.textContent]);
@@ -863,6 +1140,31 @@ describe('the requests for a student’s fees', () => {
     expect(data).toHaveBeenLastCalledWith('fee-receipts/r1/cancel', {
       method: 'POST',
       body: { reason: 'Entered twice' },
+    });
+  });
+
+  it('sends each change of a student’s fees to its own address', async () => {
+    const data = vi.fn().mockResolvedValue({});
+    const fees = createFeesApi({ data } as unknown as ApiClient);
+    const concession = { version: 4, additionalConcessionAmount: '1.00' };
+    await fees.setConcession('a1', concession);
+    expect(data).toHaveBeenLastCalledWith('fee-accounts/a1/concession', { method: 'PUT', body: concession });
+    await fees.revertConcession('a1', 4);
+    expect(data).toHaveBeenLastCalledWith('fee-accounts/a1/concession', {
+      method: 'DELETE',
+      query: { version: 4 },
+    });
+    const discount = { version: 4, discountAmount: '1.00' };
+    await fees.setLineDiscount('a1', 'c1', discount);
+    expect(data).toHaveBeenLastCalledWith('fee-accounts/a1/lines/c1/discount', {
+      method: 'PUT',
+      body: discount,
+    });
+    const instalments = { version: 4, instalments: [{ instalmentNo: 1, amountDue: '1.00' }] };
+    await fees.setInstalments('a1', instalments);
+    expect(data).toHaveBeenLastCalledWith('fee-accounts/a1/instalments', {
+      method: 'PUT',
+      body: instalments,
     });
   });
 
