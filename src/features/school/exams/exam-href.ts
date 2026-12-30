@@ -7,3 +7,10 @@ export const examsHref = (academicYearId: string) => `/school/exams?year=${acade
 /** The datesheet of one exam. With its Institution and year, as no endpoint reads one exam: it is found in their list. */
 export const datesheetHref = (exam: Exam) =>
   `/school/exams/datesheet?institution=${exam.institutionId}&year=${exam.academicYearId}&exam=${exam.id}` as Route;
+
+/** A teacher's papers. */
+export const examScheduleHref = '/school/exam-schedule' as Route;
+
+/** The marks of one paper. With its Institution and exam, so that the page can name the subject and the exam. */
+export const marksHref = (institutionId: string, examId: string, paperId: string) =>
+  `/school/exam-schedule/marks?institution=${institutionId}&exam=${examId}&paper=${paperId}` as Route;

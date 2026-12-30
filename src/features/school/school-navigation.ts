@@ -9,6 +9,7 @@ import {
   IconChartBar,
   IconReceipt,
   IconClock,
+  IconFileCertificate,
   IconHome,
   IconListCheck,
   IconNote,
@@ -47,6 +48,8 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers },
       // A teacher's own week. An Owner or an Admin opens a section's, under its class.
       { label: t('timetableTitle'), href: '/school/timetable', icon: IconCalendarWeek },
+      // The papers a teacher marks and invigilates.
+      { label: t('examsTitle'), href: '/school/exam-schedule', icon: IconFileCertificate },
       ...daily,
       ...own,
     );

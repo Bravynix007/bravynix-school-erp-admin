@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { TextField } from '@/components/ui/text-field';
+import { decimalShape } from '@/lib/dom/decimal';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { SaveRefused } from '../save-refused';
@@ -16,8 +17,8 @@ import { useSaveGradeBand } from './use-grade-bands';
 /** The fields a refusal can name; one that names anything else is said above the buttons. */
 const FIELDS = new Set(['name', 'minPercentage', 'maxPercentage', 'gradePoint', 'description']);
 
-/** A percentage or a grade point being typed: up to three digits, a point and two decimals. */
-const DECIMAL = /^\d{0,3}(\.\d{0,2})?$/;
+/** A percentage or a grade point being typed. */
+const DECIMAL = decimalShape(3);
 
 /** Adds a grade band to the Institution, or changes `band` (GRD-02, GRD-03). */
 export function GradeBandDialog({

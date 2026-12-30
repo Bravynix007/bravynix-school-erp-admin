@@ -1,0 +1,141 @@
+import { ApiError } from '@/lib/api/api-error';
+import type { FieldError } from '@/lib/api/envelope';
+import { decimalShape } from '@/lib/dom/decimal';
+import type { Translate } from '@/words/words';
+import { ownErrorMessage, type ErrorWords } from '../errors';
+import type { MarksLine, MarksSheet } from './types';
+
+/** What a person has in one student's row: marks as typed, empty when none, or Absent. */
+export interface MarkEntry {
+  marks: string;
+  isAbsent: boolean;
+}
+
+/** What a box for a mark takes, as the app's does: up to four digits, a point and two decimals. */
+export const MARKS_SHAPE = decimalShape(4);
+
+/** Each student's row as the sheet holds it. */
+export function entriesOf(sheet: MarksSheet): Record<string, MarkEntry> {
+  const lines = new Map(sheet.lines.map((line) => [line.studentEnrolmentId, line]));
+  return Object.fromEntries(
+    sheet.roster.map(({ studentEnrolmentId }) => {
+      const line = lines.get(studentEnrolmentId);
+      // 40 for 40.0 and 87.5 as it is: a mark as it would be typed.
+      const marks = line?.obtainedMarks?.toString() ?? '';
+      return [studentEnrolmentId, { marks, isAbsent: line?.isAbsent ?? false }];
+    }),
+  );
+}
+
+/** The field a refusal of one student's mark names. */
+export const markField = (studentEnrolmentId: string) => `mark.${studentEnrolmentId}`;
+
+const NOTHING_TO_SAVE = 'MARKS_NONE';
+
+/** What to say under a student for `code`; `else` for a code with no words of its own. */
+function underWords(t: Translate, code: string, maxMarks: number, otherwise: string): string {
+  switch (code) {
+    case 'REQUIRED':
+      return t('errorMarksFieldRequired');
+    case 'INVALID_NUMBER':
+      return t('errorNumberInvalid');
+    case 'MARKS_ABOVE_MAX':
+      return t('errorMarksFieldAbove', { max: maxMarks });
+    case 'STUDENT_NOT_IN_SECTION':
+      return t('errorMarksFieldNotInSection');
+    default:
+      return otherwise;
+  }
+}
+
+const refusal = (code: string, errors: FieldError[] = []) => new ApiError(400, code, '', null, errors);
+
+/**
+ * The lines to send, or what is wrong with what is in the rows. A student with nothing typed is left out of a Draft;
+ * with `requireAll`, for a submit and for a correction of a Submitted sheet, every student needs marks or Absent.
+ */
+export function linesToSend(
+  t: Translate,
+  sheet: MarksSheet,
+  entries: Record<string, MarkEntry>,
+  requireAll: boolean,
+): { lines: MarksLine[]; problems: null } | { lines: null; problems: ApiError } {
+  const lines: MarksLine[] = [];
+  const problems: FieldError[] = [];
+  const { maxMarks } = sheet.paper;
+  // A save replaces each line whole, so a remark already on it goes back with it.
+  const remarks = new Map(sheet.lines.map((line) => [line.studentEnrolmentId, line.remarks]));
+  for (const { studentEnrolmentId } of sheet.roster) {
+    const entry = entries[studentEnrolmentId]!;
+    const line = { studentEnrolmentId, remarks: remarks.get(studentEnrolmentId) ?? null };
+    const typed = entry.marks.trim();
+    const problem = (code: string) =>
+      problems.push({
+        field: markField(studentEnrolmentId),
+        code,
+        message: underWords(t, code, maxMarks, ''),
+      });
+    if (entry.isAbsent) lines.push({ ...line, isAbsent: true, obtainedMarks: null });
+    else if (!typed) {
+      if (requireAll) problem('REQUIRED');
+    } else if (Number.isNaN(Number(typed))) problem('INVALID_NUMBER');
+    else if (Number(typed) > maxMarks) problem('MARKS_ABOVE_MAX');
+    else lines.push({ ...line, isAbsent: false, obtainedMarks: Number(typed) });
+  }
+  if (problems.length > 0) return { lines: null, problems: refusal('VALIDATION_FAILED', problems) };
+  if (lines.length === 0) return { lines: null, problems: refusal(NOTHING_TO_SAVE) };
+  return { lines, problems: null };
+}
+
+/** The server names a line by its place in what was sent (`lines[2].obtainedMarks`): said under its student. */
+export function underStudents(t: Translate, error: unknown, sent: MarksLine[], maxMarks: number): unknown {
+  if (!(error instanceof ApiError)) return error;
+  let named = false;
+  const errors = error.fieldErrors.map((one) => {
+    const place = /^lines\[(\d+)\]\./.exec(one.field)?.[1];
+    const line = place === undefined ? undefined : sent[Number(place)];
+    if (!line) return one;
+    named = true;
+    return {
+      field: markField(line.studentEnrolmentId),
+      code: one.code,
+      message: underWords(t, one.code, maxMarks, one.message),
+    };
+  });
+  if (!named) return error;
+  return new ApiError(error.status, error.code, error.message, error.requestId, errors, error.details);
+}
+
+/** The codes EXM-11 to EXM-13 add to the usual ones (API design 10.14). */
+export const MARKS_ERRORS: ErrorWords = {
+  MARKS_ABOVE_MAX: 'errorMarksAboveMax',
+  SHEET_NOT_EDITABLE: 'errorMarksNotEditable',
+  INVALID_STATE: 'errorMarksStateChanged',
+  STUDENT_NOT_IN_SECTION: 'errorMarksNotInSection',
+  NOT_ASSIGNED: 'errorMarksNotAssigned',
+  NOT_FOUND: 'errorMarksPaperNotFound',
+};
+
+/** The sentence above the buttons; what names students is summed up here and said under each. */
+export function marksErrorMessage(t: Translate, error: unknown): string {
+  if (error instanceof ApiError) {
+    const marks = error.fieldErrors.filter((one) => one.field.startsWith('mark.'));
+    if (marks.length > 0) {
+      const blank = error.code === 'VALIDATION_FAILED' && marks.every((one) => one.code === 'REQUIRED');
+      return t(blank ? 'errorMarksIncomplete' : 'errorMarksCheck', { count: marks.length });
+    }
+    if (error.code === NOTHING_TO_SAVE) return t('errorMarksNone');
+    if (error.code === 'MARKS_INCOMPLETE') {
+      return t('errorMarksIncomplete', { count: Number(error.details.missing ?? 0) });
+    }
+  }
+  return ownErrorMessage(t, error, MARKS_ERRORS);
+}
+
+/**
+ * Whether a refusal says the marks on screen are not what the server holds. Every student on screen has marks before
+ * a submit, so MARKS_INCOMPLETE from the server means the roll has grown since the sheet was read.
+ */
+export const needsReading = (error: unknown) =>
+  error instanceof ApiError &&
+  ['VERSION_CONFLICT', 'SHEET_NOT_EDITABLE', 'INVALID_STATE', 'MARKS_INCOMPLETE'].includes(error.code);
