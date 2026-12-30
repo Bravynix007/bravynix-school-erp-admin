@@ -48,13 +48,11 @@ interface Typed {
   entries: Record<string, MarkEntry>;
 }
 
-/** Which sheet rows were typed over: a sheet read again with other marks or another roll starts from what it says. */
-const saying = (sheet: MarksSheet) =>
-  JSON.stringify([
-    sheet.sheet?.id,
-    sheet.sheet?.version,
-    sheet.roster.map((student) => student.studentEnrolmentId),
-  ]);
+/**
+ * Which sheet rows were typed over: a sheet read again with other marks starts from what it says. A roll that changed
+ * does not: what was typed stays for those still on it.
+ */
+const saying = (sheet: MarksSheet) => JSON.stringify([sheet.sheet?.id, sheet.sheet?.version]);
 
 /**
  * A paper's roll with a box for each student's marks and an Absent tick, saved as a Draft, submitted for checking and
@@ -86,8 +84,8 @@ export function MarksForm({
   const { kept, keep } = useKept<Typed>('marks', paperId);
   const [typed, setTyped] = useState(kept);
   const unsaved = useMemo(
-    () => underStudents(t, save.error, save.variables?.lines ?? [], sheet.paper.maxMarks),
-    [t, save.error, save.variables, sheet.paper.maxMarks],
+    () => underStudents(t, save.error, save.variables?.lines ?? []),
+    [t, save.error, save.variables],
   );
   const refused = unsaved ?? (closesStep(step.error) ? step.error : null);
   const { body, ...form } = useSchoolForm<HTMLUListElement>(refused);
@@ -156,8 +154,8 @@ export function MarksForm({
     onReadAgain();
   };
 
+  // Their buttons take no press while anything is on its way.
   const ask = (what: MarksStep['step']) => {
-    if (busy) return;
     forget();
     setAsking(what);
   };
@@ -251,6 +249,11 @@ export function MarksForm({
       <ul
         ref={body}
         className="divide-y divide-line rounded-lg border border-line bg-surface [&_a]:scroll-mb-(--foot-bar,8rem) [&_input]:scroll-mb-(--foot-bar,8rem)"
+        // WebKit's own scroll to what takes the keyboard leaves the margin out, and so the box under the bar. Not for
+        // a press on a tick or a name, which a scroll under the pointer would lose.
+        onFocus={(event) => {
+          if (event.target.matches(':focus-visible')) event.target.scrollIntoView({ block: 'nearest' });
+        }}
       >
         {sheet.roster.map((student) => (
           <Row

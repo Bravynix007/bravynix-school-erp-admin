@@ -7,6 +7,7 @@ import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { WholeDates } from '@/components/ui/whole-dates';
 import { formatSchoolDate } from '@/lib/format/date';
+import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
@@ -101,24 +102,20 @@ function OfExam({
   const exams = useExams(institutionId, yearId);
   const t = useWords();
   const exam = exams.data?.find((one) => one.id === examId);
-  if (exam) {
-    return (
-      <>
-        <Heading {...page} exam={exam} />
-        {page.children(exam)}
-      </>
-    );
-  }
+  // The keyboard stays on the page when the exam is taken out, with whatever was open over it.
+  const [whole] = useFocusWhenGone<HTMLDivElement>(exam !== undefined);
   return (
-    <>
-      <Heading {...page} />
-      {exams.isPending ? (
+    <div ref={whole} tabIndex={-1} className="rounded-md">
+      <Heading {...page} exam={exam} />
+      {exam ? (
+        page.children(exam)
+      ) : exams.isPending ? (
         <CardsSkeleton />
       ) : exams.data ? (
         <EmptyState title={t('errorExamNotFound')} />
       ) : (
         <ReadFailed error={exams.error} words={EXAM_ERRORS} onRetry={() => void exams.refetch()} />
       )}
-    </>
+    </div>
   );
 }

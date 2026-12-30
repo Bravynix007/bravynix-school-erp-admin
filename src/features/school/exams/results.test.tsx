@@ -537,7 +537,7 @@ describe('correcting one student’s marks', () => {
     await saveMarks();
     expect(dialog().getByText(inEnglish('errorMarksFieldRequired'))).toBeInTheDocument();
     expect(dialog().getByText(inEnglish('errorMarksFieldAbove', { max: 50 }))).toBeInTheDocument();
-    expect(dialog().getByText(inEnglish('errorMarksCheck', { count: 2 }))).toBeInTheDocument();
+    expect(dialog().getByText(inEnglish('webMarksCheckAbove', { count: 2 }))).toBeInTheDocument();
     expect(api.saveStudentMarks).not.toHaveBeenCalled();
     await waitFor(() => expect(maths).toHaveFocus());
 
@@ -552,10 +552,11 @@ describe('correcting one student’s marks', () => {
     await userEvent.click(ticks()[1]!);
     await userEvent.type(boxes()[1]!, '30');
     await saveMarks();
-    expect(await dialog().findByText(inEnglish('errorMarksFieldAbove', { max: 50 }))).toBeInTheDocument();
+    // Without the maximum on screen, which is no longer the paper's.
+    expect(await dialog().findByText(inEnglish('errorMarksAboveMax'))).toBeInTheDocument();
     expect(boxes()[1]).toHaveAttribute('aria-invalid', 'true');
     expect(boxes()[0]).not.toHaveAttribute('aria-invalid', 'true');
-    expect(dialog().getByText(inEnglish('errorMarksCheck', { count: 1 }))).toBeInTheDocument();
+    expect(dialog().getByText(inEnglish('webMarksCheckAbove', { count: 1 }))).toBeInTheDocument();
     expect(boxes()[1]).toHaveValue('30');
   });
 

@@ -70,7 +70,6 @@ function Sheets({ institutionId }: { institutionId: string }) {
         className="max-w-xs"
       />
       <CardList
-        key={chosen}
         list={list}
         words={MARKS_ERRORS}
         emptyTitle={t('marksVerifyEmptyTitle')}

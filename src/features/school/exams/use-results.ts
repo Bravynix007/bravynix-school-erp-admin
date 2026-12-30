@@ -41,19 +41,11 @@ export function useWithdrawResult() {
   );
 }
 
-/** A mark to send, with what its paper is marked out of, for what is said if it is refused. */
-export type MarkToSave = ResultMark & { maxMarks: number };
-
 /** EXM-18. A first mark on a paper starts its Draft, so the sheets to check change with it. */
 export function useSaveStudentMarks(examId: string, studentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (marks: MarkToSave[]) =>
-      resultsApi.saveStudentMarks(
-        examId,
-        studentId,
-        marks.map(({ examPaperId, isAbsent, obtainedMarks }) => ({ examPaperId, isAbsent, obtainedMarks })),
-      ),
+    mutationFn: (marks: ResultMark[]) => resultsApi.saveStudentMarks(examId, studentId, marks),
     onSettled: () =>
       Promise.all([RESULTS_KEY, SHEETS_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
