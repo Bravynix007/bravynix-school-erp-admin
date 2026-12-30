@@ -211,6 +211,20 @@ const NOTES = [
   },
 ];
 
+/** A checklist whose name and points are as long as they may be, with nowhere to break them. */
+const CHECKLIST = {
+  id: 'k1',
+  title: 'Annualdayarrangements'.repeat(8).slice(0, 150),
+  progress: { done: 1, total: 2, percent: 50 },
+  status: 1,
+  createdAt: '2027-01-01T04:30:00.000Z',
+  updatedAt: '2027-01-02T04:30:00.000Z',
+  items: [
+    { id: 'k1a', position: 0, text: 'Countchairsandtables'.repeat(25), isDone: true, doneAt: null },
+    { id: 'k1b', position: 1, text: 'Call the bus driver', isDone: false, doneAt: null },
+  ],
+};
+
 /** An event and a holiday of a month, as long as their words may be, with nowhere to break them. */
 const EVENTS = [
   {
@@ -713,6 +727,8 @@ async function schoolApi(page: Page) {
   );
   for (const event of EVENTS) await mockApi(page, `events/${event.id}`, () => envelope(event));
   await mockApi(page, 'notes', () => envelope(NOTES));
+  await mockApi(page, 'checklists', () => envelope([CHECKLIST]));
+  await mockApi(page, 'checklists/k1', () => envelope(CHECKLIST));
   const inbox = { notices: [...NOTICES], categories: [] as object[] };
   const unread = () => inbox.notices.filter((notice) => !notice.isRead).length;
   await mockApi(page, 'notifications?*', (route) => {
@@ -942,6 +958,159 @@ test('a teacher writes a note, pins it, changes it and deletes it', async ({ pag
   ]);
 });
 
+test('a parent makes a checklist, ticks it off, adds a point and deletes it', async ({ page }) => {
+  // What a phone on its side shows: the dialogs have to scroll.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 5;
+  account.activeContext = parent;
+  await page.unroute('http://localhost:3000/v1/auth/refresh');
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { method: string; url: string; body: unknown }[] = [];
+  let title = '';
+  let points: { id: string; position: number; text: string; isDone: boolean }[] = [];
+  const held = () => {
+    const done = points.filter((point) => point.isDone).length;
+    return {
+      id: 'k9',
+      title,
+      progress: { done, total: points.length, percent: Math.round((done * 100) / points.length) },
+      status: done === points.length ? 2 : 1,
+      updatedAt: '2027-01-02T04:30:00.000Z',
+      items: points,
+    };
+  };
+  const add = (text: string) =>
+    points.push({ id: `p${points.length + 1}`, position: points.length, text, isDone: false });
+  await mockApi(page, 'checklists', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { title: string; items: string[] };
+      sent.push({ method: 'POST', url: 'checklists', body });
+      title = body.title;
+      body.items.forEach(add);
+      return envelope(held());
+    }
+    return envelope(title ? [held()] : []);
+  });
+  const answer = (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url()).pathname.replace('/v1/', '');
+    const method = request.method();
+    const body = request.postData() ? (request.postDataJSON() as Record<string, unknown>) : null;
+    if (method !== 'GET') sent.push({ method, url, body });
+    if (url.endsWith('mark-all-done')) points = points.map((point) => ({ ...point, isDone: true }));
+    else if (url.endsWith('/items')) add(body!.text as string);
+    else if (url.includes('/items/')) {
+      const id = url.split('/').at(-1);
+      points =
+        method === 'DELETE'
+          ? points.filter((point) => point.id !== id)
+          : points.map((point) => (point.id === id ? { ...point, ...body } : point));
+    } else if (method === 'PATCH') title = body!.title as string;
+    else if (method === 'DELETE') title = '';
+    return envelope(method === 'DELETE' && url === 'checklists/k9' ? { id: 'k9' } : held());
+  };
+  for (const path of [
+    'checklists/k9',
+    'checklists/k9/items',
+    'checklists/k9/items/*',
+    'checklists/k9/mark-all-done',
+  ]) {
+    await mockApi(page, path, answer);
+  }
+
+  await page.goto('/school/checklists/');
+  await expect(page.getByRole('heading', { name: 'No checklists yet' })).toBeVisible();
+  await page.getByRole('link', { name: 'Add checklist' }).click();
+  await expect(page).toHaveTitle('New checklist · Bravynix ERP');
+  await page.getByRole('button', { name: 'Save' }).click();
+  // What is missing takes the keyboard.
+  await expect(page.getByRole('textbox', { name: /^Title/ })).toBeFocused();
+  await page.getByRole('textbox', { name: /^Title/ }).fill('Annual Day');
+  await page.getByRole('button', { name: 'Add another point' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Point 2' })).toBeFocused();
+  await page.keyboard.type('Call the bus');
+  // What is said under a point's box leaves the button that removes it beside the box.
+  await page.getByRole('textbox', { name: 'Point 2' }).fill('');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Add at least one point.')).toBeVisible();
+  const centre = async (control: Locator) => {
+    const box = (await control.boundingBox())!;
+    return Math.round(box.y + box.height / 2);
+  };
+  expect(await centre(page.getByRole('button', { name: 'Remove point 1' }))).toBe(
+    await centre(page.getByRole('textbox', { name: 'Point 1' })),
+  );
+  await page.getByRole('textbox', { name: 'Point 1' }).fill('Count chairs');
+  await page.getByRole('textbox', { name: 'Point 2' }).fill('Call the bus');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page).toHaveURL(/\/school\/checklists\/$/);
+  await expect(page.getByText('0 of 2 done')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('link', { name: 'Annual Day' }).click();
+  await expect(page).toHaveTitle('Checklist · Bravynix ERP');
+  // A tick on a slow line: every box is seen to wait for it, as in the app.
+  let arrive = () => {};
+  const slow = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route('http://localhost:3000/v1/checklists/k9/items/*', async (route) => {
+    await slow;
+    await route.fallback();
+  });
+  await page.getByRole('checkbox', { name: 'Count chairs' }).press('Space');
+  const other = page.getByRole('checkbox', { name: 'Call the bus' });
+  await expect(other).toHaveCSS('opacity', '0.6');
+  await expect(other).toHaveCSS('cursor', 'not-allowed');
+  arrive();
+  await expect(other).toHaveCSS('opacity', '1');
+  await expect(page.getByText('1 of 2 done')).toBeVisible();
+  // The box keeps the keyboard.
+  await expect(page.getByRole('checkbox', { name: 'Count chairs' })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add point' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: 'Point' })).toBeFocused();
+  await page.keyboard.type('Buy tape');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('checkbox', { name: 'Buy tape' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add point' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Rename checklist' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.type('Sports Day');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sports Day' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove point' }).nth(2).press('Enter');
+  await expect(page.getByRole('checkbox', { name: 'Buy tape' })).toHaveCount(0);
+  // The keyboard stays with the points.
+  await expect(page.locator('body')).not.toBeFocused();
+  await page.getByRole('button', { name: 'Mark all done' }).press('Enter');
+  await expect(page.getByText('2 of 2 done')).toBeVisible();
+  await expect(page.getByText('Completed')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await page.getByRole('button', { name: 'Delete checklist' }).click();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(/\/school\/checklists\/$/);
+  await expect(page.getByRole('heading', { name: 'No checklists yet' })).toBeVisible();
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      url: 'checklists',
+      body: { title: 'Annual Day', items: ['Count chairs', 'Call the bus'] },
+    },
+    { method: 'PATCH', url: 'checklists/k9/items/p1', body: { isDone: true } },
+    { method: 'POST', url: 'checklists/k9/items', body: { text: 'Buy tape' } },
+    { method: 'PATCH', url: 'checklists/k9', body: { title: 'Sports Day' } },
+    { method: 'DELETE', url: 'checklists/k9/items/p3', body: null },
+    { method: 'POST', url: 'checklists/k9/mark-all-done', body: null },
+    { method: 'DELETE', url: 'checklists/k9', body: null },
+  ]);
+});
+
 test('an Admin adds a holiday, changes it and deletes it', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-01-05T09:00:00+05:30'));
   const account = await schoolApi(page);
@@ -1061,6 +1230,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Diary',
     'Events',
     'My Notes',
+    'My Checklists',
     'Notifications',
     'Profile',
     'Institutions',
@@ -1169,7 +1339,15 @@ const SCHOOL_PAGES = {
     'events/edit/?id=e1',
     'events/edit/?id=e2',
   ],
-  own: ['notes', 'notes/view/?id=n1', 'notes/add', 'notes/edit/?id=n1'],
+  own: [
+    'notes',
+    'notes/view/?id=n1',
+    'notes/add',
+    'notes/edit/?id=n1',
+    'checklists',
+    'checklists/view/?id=k1',
+    'checklists/add',
+  ],
 };
 
 // 640 by 360 is also what a 1280 px laptop shows at 200% zoom, and a phone on its side.
@@ -1262,6 +1440,16 @@ for (const [width, height] of [
           if (path.startsWith('notes/edit')) {
             await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(2);
           }
+          // Checklists are measured with what they say.
+          if (path === 'checklists') {
+            await expect(page.getByRole('main').getByRole('progressbar')).toBeVisible();
+          }
+          if (path.startsWith('checklists/view')) {
+            await expect(page.getByRole('main').getByRole('checkbox')).toHaveCount(2);
+          }
+          if (path === 'checklists/add') {
+            await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(2);
+          }
           // A diary is measured with its entry.
           if (path.startsWith('diary')) {
             await expect(page.getByRole('main').getByRole('article')).toBeVisible();
@@ -1281,7 +1469,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(16);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(17);
         expect(await axeViolations(page)).toEqual([]);
       }
     });

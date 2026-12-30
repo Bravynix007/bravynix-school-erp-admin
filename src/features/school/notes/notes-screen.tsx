@@ -3,14 +3,10 @@
 import { IconPinFilled } from '@tabler/icons-react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/shell/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import { LinkButton } from '@/components/ui/link-button';
 import { formatInstant } from '@/lib/format/date';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
-import { CardsSkeleton } from '../cards-skeleton';
-import { ReadFailed } from '../read-failed';
-import { RefreshFailed } from '../refresh-failed';
+import { CardList } from '../card-list';
 import { NOTE_ERRORS } from './errors';
 import { noteHref } from './notes-href';
 import type { Note } from './types';
@@ -33,30 +29,16 @@ export function NotesScreen() {
 function List() {
   const t = useWords();
   const notes = useNotes();
-  // Try again goes once the notes are read.
-  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   return (
-    <div ref={box} tabIndex={-1} className="flex max-w-3xl flex-col gap-3 rounded-md">
-      {notes.data && notes.isError ? <RefreshFailed /> : null}
-      {!notes.data ? (
-        notes.isError ? (
-          <ReadFailed
-            error={notes.error}
-            words={NOTE_ERRORS}
-            onRetry={() => void notes.refetch().then(rescue)}
-          />
-        ) : (
-          <CardsSkeleton />
-        )
-      ) : notes.data.length === 0 ? (
-        <EmptyState title={t('notesEmptyTitle')} description={t('notesEmptyMessage')} />
-      ) : (
-        <ul className="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line bg-surface">
-          {notes.data.map((note) => (
-            <Row key={note.id} note={note} />
-          ))}
-        </ul>
-      )}
+    <div className="max-w-3xl">
+      <CardList
+        list={notes}
+        words={NOTE_ERRORS}
+        emptyTitle={t('notesEmptyTitle')}
+        emptyMessage={t('notesEmptyMessage')}
+      >
+        {(note) => <Row note={note} />}
+      </CardList>
     </div>
   );
 }
@@ -70,7 +52,7 @@ function Row({ note }: { note: Note }) {
     </Link>
   );
   return (
-    <li className="relative flex items-start gap-3 p-4 hover:bg-sunken/50">
+    <div className="relative flex items-start gap-3 p-4 hover:bg-sunken/50">
       <div className="min-w-0 flex-1">
         {note.title ? (
           <>
@@ -88,6 +70,6 @@ function Row({ note }: { note: Note }) {
           <span className="sr-only">{t('notesPinned')}</span>
         </p>
       ) : null}
-    </li>
+    </div>
   );
 }
