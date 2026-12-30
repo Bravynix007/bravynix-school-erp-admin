@@ -149,19 +149,22 @@ const newClient = () =>
     defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
   });
 
-function show(address = IN_SECTION) {
-  window.history.replaceState(null, '', `/school/exams/results?${address}`);
-  const client = newClient();
-  render(
+const goTo = (address: string) => window.history.replaceState(null, '', `/school/exams/results?${address}`);
+
+function show(address = IN_SECTION, client = newClient()) {
+  goTo(address);
+  const tree = () => (
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>
           <ResultsScreen />
         </WordsProvider>
       </ToastProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return client;
+  const { unmount, rerender } = render(tree());
+  /** As a change of the address draws the page again. */
+  return { client, unmount, again: () => rerender(tree()) };
 }
 
 type Word = Parameters<typeof inEnglish>[0];
@@ -179,6 +182,8 @@ const pressTwice = (control: HTMLElement) =>
     control.click();
     control.click();
   });
+/** Lets the read that is not held answer and be drawn. */
+const drawn = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 const sectionPicker = () => screen.getByRole('combobox', { name: inEnglish('datesheetFilterSection') });
 
 const openMarks = async (name = 'Asha Rao') => {
@@ -444,7 +449,7 @@ describe('the results of an exam', () => {
   });
 
   it('keeps what was read when reading again fails, and not when the section is gone', async () => {
-    const client = show();
+    const { client } = show();
     await shown();
     api.results.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
     await act(() => client.invalidateQueries());
@@ -464,6 +469,141 @@ describe('the results of an exam', () => {
     expect(await screen.findByText(inEnglish('resultsChooseTitle'))).toBeInTheDocument();
     expect(sectionPicker()).toBeInTheDocument();
     await keptFocus();
+  });
+
+  // One read is held at a time: what the other has of the second is not to be shown with the first's.
+  it.each(['results', 'preview'] as const)('never shows one section’s %s with another’s', async (held) => {
+    ready();
+    show();
+    await shown();
+    api[held].mockReturnValue(new Promise(() => {}));
+
+    await screen.findByRole('option', { name: 'Class 5 · B' });
+    await userEvent.selectOptions(sectionPicker(), 's5b');
+
+    await waitFor(() => expect(api[held]).toHaveBeenLastCalledWith('x1', 's5b'));
+    await drawn();
+    expect(screen.queryByText(summary(1, 1))).not.toBeInTheDocument();
+  });
+
+  it.each(['results', 'preview'] as const)('never shows one exam’s %s with another’s', async (held) => {
+    ready();
+    examsApi.list.mockResolvedValue([exam, { ...exam, id: 'x2', name: 'Term 2' }]);
+    const first = show();
+    await shown();
+    first.unmount();
+    api[held].mockReturnValue(new Promise(() => {}));
+
+    show(`institution=i1&year=y2&exam=x2&section=s5a`, first.client);
+
+    await waitFor(() => expect(api[held]).toHaveBeenLastCalledWith('x2', 's5a'));
+    await drawn();
+    expect(screen.queryByText(summary(1, 1))).not.toBeInTheDocument();
+  });
+
+  it('starts afresh when the address turns to another exam', async () => {
+    ready();
+    examsApi.list.mockResolvedValue([exam, { ...exam, id: 'x2', name: 'Term 2' }]);
+    const page = show();
+    await shown();
+
+    goTo('institution=i1&year=y2&exam=x2');
+    page.again();
+
+    // The section picked for the first exam is not carried over.
+    expect(await screen.findByText(inEnglish('resultsChooseTitle'))).toBeInTheDocument();
+  });
+
+  it('reads the section again each time it is opened, as other pages change it', async () => {
+    ready();
+    const first = show();
+    await shown();
+    first.unmount();
+    preview = { ...preview, passedStudents: 0 };
+    result = { ...result, students: [student({ firstName: 'Asmi' })] };
+
+    show(IN_SECTION, first.client);
+
+    expect(await screen.findByText(summary(0, 1))).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Asmi Rao' })).toBeInTheDocument();
+  });
+
+  it('forgets why a withdrawal was refused when it is asked again', async () => {
+    ready();
+    preview = { ...preview, publication: PUBLICATION, blockers: [{ code: 'ALREADY_PUBLISHED' }] };
+    api.withdraw.mockRejectedValue(ApiError.network(null));
+    show();
+    await shown();
+    await userEvent.click(button('resultsWithdraw'));
+    await userEvent.type(dialog().getByRole('textbox'), 'A wrong mark');
+    await userEvent.click(inDialog('resultsWithdraw'));
+    await dialog().findByText('NETWORK_ERROR');
+
+    await userEvent.click(inDialog('cancel'));
+    await userEvent.click(button('resultsWithdraw'));
+
+    expect(dialog().queryByText('NETWORK_ERROR')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['NO_PAPERS', 'errorResultsNoPapers'],
+    ['SHEETS_NOT_LOCKED', 'errorResultsSheetsNotLocked'],
+    ['NO_GRADE_BANDS', 'errorResultsNoGradeBands'],
+    ['ALREADY_PUBLISHED', 'errorResultsAlreadyPublished'],
+  ] as const)('says %s of a publication refused in its own words', async (code, words) => {
+    ready();
+    api.publish.mockRejectedValue(refused(409, code));
+    show();
+    await shown();
+    await userEvent.click(button('resultsPublish'));
+
+    await userEvent.click(inDialog('resultsPublish'));
+
+    expect(await dialog().findByText(inEnglish(words))).toBeInTheDocument();
+  });
+
+  it('turns the button that published into no other', async () => {
+    ready();
+    show();
+    await shown();
+    const publish = button('resultsPublish');
+
+    await userEvent.click(publish);
+    await userEvent.click(inDialog('resultsPublish'));
+
+    await screen.findByText(inEnglish('resultsPublishedDone'));
+    expect(publish).not.toBeInTheDocument();
+  });
+
+  it('shows a fail in the colour of one', async () => {
+    ready();
+    result = { ...result, students: [student({ isPassed: false })] };
+    show();
+    await shown();
+
+    expect(screen.getByText(inEnglish('resultsFailed'))).toHaveClass('text-error');
+  });
+
+  it('holds nothing back for a reason it has no words for', async () => {
+    ready();
+    preview = { ...preview, blockers: [{ code: 'SOMETHING_NEW' }] as unknown as ResultPreview['blockers'] };
+    show();
+    await shown();
+
+    expect(button('resultsPublish')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says nothing of what stands in the way of a result already out', async () => {
+    preview = {
+      ...preview,
+      publication: PUBLICATION,
+      blockers: [{ code: 'ALREADY_PUBLISHED' }, ...preview.blockers],
+    };
+    show();
+    await shown();
+
+    expect(screen.queryByText(inEnglish('resultsBlockerSheets'))).not.toBeInTheDocument();
+    expect(screen.queryByText(inEnglish('resultsBlockerNoGradeBands'))).not.toBeInTheDocument();
   });
 
   it('is not for a teacher', async () => {
@@ -604,6 +744,90 @@ describe('correcting one student’s marks', () => {
     expect(await screen.findByText(inEnglish('errorResultsNotFound'))).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await keptFocus();
+  });
+
+  it('says which student each button is for', async () => {
+    show();
+    await shown();
+
+    expect(
+      within(rowOf('Asha Rao')).getByRole('button', { name: inEnglish('studentMarksEdit') }),
+    ).toHaveAccessibleDescription('Asha Rao');
+  });
+
+  it('has the sheets to check read again after a save', async () => {
+    const { client } = show();
+    await shown();
+    client.setQueryData(['school', 'marks-sheets', 'i1', 2], []);
+    await userEvent.click(
+      within(rowOf('Asha Rao')).getByRole('button', { name: inEnglish('studentMarksEdit') }),
+    );
+    await retype(boxes()[0]!, '40');
+
+    await saveMarks();
+
+    await screen.findByText(inEnglish('marksSaved'));
+    expect(client.getQueryState(['school', 'marks-sheets', 'i1', 2])?.isInvalidated).toBe(true);
+  });
+
+  it('takes no typing while the save is on its way', async () => {
+    api.saveStudentMarks.mockReturnValue(new Promise(() => {}));
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+
+    await saveMarks();
+
+    await waitFor(() => expect(boxes()[0]).toHaveAttribute('readonly'));
+  });
+
+  it('shows what another has since saved, where nothing was typed', async () => {
+    api.saveStudentMarks.mockImplementation(async () => {
+      const marks = [
+        { examPaperId: 'p1', isAbsent: false, obtainedMarks: 71.5 },
+        { examPaperId: 'p2', isAbsent: false, obtainedMarks: 33 },
+      ];
+      result = { ...result, students: [student({ marks })] };
+      throw ApiError.network(null);
+    });
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+
+    await saveMarks();
+
+    await waitFor(() => expect(boxes()[1]).toHaveValue('33'));
+    expect(boxes()[0]).toHaveValue('40');
+  });
+
+  it('keeps its papers and what was typed when the section has none left', async () => {
+    api.saveStudentMarks.mockImplementation(async () => {
+      result = { papers: [], students: [] };
+      throw refused(422, 'STUDENT_NOT_IN_SECTION');
+    });
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+
+    await saveMarks();
+
+    await screen.findByText(inEnglish('errorResultsNoPapers'));
+    expect(boxes()).toHaveLength(2);
+    expect(boxes()[0]).toHaveValue('40');
+  });
+
+  it('does not open again by itself once a section that was gone can be read', async () => {
+    api.saveStudentMarks.mockImplementation(async () => {
+      api.results.mockRejectedValue(refused(404, 'NOT_FOUND'));
+      throw refused(404, 'NOT_FOUND');
+    });
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+    await saveMarks();
+    await screen.findByText(inEnglish('errorResultsNotFound'));
+    api.results.mockImplementation(async () => result);
+
+    await userEvent.click(button('retry'));
+
+    await shown();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('closes without saving, and starts again from what is held', async () => {
