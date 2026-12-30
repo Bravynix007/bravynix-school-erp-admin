@@ -358,6 +358,30 @@ describe('adding an event', () => {
     expect(sentTwice()).toMatchObject({ holidayPredefinedClassIds: ['pc2'] });
   });
 
+  it('keeps the keyboard in the classes when the one it was on is taken out of the list', async () => {
+    api.create.mockRejectedValueOnce(
+      refused(422, 'REFERENCE_INACTIVE', [
+        { field: 'holidayPredefinedClassIds[0]', code: 'REFERENCE_INACTIVE', message: 'inactive' },
+      ]),
+    );
+    await openAdd();
+    await fill();
+    await tick('eventIsHoliday');
+    await choose('eventHolidayType', '1');
+    await tick('eventHolidayForStudents');
+    await tick({ label: 'Class 1' });
+    let arrive: (classes: typeof CLASSES) => void = () => {};
+    allClasses.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    await save();
+    // The refusal is shown, on the class it names, before the list is read again.
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Class 1' })).toHaveFocus());
+
+    await act(async () => arrive(CLASSES.slice(1)));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Class 1' })).not.toBeInTheDocument());
+
+    await waitFor(() => expect(classesGroup()).toContainElement(document.activeElement as HTMLElement));
+  });
+
   it('lets it be every class’s once a class is ticked and unticked', async () => {
     await refusedForClassOne();
     await tick({ label: 'Class 2' });
@@ -964,6 +988,19 @@ describe('changing an event', () => {
 
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     await waitFor(() => expect(readAgain(client)).toEqual([true, true, true]));
+    expect(client.getQueryData(['school', 'events', 'one', 'ev1'])).toMatchObject({ version: 4 });
+  });
+
+  it('keeps what was saved against a read of the event that was already on its way', async () => {
+    const client = await openEdit();
+    let arrive: (stored: SchoolEvent) => void = () => {};
+    api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    void client.invalidateQueries({ queryKey: ['school', 'events', 'one', 'ev1'] });
+
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await act(async () => arrive(event()));
+
     expect(client.getQueryData(['school', 'events', 'one', 'ev1'])).toMatchObject({ version: 4 });
   });
 

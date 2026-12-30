@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -145,6 +145,23 @@ describe('the form', () => {
     expect(await screen.findByText(/New receipts will follow this choice/)).toBeInTheDocument();
     // The answer is what the form then shows.
     await waitFor(() => expect(phone().value).toBe('080 2222 3333'));
+  });
+
+  it('keeps what was saved against a read that was already on its way', async () => {
+    const client = newQueryClient();
+    api.save.mockResolvedValue(settings({ version: 3, phone: null }));
+    show(client);
+    await opened();
+    let arrive: (stored: ReturnType<typeof settings>) => void = () => {};
+    api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    void client.invalidateQueries({ queryKey: ['school', 'fee-receipt', 'i1'] });
+
+    await userEvent.clear(phone());
+    await press('Save');
+    await screen.findByText(/New receipts will follow this choice/);
+    await act(async () => arrive(settings()));
+
+    expect(client.getQueryData(['school', 'fee-receipt', 'i1'])).toMatchObject({ version: 3 });
   });
 
   it('keeps what was saved for a line that is switched off, whatever was typed into it', async () => {

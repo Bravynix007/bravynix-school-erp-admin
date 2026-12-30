@@ -1,6 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepAnswer } from '@/features/school/keep-answer';
 import { aiReportsApi } from './ai-reports-api';
 import type { AiReportQuery, ChangeStatusBody } from './types';
 
@@ -34,7 +35,7 @@ export function useChangeAiReportStatus(id: string) {
   return useMutation({
     mutationFn: (body: ChangeStatusBody) => aiReportsApi.changeStatus(id, body),
     onSuccess: async (detail) => {
-      client.setQueryData(aiReportKeys.detail(id), detail);
+      await keepAnswer(client, aiReportKeys.detail(id), detail);
       await Promise.all([
         client.invalidateQueries({ queryKey: [...aiReportKeys.all, 'list'] }),
         client.invalidateQueries({ queryKey: ['dashboard'] }),

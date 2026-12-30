@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/api-error';
+import { keepAnswer } from '../keep-answer';
 import { feeReceiptApi } from './fee-receipt-api';
 import type { ReceiptChoice, ReceiptSettings } from './types';
 
@@ -46,7 +47,7 @@ export function useSaveReceiptSettings(institutionId: string) {
   return useMutation({
     mutationFn: ({ choice, version }: { choice: ReceiptChoice; version: number }) =>
       save(institutionId, choice, version),
-    onSuccess: (saved) => queryClient.setQueryData<ReceiptSettings>(settingsKey(institutionId), saved),
+    onSuccess: (saved) => keepAnswer(queryClient, settingsKey(institutionId), saved),
   });
 }
 

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { addDays } from '@/lib/format/date';
 import { STUDENT_KEY } from '../attendance/use-attendance';
 import { INSTITUTIONS_KEY } from '../institutions/use-institutions';
+import { keepAnswer } from '../keep-answer';
 import { MASTERS_KEY } from '../masters/use-masters';
 import { addMonths } from '../month-calendar';
 import { eventsApi } from './events-api';
@@ -49,7 +50,7 @@ function useEventChange<T>(change: (input: T) => Promise<SchoolEvent>) {
   const readElsewhere = useReadElsewhere();
   return useMutation({
     mutationFn: change,
-    onSuccess: (saved) => queryClient.setQueryData(oneKey(saved.id), saved),
+    onSuccess: (saved) => keepAnswer(queryClient, oneKey(saved.id), saved),
     onError: () => {
       // A class or an Institution that was chosen may have been taken away.
       void queryClient.invalidateQueries({ queryKey: MASTERS_KEY });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type * as SocietiesApiModule from '@/features/societies/societies-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,35 @@ describe('AiReportsPage', () => {
       const sheet = await open();
       expect(await within(sheet).findByText(hostile)).toBeInTheDocument();
       expect(sheet.querySelector('img')).toBeNull();
+    });
+
+    it('keeps a change of status against a read that was already on its way', async () => {
+      api.changeStatus.mockResolvedValue(detail({ reportStatus: 2, version: 2 }));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      window.history.replaceState(null, '', '/ai-reports/?report=r1');
+      render(
+        <QueryClientProvider client={client}>
+          <ToastProvider>
+            <AiReportsPage />
+          </ToastProvider>
+        </QueryClientProvider>,
+      );
+      const sheet = await screen.findByRole('dialog', { name: 'Report from Sri Vidya High School' });
+      const start = await within(sheet).findByRole('button', { name: 'Start review' });
+      let arrive: (stored: ReturnType<typeof detail>) => void = () => {};
+      api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+      void client.invalidateQueries({ queryKey: ['ai-reports', 'detail', 'r1'] });
+
+      await userEvent.click(start);
+      await userEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Start the review?' })).getByRole('button', {
+          name: 'Start review',
+        }),
+      );
+      await waitFor(() => expect(within(sheet).getByText(/In review since/)).toBeInTheDocument());
+      await act(async () => arrive(detail()));
+
+      expect(client.getQueryData(['ai-reports', 'detail', 'r1'])).toMatchObject({ version: 2 });
     });
 
     it('starts the review of a New report, which then reads In review', async () => {

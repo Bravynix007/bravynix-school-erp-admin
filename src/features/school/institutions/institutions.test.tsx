@@ -810,6 +810,22 @@ describe('editing an Institution', () => {
     );
   };
 
+  it('keeps what was saved against a read that was already on its way', async () => {
+    api.get.mockResolvedValue(institution({ version: 7 }));
+    api.update.mockResolvedValue(institution({ version: 8 }));
+    const client = show(<InstitutionEditScreen />);
+    await ready();
+    let arrive: (stored: Institution) => void = () => {};
+    api.get.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    void client.invalidateQueries({ queryKey: ['school', 'institutions', 'i1'] });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    await act(async () => arrive(institution({ version: 7 })));
+
+    expect(client.getQueryData(['school', 'institutions', 'i1'])).toMatchObject({ version: 8 });
+  });
+
   it('starts from what is stored, keeps the code, and sends the version it started from', async () => {
     api.get.mockResolvedValue(institution({ version: 7 }));
     api.update.mockResolvedValue(institution({ version: 8 }));
