@@ -1,0 +1,61 @@
+import { api, type ApiClient } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/api-error';
+import type { PageMeta } from '@/lib/api/envelope';
+import type { Page } from '@/lib/api/lists';
+import type {
+  FeeScope,
+  FeeStructure,
+  FeeStructureChange,
+  FeeStudent,
+  FeeSummary,
+  NewFeeStructure,
+  PaymentStatus,
+} from './types';
+
+export interface FeeSummaryQuery extends FeeScope {
+  page: number;
+  limit: number;
+  /** Narrows the students listed, never the tiles. */
+  paymentStatus?: PaymentStatus;
+}
+
+/** The tiles and one page of students, each with an `id` for the table. */
+export interface FeeSummaryPage {
+  summary: FeeSummary;
+  students: Page<FeeStudent & { id: string }>;
+}
+
+const scopeQuery = ({ institutionId, academicYearId, classId, sectionId }: FeeScope) => ({
+  institutionId,
+  classId,
+  academicYearId: academicYearId || undefined,
+  sectionId: sectionId || undefined,
+});
+
+/** FEE-01 to FEE-06. */
+export function createFeesApi(client: ApiClient = api) {
+  const one = (id: string) => `fee-structures/${encodeURIComponent(id)}`;
+  return {
+    /** The structure that applies: a section's own, else its class's; null when neither has one. */
+    applying: (scope: FeeScope) =>
+      client.data<FeeStructure | null>('fee-structures', { query: scopeQuery(scope) }),
+    structure: (id: string) => client.data<FeeStructure>(one(id)),
+    add: (body: NewFeeStructure) => client.data<FeeStructure>('fee-structures', { method: 'POST', body }),
+    change: (id: string, body: FeeStructureChange) =>
+      client.data<FeeStructure>(one(id), { method: 'PATCH', body }),
+    deactivate: (id: string) => client.data<unknown>(one(id), { method: 'DELETE' }),
+    async summary({ page, limit, paymentStatus, ...scope }: FeeSummaryQuery): Promise<FeeSummaryPage> {
+      const envelope = await client.request<{ summary: FeeSummary; students: FeeStudent[] }>('fees/summary', {
+        query: { ...scopeQuery(scope), page, limit, paymentStatus },
+      });
+      const meta = envelope.meta;
+      if (!envelope.data || !meta || !('totalItems' in meta)) {
+        throw new ApiError(500, 'UNEXPECTED_RESPONSE', 'Something went wrong', envelope.requestId);
+      }
+      const items = envelope.data.students.map((student) => ({ ...student, id: student.studentId }));
+      return { summary: envelope.data.summary, students: { items, meta: meta as PageMeta } };
+    },
+  };
+}
+
+export const feesApi = createFeesApi();
