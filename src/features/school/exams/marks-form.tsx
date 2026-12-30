@@ -105,8 +105,6 @@ export function MarksForm({
     const { lines, problems } = linesToSend(t, sheet, entries, submit || submitted);
     attempt<MarksSheet>(
       (settled) => {
-        // Inside the guard: forgetting the last answer while a write runs would drop that write's.
-        save.reset();
         if (form.accept(problems)) {
           save.mutate({ lines: lines!, version: info?.version, submit }, settled);
         } else {
@@ -123,21 +121,23 @@ export function MarksForm({
   // What was typed stays until another sheet arrives: a read that fails takes nothing away.
   const readAgain = () => {
     save.reset();
-    form.accept(null);
     onReadAgain();
   };
 
-  /** Enter goes to the next box that can be typed in, Shift+Enter to the one before, and past the last to the buttons. */
+  /** Enter goes to the next box that can be typed in, Shift+Enter to the one before, and past the last to the save. */
   const move = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
+    // A key that is held down would run down the roll.
+    if (event.repeat) return;
     const boxes = [...body.current!.querySelectorAll<HTMLInputElement>('input[data-mark]:not(:disabled)')];
     const next = boxes[boxes.indexOf(event.currentTarget) + (event.shiftKey ? -1 : 1)];
     if (next) {
       next.focus();
       next.select();
     } else if (!event.shiftKey) {
-      actions.current?.querySelector('button')?.focus();
+      // The save, never Submit: one press too many then tells no one that the marks are ready.
+      actions.current?.querySelector<HTMLElement>('[data-save]')?.focus();
     }
   };
 
@@ -169,7 +169,7 @@ export function MarksForm({
             onChange={(entry) => change(student.studentEnrolmentId, entry)}
             onKeyDown={move}
             onLeave={() => {
-              if (typed?.over === over) keep(typed);
+              if (typed) keep(typed);
             }}
           />
         ))}
@@ -202,12 +202,20 @@ export function MarksForm({
         <div ref={actions} className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
           <div className="flex flex-wrap gap-2">
             {submitted ? (
-              <Button loading={save.isPending} aria-disabled={busy || undefined} onClick={() => send(false)}>
+              // Keyed, so that the button that submitted does not turn into this one under a second press.
+              <Button
+                key="changes"
+                data-save
+                loading={save.isPending}
+                aria-disabled={busy || undefined}
+                onClick={() => send(false)}
+              >
                 {t('marksSaveChanges')}
               </Button>
             ) : (
               <>
                 <Button
+                  key="submit"
                   loading={save.isPending && save.variables.submit}
                   aria-disabled={busy || undefined}
                   onClick={() => send(true)}
@@ -215,6 +223,8 @@ export function MarksForm({
                   {t('marksSubmit')}
                 </Button>
                 <Button
+                  key="draft"
+                  data-save
                   variant="secondary"
                   loading={save.isPending && !save.variables.submit}
                   aria-disabled={busy || undefined}
@@ -265,7 +275,8 @@ function Row({
         nameId={nameId}
         onLeave={onLeave}
       />
-      <div className="flex items-start gap-4">
+      {/* The tick goes under the box where the two do not fit side by side, rather than break its word. */}
+      <div className="flex flex-wrap items-start gap-x-4">
         <TextField
           data-mark
           label={t('marksFieldLabel')}
@@ -289,6 +300,7 @@ function Row({
           }}
         />
         <Checkbox
+          className="shrink-0"
           label={t('marksAbsent')}
           aria-describedby={nameId}
           checked={entry.isAbsent}

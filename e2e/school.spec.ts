@@ -2226,6 +2226,23 @@ test('an Admin makes a datesheet and publishes it', async ({ page }) => {
   ]);
 });
 
+test('on a 320 px phone the word Absent stays whole in every language', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // The label of the first tick: one line of it is under 30 px high.
+  const word = page.getByRole('main').locator('input[type="checkbox"] ~ div label').first();
+  for (const language of ['en', 'hi', 'kn', 'te']) {
+    await page.getByRole('banner').getByRole('combobox').selectOption(language);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    expect((await word.boundingBox())!.height, language).toBeLessThan(30);
+    expect(await overflow(page), language).toBeLessThanOrEqual(0);
+  }
+});
+
 test('a teacher enters the marks of a paper with the keyboard and submits them', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -2278,7 +2295,10 @@ test('a teacher enters the marks of a paper with the keyboard and submits them',
   await page.keyboard.type('700');
   await page.keyboard.press('Enter');
   await page.keyboard.type('650');
+  // Past the last box is the save: a press too many does not submit.
   await page.keyboard.press('Enter');
+  await expect(main.getByRole('button', { name: 'Save draft' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(main.getByRole('button', { name: 'Submit' })).toBeFocused();
   await page.keyboard.press('Enter');
 

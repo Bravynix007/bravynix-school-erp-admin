@@ -15,9 +15,9 @@ import { formatDay } from '../home/format';
 import { InstitutionScope, useInstitutionGone } from '../institutions/institution-switcher';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
-import { sectionName } from '../section-options';
 import { TeacherOnly } from '../setup-only';
 import { marksHref } from './exam-href';
+import { paperSectionName } from './paper-section';
 import type { MyPaper } from './types';
 import { useMyPapers } from './use-marks';
 
@@ -108,7 +108,7 @@ function Paper({ paper, institutionId }: { paper: MyPaper; institutionId: string
   const subjectId = useId();
   const lines = [
     t('paperExamLine', { name: paper.exam.name }),
-    sectionName(paper.className ?? '', paper.sectionName ?? ''),
+    paperSectionName(paper),
     t('timeSlotTimes', { start: paper.startTime, end: paper.endTime }),
     paper.roomName ? t('paperRoom', { room: paper.roomName }) : '',
     t('paperMarks', { max: paper.maxMarks, passing: paper.passingMarks }),

@@ -11,11 +11,11 @@ import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
-import { sectionName } from '../section-options';
 import { TeacherOnly } from '../setup-only';
 import { examScheduleHref } from './exam-href';
 import { MARKS_ERRORS } from './marks';
 import { MarksForm } from './marks-form';
+import { paperSectionName } from './paper-section';
 import { useExamPapers } from './use-exam-papers';
 import { useExams } from './use-exams';
 import { useMarksSheet } from './use-marks';
@@ -88,10 +88,7 @@ function PaperHeading({
   const paper = useExamPapers(examId, '').data?.find((one) => one.id === paperId);
   const named =
     exam && paper
-      ? `${t('marksSheetPaper', { subject: paper.subject.name, exam: exam.name })} · ${sectionName(
-          paper.className ?? '',
-          paper.sectionName ?? '',
-        )}`
+      ? `${t('marksSheetPaper', { subject: paper.subject.name, exam: exam.name })} · ${paperSectionName(paper)}`
       : undefined;
   return <Heading paper={named} />;
 }
