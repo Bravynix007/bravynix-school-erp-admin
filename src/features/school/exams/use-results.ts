@@ -29,6 +29,15 @@ export function useResultPreview(examId: string, sectionId: string) {
   });
 }
 
+/** EXM-23; `academicYearId` is empty for the current year. */
+export function useStudentResults(studentId: string, academicYearId: string) {
+  return useQuery({
+    queryKey: ['school', 'student-results', studentId, academicYearId],
+    queryFn: () => resultsApi.ofStudent(studentId, academicYearId || undefined),
+    staleTime: 0,
+  });
+}
+
 /** EXM-21. */
 export function usePublishResult(examId: string, sectionId: string) {
   return useListChange(RESULTS_KEY, () => resultsApi.publish(examId, sectionId));

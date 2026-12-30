@@ -677,6 +677,32 @@ const PREVIEW = {
   ],
 };
 
+/** A student's year: a published result with the longest names, and one only the school sees. */
+const STUDENT_RESULTS = {
+  studentId: 'st1',
+  academicYearId: 'y26',
+  years: [{ id: 'y26', name: '2026-2027', isCurrent: true }],
+  results: [false, true].map((published, index) => ({
+    exam: { id: EXAMS[index]!.id, name: EXAMS[index]!.name, examType: EXAMS[index]!.examType },
+    publishedAt: published ? '2026-08-01T04:30:00.000Z' : null,
+    totalObtained: 999.75,
+    totalMax: 1050,
+    percentage: 95.21,
+    gradeName: 'Outstanding'.repeat(4),
+    isPassed: true,
+    subjects: [
+      {
+        subject: PAPERS[0]!.subject.name,
+        maxMarks: 1000,
+        obtainedMarks: 999.75,
+        isAbsent: false,
+        verifiedBy: 'Chandrashekharaiah'.repeat(3),
+      },
+      { subject: 'Drawing', maxMarks: 50, obtainedMarks: null, isAbsent: true, verifiedBy: null },
+    ],
+  })),
+};
+
 /** October 2026 of a student: a day of each kind, and a holiday with a long name. */
 const OCTOBER = {
   month: '2026-10',
@@ -821,6 +847,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'exam-papers/pp2/marks-sheet', () => envelope(marksSheet('pp2', 3)));
   await mockApi(page, 'marks-sheets?*', () => envelope(SHEETS));
   await mockApi(page, 'exams/x2/results?*', () => envelope(RESULTS));
+  await mockApi(page, 'students/st1/results', () => envelope(STUDENT_RESULTS));
   await mockApi(page, 'exams/x2/results/preview?*', () => envelope(PREVIEW));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
@@ -1394,6 +1421,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Subjects',
     'Grade bands',
     'Fee receipt',
+    'Exams',
     'Classes',
     'Teachers / Staff',
     'Students',
@@ -1473,6 +1501,7 @@ const SCHOOL_PAGES = {
     'students?class=c11&section=s1',
     'students/view/?id=st1',
     'students/attendance/?id=st1&month=2026-10',
+    'students/results/?id=st1',
     'students/new?institution=i1',
     'students/import?institution=i1',
     'students/edit/?id=st1',
@@ -1488,6 +1517,7 @@ const SCHOOL_PAGES = {
     'my-students',
     'my-students/view/?id=st1',
     'my-students/attendance/?id=st1&month=2026-10',
+    'my-students/results/?id=st1',
     'my-details',
     'timetable',
     'exam-schedule',
@@ -1589,6 +1619,10 @@ for (const [width, height] of [
           if (path.startsWith('exam-schedule/marks')) {
             await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(5);
           }
+          // A student's results are measured with their cards.
+          if (path.includes('students/results')) {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
           // Results are measured with their students.
           if (path.startsWith('exams/results')) {
             await expect(page.getByRole('main').locator('a[href*="/students/view"]')).toHaveCount(5);
@@ -1654,7 +1688,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(18);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(19);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -2485,6 +2519,21 @@ test('an Admin corrects a student’s marks, publishes a result and withdraws it
   ]);
 });
 
+test('an Admin opens a student’s exam results from the profile', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/students/view/?id=st1');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Exam results' }).click();
+  await expect(page).toHaveTitle('Exam results · Bravynix ERP');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(2);
+  await expect(main.getByText('Not published yet')).toBeVisible();
+  await expect(main.getByRole('combobox', { name: 'Academic year' })).toHaveValue('y26');
+  expect(await axeViolations(page)).toEqual([]);
+});
+
 test('an Owner verifies a submitted sheet, locks it and unlocks it', async ({ page }) => {
   // What a phone on its side shows: the dialogs and the bar of actions have to fit.
   await page.setViewportSize({ width: 640, height: 360 });
@@ -3133,8 +3182,14 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // The card of who they are, their attendance and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
+  const results = page.getByRole('main').getByRole('link', { name: 'Exam results' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
-  const boxes = [await facts.boundingBox(), await attendance.boundingBox(), await stars.boundingBox()];
+  const boxes = [
+    await facts.boundingBox(),
+    await attendance.boundingBox(),
+    await results.boundingBox(),
+    await stars.boundingBox(),
+  ];
   for (const [index, box] of boxes.slice(1).entries()) {
     const above = boxes[index]!;
     expect(box!.y - (above.y + above.height)).toBe(16);

@@ -12,7 +12,7 @@ export function KeyValueList({ items, className }: { items: KeyValueItem[]; clas
     <dl className={cn('grid gap-x-8 gap-y-4 sm:grid-cols-2', className)}>
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
-          <dt className="text-caption text-ink-secondary">{item.label}</dt>
+          <dt className="text-caption wrap-anywhere text-ink-secondary">{item.label}</dt>
           <dd className="mt-0.5 text-body break-words text-ink">{item.value}</dd>
         </div>
       ))}

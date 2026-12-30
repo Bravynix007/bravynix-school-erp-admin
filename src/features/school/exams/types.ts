@@ -174,3 +174,30 @@ export interface ResultPreview {
   publication: { id: string; publishedAt: string } | null;
   blockers: Blocker[];
 }
+
+/** One subject of a result card: the marks, or Absent, and who verified them once the paper is locked. */
+export interface SubjectResult {
+  subject: string;
+  maxMarks: number;
+  obtainedMarks: number | null;
+  isAbsent: boolean;
+  verifiedBy: string | null;
+}
+
+/** A student's result of one exam; `publishedAt` is null for one that parents do not see yet. */
+export interface ResultCard {
+  exam: { id: string; name: string };
+  publishedAt: string | null;
+  totalObtained: number;
+  totalMax: number;
+  percentage: number;
+  gradeName: string | null;
+  isPassed: boolean;
+  subjects: SubjectResult[];
+}
+
+/** A student's results of one year, and the years of the Institution to choose among (EXM-23). */
+export interface StudentResults {
+  years: { id: string; name: string; isCurrent: boolean }[];
+  results: ResultCard[];
+}

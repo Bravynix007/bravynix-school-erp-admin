@@ -247,6 +247,7 @@ describe('the school frame and Profile', () => {
       'Subjects',
       'Grade bands',
       'Fee receipt',
+      'Exams',
       'Classes',
       'Teachers / Staff',
       'Students',
