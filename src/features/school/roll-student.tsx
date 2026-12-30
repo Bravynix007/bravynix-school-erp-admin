@@ -18,7 +18,7 @@ export function RollStudent({
   /** Goes on the name, so that what is beside it can say whose it is. */
   nameId: string;
   /** The name was followed, away from this page. */
-  onLeave: () => void;
+  onLeave?: () => void;
 }) {
   const t = useWords();
   const name = fullName(student);
@@ -34,7 +34,7 @@ export function RollStudent({
           onClick={(event) => {
             // With a key held it opens beside this page, which stays as it is.
             const beside = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-            if (!beside) onLeave();
+            if (!beside) onLeave?.();
           }}
         >
           {name}

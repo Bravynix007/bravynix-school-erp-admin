@@ -1,0 +1,52 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useListChange } from '../use-list-change';
+import { resultsApi } from './results-api';
+import type { ResultMark } from './types';
+import { SHEETS_KEY } from './use-marks';
+
+/** Every section's results, which any write of a result or of marks may change. */
+const RESULTS_KEY = ['school', 'results'] as const;
+
+// Papers, marks sheets and grade bands all change what these say, from other pages: read whenever they are opened.
+
+/** EXM-19. */
+export function useResults(examId: string, sectionId: string) {
+  return useQuery({
+    queryKey: [...RESULTS_KEY, examId, sectionId, 'marks'],
+    queryFn: () => resultsApi.results(examId, sectionId),
+    staleTime: 0,
+  });
+}
+
+/** EXM-20. */
+export function useResultPreview(examId: string, sectionId: string) {
+  return useQuery({
+    queryKey: [...RESULTS_KEY, examId, sectionId, 'preview'],
+    queryFn: () => resultsApi.preview(examId, sectionId),
+    staleTime: 0,
+  });
+}
+
+/** EXM-21. */
+export function usePublishResult(examId: string, sectionId: string) {
+  return useListChange(RESULTS_KEY, () => resultsApi.publish(examId, sectionId));
+}
+
+/** EXM-22. */
+export function useWithdrawResult() {
+  return useListChange(RESULTS_KEY, ({ publicationId, reason }: { publicationId: string; reason: string }) =>
+    resultsApi.withdraw(publicationId, reason),
+  );
+}
+
+/** EXM-18. A first mark on a paper starts its Draft, so the sheets to check change with it. */
+export function useSaveStudentMarks(examId: string, studentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (marks: ResultMark[]) => resultsApi.saveStudentMarks(examId, studentId, marks),
+    onSettled: () =>
+      Promise.all([RESULTS_KEY, SHEETS_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+  });
+}

@@ -51,7 +51,20 @@ function underWords(t: Translate, code: string, maxMarks: number | undefined, ot
   }
 }
 
-const refusal = (code: string, errors: FieldError[] = []) => new ApiError(400, code, '', null, errors);
+export const refusal = (code: string, errors: FieldError[] = []) => new ApiError(400, code, '', null, errors);
+
+/** What is wrong with a mark as typed, if anything, for a paper marked out of `maxMarks`. */
+export function markProblem(typed: string, maxMarks: number): 'INVALID_NUMBER' | 'MARKS_ABOVE_MAX' | null {
+  if (Number.isNaN(Number(typed))) return 'INVALID_NUMBER';
+  return Number(typed) > maxMarks ? 'MARKS_ABOVE_MAX' : null;
+}
+
+/** What is said under one mark's box for `code`. */
+export const markRefusal = (t: Translate, field: string, code: string, maxMarks: number): FieldError => ({
+  field,
+  code,
+  message: underWords(t, code, maxMarks, ''),
+});
 
 /**
  * The lines to send, or what is wrong with what is in the rows. A student with nothing typed is left out of a Draft;
@@ -72,42 +85,44 @@ export function linesToSend(
     const entry = entries[studentEnrolmentId]!;
     const line = { studentEnrolmentId, remarks: remarks.get(studentEnrolmentId) ?? null };
     const typed = entry.marks.trim();
-    const problem = (code: string) =>
-      problems.push({
-        field: markField(studentEnrolmentId),
-        code,
-        message: underWords(t, code, maxMarks, ''),
-      });
     if (entry.isAbsent) lines.push({ ...line, isAbsent: true, obtainedMarks: null });
-    else if (!typed) {
-      if (requireAll) problem('REQUIRED');
-    } else if (Number.isNaN(Number(typed))) problem('INVALID_NUMBER');
-    else if (Number(typed) > maxMarks) problem('MARKS_ABOVE_MAX');
-    else lines.push({ ...line, isAbsent: false, obtainedMarks: Number(typed) });
+    else if (typed || requireAll) {
+      const code = typed ? markProblem(typed, maxMarks) : 'REQUIRED';
+      if (code) problems.push(markRefusal(t, markField(studentEnrolmentId), code, maxMarks));
+      else lines.push({ ...line, isAbsent: false, obtainedMarks: Number(typed) });
+    }
   }
   if (problems.length > 0) return { lines: null, problems: refusal('VALIDATION_FAILED', problems) };
   if (lines.length === 0) return { lines: null, problems: refusal(NOTHING_TO_SAVE) };
   return { lines, problems: null };
 }
 
-/** The server names a line by its place in what was sent (`lines[2].obtainedMarks`): said under its student. */
-export function underStudents(t: Translate, error: unknown, sent: MarksLine[]): unknown {
+/**
+ * The server names a mark by its place in what was sent (`lines[2].obtainedMarks`), matched by `place`, whose first
+ * group is the number: said instead under the field of the row that was sent there, as `fields` has them.
+ */
+export function underRows(t: Translate, error: unknown, place: RegExp, fields: string[]): unknown {
   if (!(error instanceof ApiError)) return error;
   let named = false;
   const errors = error.fieldErrors.map((one) => {
-    const place = /^lines\[(\d+)\]\./.exec(one.field)?.[1];
-    const line = place === undefined ? undefined : sent[Number(place)];
-    if (!line) return one;
+    const at = place.exec(one.field)?.[1];
+    const field = at === undefined ? undefined : fields[Number(at)];
+    if (!field) return one;
     named = true;
-    return {
-      field: markField(line.studentEnrolmentId),
-      code: one.code,
-      message: underWords(t, one.code, undefined, one.message),
-    };
+    return { field, code: one.code, message: underWords(t, one.code, undefined, one.message) };
   });
   if (!named) return error;
   return new ApiError(error.status, error.code, error.message, error.requestId, errors, error.details);
 }
+
+/** A refusal of a sheet's save, said under its students. */
+export const underStudents = (t: Translate, error: unknown, sent: MarksLine[]) =>
+  underRows(
+    t,
+    error,
+    /^lines\[(\d+)\]\./,
+    sent.map((line) => markField(line.studentEnrolmentId)),
+  );
 
 /** The codes a marks sheet's calls add to the usual ones (API design 10.14, 10.15). */
 export const MARKS_ERRORS: ErrorWords = {

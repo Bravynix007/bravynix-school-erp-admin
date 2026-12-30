@@ -3,10 +3,8 @@
 import type { Route } from 'next';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { StatusChip } from '@/components/ui/status-chip';
-import { TextField } from '@/components/ui/text-field';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { ROLE } from '@/lib/auth/me';
 import { reveal } from '@/lib/dom/reveal';
@@ -21,6 +19,7 @@ import { useKept } from '../use-kept';
 import { useSchoolForm } from '../use-school-form';
 import { WriteFailed } from '../write-failed';
 import { LockDialog } from './lock-dialog';
+import { MarkBoxes } from './mark-boxes';
 import {
   closesStep,
   entriesOf,
@@ -29,12 +28,11 @@ import {
   markField,
   marksErrorMessage,
   MARKS_ERRORS,
-  MARKS_SHAPE,
   needsReading,
   underStudents,
   type MarkEntry,
 } from './marks';
-import { SHEET_STATUS_LOOK } from './sheet-status';
+import { sheetLook } from './sheet-status';
 import { SHEET_STATUS, type MarksSheet, type SheetStudent } from './types';
 import { useMarksStep, useSaveMarks, type MarksStep } from './use-marks';
 
@@ -101,7 +99,7 @@ export function MarksForm({
   const stored = entriesOf(sheet);
   const entries = { ...stored, ...typed?.entries };
   const info = sheet.sheet;
-  const status = info ? SHEET_STATUS_LOOK[info.sheetStatus] : undefined;
+  const status = sheetLook(info?.sheetStatus);
   const submitted = info?.sheetStatus === SHEET_STATUS.submitted;
   const locked = info?.sheetStatus === SHEET_STATUS.locked;
   const editable = !info || info.sheetStatus === SHEET_STATUS.draft || submitted;
@@ -231,10 +229,7 @@ export function MarksForm({
         {t('paperMarks', { max: sheet.paper.maxMarks, passing: sheet.paper.passingMarks })}
       </p>
       <div className="flex flex-wrap gap-2">
-        <StatusChip
-          tone={status?.tone ?? 'neutral'}
-          label={t((status?.word ?? 'marksStatusNotStarted') as 'errorGeneric')}
-        />
+        <StatusChip tone={status.tone} label={t(status.word as 'errorGeneric')} />
         {info?.lockedBy ? (
           <StatusChip tone="neutral" wrap label={t('marksVerifiedBy', { name: info.lockedBy.displayName })} />
         ) : null}
@@ -250,7 +245,7 @@ export function MarksForm({
           </Button>
         ) : null}
       </div>
-      {status?.note ? <InlineAlert tone="info">{t(status.note as 'errorGeneric')}</InlineAlert> : null}
+      {status.note ? <InlineAlert tone="info">{t(status.note as 'errorGeneric')}</InlineAlert> : null}
       <ul
         ref={body}
         className="divide-y divide-line rounded-lg border border-line bg-surface [&_a]:scroll-mb-(--foot-bar,8rem) [&_input]:scroll-mb-(--foot-bar,8rem)"
@@ -426,47 +421,20 @@ function Row({
   /** The name was followed, away from this page. */
   onLeave: () => void;
 }) {
-  const t = useWords();
   const nameId = useId();
-  const outOfId = useId();
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-4">
       <RollStudent student={student} href={href} nameId={nameId} onLeave={onLeave} />
-      {/* The tick goes under the box where the two do not fit side by side, rather than break its word. */}
-      <div className="flex flex-wrap items-start gap-x-4">
-        <TextField
-          data-mark
-          label={t('marksFieldLabel')}
-          hideLabel
-          inputMode="decimal"
-          autoComplete="off"
-          enterKeyHint="next"
-          className="w-44"
-          inputClassName="text-right tabular"
-          aria-describedby={`${nameId} ${outOfId}`}
-          suffix={<span id={outOfId}>{t('marksOutOf', { max: maxMarks })}</span>}
-          value={entry.marks}
-          error={error}
-          disabled={!editable || entry.isAbsent}
-          // Not disabled while a save is on its way, which would drop the keyboard.
-          readOnly={busy}
-          onKeyDown={onKeyDown}
-          onChange={(event) => {
-            const marks = event.target.value.trim();
-            if (MARKS_SHAPE.test(marks)) onChange({ marks, isAbsent: false });
-          }}
-        />
-        <Checkbox
-          className="shrink-0"
-          label={t('marksAbsent')}
-          aria-describedby={nameId}
-          checked={entry.isAbsent}
-          disabled={!editable}
-          aria-disabled={busy || undefined}
-          // Absent has no marks, so what was typed goes with the tick.
-          onChange={(event) => onChange({ marks: '', isAbsent: event.target.checked })}
-        />
-      </div>
+      <MarkBoxes
+        entry={entry}
+        maxMarks={maxMarks}
+        disabled={!editable}
+        busy={busy}
+        error={error}
+        describedBy={nameId}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+      />
     </li>
   );
 }
