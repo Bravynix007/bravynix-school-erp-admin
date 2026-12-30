@@ -163,6 +163,11 @@ describe('the list', () => {
     expect(row('Unit test 1')).toHaveTextContent(inEnglish('examDatesheetPublished'));
     expect(row('Term 1')).toHaveTextContent(inEnglish('examTypeMidTerm'));
     expect(row('Term 1')).not.toHaveTextContent(inEnglish('examDatesheetPublished'));
+
+    // The datesheet is found in the exams of its year, and each link is told apart by its exam.
+    const datesheet = within(row('Term 1')).getByRole('link', { name: inEnglish('examDatesheet') });
+    expect(datesheet).toHaveAttribute('href', '/school/exams/datesheet?institution=i1&year=y2&exam=e1');
+    expect(datesheet).toHaveAccessibleDescription('Term 1');
   });
 
   it('shows the year picked, and keeps it in the address', async () => {

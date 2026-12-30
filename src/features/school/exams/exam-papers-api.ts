@@ -6,9 +6,8 @@ export function createExamPapersApi(client: ApiClient = api) {
   const exam = (id: string) => `exams/${encodeURIComponent(id)}`;
   const one = (id: string) => `exam-papers/${encodeURIComponent(id)}`;
   return {
-    /** The active papers in the order they are sat, every section's or, with `sectionId`, one section's. */
-    list: (examId: string, sectionId?: string) =>
-      client.data<ExamPaper[]>(`${exam(examId)}/papers`, { query: { sectionId } }),
+    /** The active papers in the order they are sat. */
+    list: (examId: string) => client.data<ExamPaper[]>(`${exam(examId)}/papers`),
     add: (examId: string, sectionId: string, subjectId: string, details: PaperDetails) =>
       client.data<ExamPaper>(`${exam(examId)}/papers`, {
         method: 'POST',

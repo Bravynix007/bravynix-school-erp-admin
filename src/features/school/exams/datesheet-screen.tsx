@@ -18,13 +18,14 @@ import { CardsSkeleton } from '../cards-skeleton';
 import { formatDay } from '../home/format';
 import { ReadFailed } from '../read-failed';
 import { RecordList } from '../record-list';
-import { useSectionOptions, sectionName } from '../section-options';
+import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { EXAM_ERRORS, PAPER_ERRORS } from './errors';
 import { examsHref } from './exam-href';
 import { PaperDialog } from './paper-dialog';
+import { paperSectionName } from './paper-section';
 import { PublishDatesheetDialog } from './publish-datesheet';
-import type { Exam, ExamPaper } from './types';
+import type { Exam } from './types';
 import { useExamPapers, useRemovePaper } from './use-exam-papers';
 import { useExams } from './use-exams';
 
@@ -152,14 +153,12 @@ function Papers({ exam }: { exam: Exam }) {
           className="max-w-md"
         />
       ) : null}
-      {/* Nothing opened for one section stays open over another's papers. */}
-      <PapersOfSection key={chosen} exam={exam} sectionId={chosen} keepFocus={rescue} />
+      {/* Nothing opened for one section stays open over another's papers, once another is picked. A section that is
+          closed meanwhile is not a pick: an open form stays, with what was typed. */}
+      <PapersOfSection key={asked} exam={exam} sectionId={chosen} keepFocus={rescue} />
     </div>
   );
 }
-
-/** "Class 5 · A"; a paper always names its section to the staff who arrange it. */
-const sectionOf = (paper: ExamPaper) => sectionName(paper.className ?? '', paper.sectionName ?? '');
 
 function PapersOfSection({
   exam,
@@ -190,7 +189,7 @@ function PapersOfSection({
         caption={t('datesheetTitle')}
         name={{
           header: t('paperSubject'),
-          text: (paper) => `${paper.subject.name} · ${sectionOf(paper)}`,
+          text: (paper) => `${paper.subject.name} · ${paperSectionName(paper)}`,
           below: (paper) => (
             <>
               {paper.roomName ? line(t('paperRoom', { room: paper.roomName })) : null}

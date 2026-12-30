@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FormDialog } from '@/components/shell/form-dialog';
 import { DateField } from '@/components/ui/date-field';
+import { KeyValueList } from '@/components/ui/key-value-list';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { formProblems } from '@/lib/api/field-errors';
@@ -22,6 +23,7 @@ import { useTeachers } from '../timetable/use-timetable';
 import { useSchoolToast } from '../toast';
 import { useSchoolForm } from '../use-school-form';
 import { PAPER_ERRORS, paperFieldWords, EXAM_GONE_ERRORS } from './errors';
+import { paperSectionName } from './paper-section';
 import type { Exam, ExamPaper, PaperStaff } from './types';
 import { useSavePaper } from './use-exam-papers';
 
@@ -130,7 +132,13 @@ export function PaperDialog({
     const chosenSection = paper?.sectionId ?? offered(fields.sectionId, sectionChoices);
     const chosenSubject = paper?.subject.id ?? offered(fields.subjectId, subjectChoices);
     const { examDate, startTime, endTime, maxMarks, passingMarks } = fields;
+    const teacher = offered(fields.subjectTeacherStaffMemberId, people);
+    const invigilator = offered(fields.invigilatorStaffMemberId, people);
     const required = (value: string) => !value && t('errorFieldRequired');
+    // Someone picked who is no longer offered is not left off the paper in silence: it is said under their field and
+    // nothing is sent. Where a refusal of that field has said so already, the paper is saved without them.
+    const withdrawn = (key: 'subjectTeacherStaffMemberId' | 'invigilatorStaffMemberId') =>
+      !!fields[key] && !offered(fields[key], people) && !form.errorOf(key) && t('errorReferenceInactive');
     const problems = formProblems({
       sectionId: required(chosenSection),
       subjectId: required(chosenSubject),
@@ -141,9 +149,17 @@ export function PaperDialog({
       maxMarks: required(maxMarks) || (Number(maxMarks) === 0 && t('errorPaperMaxMarks')),
       passingMarks:
         required(passingMarks) || (Number(passingMarks) > Number(maxMarks) && t('errorPaperPassingAboveMax')),
+      subjectTeacherStaffMemberId: withdrawn('subjectTeacherStaffMemberId'),
+      invigilatorStaffMemberId: withdrawn('invigilatorStaffMemberId'),
       // A day typed in part has no value: it is said to be incomplete, not missing.
       ...halfTypedDates(body.current, t('webDateIncomplete')),
     });
+    // What the fields show as none holds none from here: it has been said.
+    setFields((held) => ({
+      ...held,
+      subjectTeacherStaffMemberId: teacher,
+      invigilatorStaffMemberId: invigilator,
+    }));
     if (!form.accept(problems)) return;
     const details = {
       examDate,
@@ -152,8 +168,8 @@ export function PaperDialog({
       maxMarks: Number(maxMarks),
       passingMarks: Number(passingMarks),
       roomName: fields.roomName.trim() || null,
-      subjectTeacherStaffMemberId: offered(fields.subjectTeacherStaffMemberId, people) || null,
-      invigilatorStaffMemberId: offered(fields.invigilatorStaffMemberId, people) || null,
+      subjectTeacherStaffMemberId: teacher || null,
+      invigilatorStaffMemberId: invigilator || null,
     };
     attempt(
       (settled) =>
@@ -202,7 +218,15 @@ export function PaperDialog({
         ) : (
           <div ref={body} className="flex flex-col gap-4">
             {/* The section and the subject are fixed once the paper is added. */}
-            {paper ? null : (
+            {paper ? (
+              // As words, not fields: the keyboard starts on the first thing that can be changed.
+              <KeyValueList
+                items={[
+                  { label: t('paperSection'), value: paperSectionName(paper) },
+                  { label: t('paperSubject'), value: paper.subject.name },
+                ]}
+              />
+            ) : (
               <>
                 <Select
                   ref={focusOnArrival}

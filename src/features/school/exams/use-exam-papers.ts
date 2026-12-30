@@ -6,7 +6,6 @@ import { currentYearKey } from '../academic-years/use-academic-years';
 import { classesKey } from '../classes/use-classes';
 import { STAFF_KEY } from '../staff/use-staff';
 import { SUBJECTS_KEY } from '../subjects/use-subjects';
-import { teachersKey } from '../timetable/use-timetable';
 import { examPapersApi } from './exam-papers-api';
 import type { ExamPaper, PaperDetails } from './types';
 import { examsKey } from './use-exams';
@@ -16,11 +15,15 @@ const papersKey = (examId: string) => ['school', 'exam-papers', examId] as const
 /** Refusals that say something the form offered has since been closed, removed or blocked. */
 const WITHDRAWN = new Set(['REFERENCE_INACTIVE', 'STAFF_BLOCKED', 'STAFF_NOT_AT_INSTITUTION']);
 
-/** EXM-05; `sectionId` is empty for every section's papers. */
-export function useExamPapers(examId: string, sectionId: string) {
+/**
+ * EXM-05; `sectionId` is empty for every section's papers. One read serves every choice of section, so a filter that
+ * changes by itself, when its section is closed, does not send the list back to loading and close what is open over it.
+ */
+export function useExamPapers(examId: string, sectionId = '') {
   return useQuery({
-    queryKey: [...papersKey(examId), sectionId],
-    queryFn: () => examPapersApi.list(examId, sectionId || undefined),
+    queryKey: papersKey(examId),
+    queryFn: () => examPapersApi.list(examId),
+    select: (papers) => (sectionId ? papers.filter((paper) => paper.sectionId === sectionId) : papers),
   });
 }
 
@@ -34,13 +37,8 @@ function usePaperWrite<V>(institutionId: string, examId: string, write: (variabl
     mutationFn: write,
     onSettled: (_, error) => {
       const withdrawn = error instanceof ApiError && WITHDRAWN.has(error.code);
-      const offered = [
-        classesKey(institutionId),
-        currentYearKey(institutionId),
-        SUBJECTS_KEY,
-        STAFF_KEY,
-        teachersKey(institutionId),
-      ];
+      // The teachers offered are kept under the staff.
+      const offered = [classesKey(institutionId), currentYearKey(institutionId), SUBJECTS_KEY, STAFF_KEY];
       // Not found may be the exam itself, taken out meanwhile.
       const gone = error instanceof ApiError && error.code === 'NOT_FOUND';
       const stale = [
