@@ -22,7 +22,7 @@ const WITHDRAWN = new Set([
   'STAFF_NOT_AT_INSTITUTION',
 ]);
 
-const teachersKey = (institutionId: string) => [...STAFF_KEY, 'teachers', institutionId] as const;
+export const teachersKey = (institutionId: string) => [...STAFF_KEY, 'teachers', institutionId] as const;
 
 /*
  * A week is read each time it is opened: what changes it is often changed on another page, such as a period's times,

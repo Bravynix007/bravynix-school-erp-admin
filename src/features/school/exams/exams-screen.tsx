@@ -2,6 +2,7 @@
 
 import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
+import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
 import { WholeDates } from '@/components/ui/whole-dates';
@@ -16,6 +17,7 @@ import { RecordList } from '../record-list';
 import { SetupOnly } from '../setup-only';
 import { EXAM_ERRORS } from './errors';
 import { ExamDialog } from './exam-dialog';
+import { datesheetHref } from './exam-href';
 import { EXAM_TYPES } from './exam-types';
 import { useDeactivateExam, useExams } from './use-exams';
 
@@ -113,6 +115,16 @@ function ExamsOfYear({ institutionId, chosen }: { institutionId: string; chosen:
       empty={{ title: t('examsEmptyTitle'), description: t('examsEmptyMessage') }}
       addLabel={t('examAdd')}
       editLabel={t('examEdit')}
+      actions={(exam, named) => (
+        <LinkButton
+          href={datesheetHref(exam)}
+          variant="secondary"
+          size="sm"
+          aria-describedby={named['aria-describedby']}
+        >
+          {t('examDatesheet')}
+        </LinkButton>
+      )}
       form={(exam, onClose) => (
         <ExamDialog
           institutionId={institutionId}

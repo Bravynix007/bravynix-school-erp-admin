@@ -1,3 +1,4 @@
+import type { WordKey } from '@/words/words';
 import type { ErrorWords } from '../errors';
 
 /** The codes EXM-01 to EXM-04 add to the usual ones (API design 10.4). */
@@ -15,4 +16,41 @@ export function examFieldWords(field: string): ErrorWords {
   if (field === 'startDate') return { OUT_OF_RANGE: 'errorExamStartOutside' };
   if (field === 'endDate') return { OUT_OF_RANGE: 'errorExamEndOutside' };
   return EXAM_ERRORS;
+}
+
+/** What a conflict or a withdrawn choice of EXM-06 and EXM-07 says (API design 10.4, 12.6). */
+const PAPER_REFUSALS: ErrorWords = {
+  DUPLICATE: 'errorPaperDuplicate',
+  PAPER_OVERLAP: 'errorPaperOverlap',
+  INVIGILATOR_DOUBLE_BOOKED: 'errorPaperInvigilatorBusy',
+  ROOM_TAKEN: 'errorPaperRoomTaken',
+  SUBJECT_NOT_TAUGHT: 'errorTimetableSubjectNotTaught',
+  STAFF_NOT_AT_INSTITUTION: 'errorPaperStaffElsewhere',
+  STAFF_BLOCKED: 'errorPaperStaffBlocked',
+  REFERENCE_INACTIVE: 'errorReferenceInactive',
+};
+
+/** The codes a datesheet's calls add to the usual ones, EXM-05 to EXM-09. */
+export const PAPER_ERRORS: ErrorWords = {
+  ...PAPER_REFUSALS,
+  DATESHEET_EMPTY: 'errorDatesheetEmpty',
+  DATESHEET_PUBLISHED: 'errorDatesheetPublished',
+  PAPER_HAS_MARKS: 'errorPaperHasMarks',
+  NOT_FOUND: 'errorPaperNotFound',
+};
+
+/** For what names the exam and no paper, publishing and adding: what is not found there is the exam. */
+export const EXAM_GONE_ERRORS: ErrorWords = { ...PAPER_ERRORS, NOT_FOUND: 'errorExamNotFound' };
+
+const PAPER_OUT_OF_RANGE: Record<string, WordKey> = {
+  maxMarks: 'errorPaperMaxMarks',
+  passingMarks: 'errorPaperPassingAboveMax',
+  endTime: 'errorPaperEndBeforeStart',
+  examDate: 'errorPaperDayOutside',
+};
+
+/** Under a field of a paper: the conflicts name the field to change. */
+export function paperFieldWords(field: string): ErrorWords {
+  const range = PAPER_OUT_OF_RANGE[field];
+  return range ? { ...PAPER_REFUSALS, OUT_OF_RANGE: range } : PAPER_REFUSALS;
 }
