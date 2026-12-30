@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/api-error';
@@ -60,17 +60,18 @@ beforeEach(() => {
   );
 });
 
-function show(Screen = StudentResultsScreen, address = 'id=st1') {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+function show(Screen = StudentResultsScreen, address = 'id=st1', client = newClient()) {
   window.history.replaceState(null, '', `/school/students/results?${address}`);
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })}
-    >
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
       <WordsProvider>
         <Screen />
       </WordsProvider>
     </QueryClientProvider>,
   );
+  return { client, unmount };
 }
 
 const cardOf = async (exam: string) =>
@@ -143,6 +144,131 @@ describe('a student’s exam results', () => {
     await userEvent.click(retry);
     await cardOf('Term 1');
     await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it('goes back to the current year when the one picked is not there any more', async () => {
+    api.ofStudent.mockImplementation(async (_student: string, picked?: string) => {
+      if (picked) throw refused(404, 'NOT_FOUND');
+      return year([card()]);
+    });
+    // Every piece of the page that is ever drawn, however briefly.
+    const drawn: string[] = [];
+    const watch = new MutationObserver((changes) =>
+      changes.forEach((change) => change.addedNodes.forEach((node) => drawn.push(node.textContent ?? ''))),
+    );
+    watch.observe(document.body, { childList: true, subtree: true });
+    show(StudentResultsScreen, 'id=st1&year=gone');
+
+    await cardOf('Term 1');
+    watch.disconnect();
+    // Nor in passing is the student said to be gone.
+    expect(drawn.join()).not.toContain(inEnglish('errorStudentResultsNotFound'));
+    expect(yearPicker()).toHaveValue('y2');
+    expect(window.location.search).not.toContain('year=');
+    expect(screen.queryByText(inEnglish('errorStudentResultsNotFound'))).not.toBeInTheDocument();
+  });
+
+  it('says a student who is gone is not found, whichever year was picked', async () => {
+    api.ofStudent.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show(StudentResultsScreen, 'id=st1&year=y1');
+
+    await waitFor(() => expect(api.ofStudent).toHaveBeenLastCalledWith('st1', undefined));
+    expect(await screen.findByText(inEnglish('errorStudentResultsNotFound'))).toBeInTheDocument();
+  });
+
+  it('shows a fail, a subject missed and no grade, with marks to two places', async () => {
+    const subject = { subject: 'Science', maxMarks: 50, obtainedMarks: 0, isAbsent: true, verifiedBy: null };
+    const other = { ...subject, subject: 'Mathematics', obtainedMarks: 7.004, isAbsent: false };
+    api.ofStudent.mockResolvedValue(
+      year([
+        card({
+          totalObtained: 7.004,
+          totalMax: 100.004,
+          percentage: 7.006,
+          gradeName: null,
+          isPassed: false,
+          subjects: [subject, other],
+        }),
+      ]),
+    );
+    show();
+
+    const only = await cardOf('Term 1');
+    expect(
+      only.getByText(inEnglish('resultsStudentMarks', { obtained: 7, total: 100, percentage: 7.01 })),
+    ).toBeInTheDocument();
+    expect(only.getByText(inEnglish('resultsFailed'))).toHaveClass('text-error');
+    expect(only.queryByText(/^Grade/)).not.toBeInTheDocument();
+    // Absent, whatever the mark beside it says.
+    expect(only.getByText(inEnglish('studentResultsAbsent'))).toBeInTheDocument();
+    expect(
+      only.getByText(inEnglish('studentResultsSubjectMarks', { obtained: 7, max: 50 })),
+    ).toBeInTheDocument();
+  });
+
+  it('shows both results of an exam that has two, as after a change of section', async () => {
+    const errors = vi.spyOn(console, 'error');
+    api.ofStudent.mockResolvedValue(year([card(), card({ totalObtained: 60 })]));
+    show();
+
+    expect(await screen.findAllByRole('heading', { level: 2, name: 'Term 1' })).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it('reads again each time it is opened, and never shows one student’s results as another’s', async () => {
+    const first = show();
+    await cardOf('Term 1');
+    first.unmount();
+    api.ofStudent.mockReturnValue(new Promise(() => {}));
+
+    const second = show(StudentResultsScreen, 'id=st1', first.client);
+    await waitFor(() => expect(api.ofStudent).toHaveBeenCalledTimes(2));
+    second.unmount();
+
+    students.get.mockResolvedValue({ id: 'st2', institutionId: 'i1', firstName: 'Bala', lastName: null });
+    show(StudentResultsScreen, 'id=st2', first.client);
+    await screen.findByRole('link', { name: 'Bala' });
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+
+  it('keeps what was read when reading again fails, and takes it away when it is refused', async () => {
+    const { client } = show();
+    await cardOf('Term 1');
+    api.ofStudent.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Term 1' })).toBeInTheDocument();
+
+    api.ofStudent.mockRejectedValue(refused(403, 'NOT_ASSIGNED'));
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(inEnglish('errorStudentResultsNotAssigned'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+
+  it('offers the years of the last read, and asks for one when none is current', async () => {
+    const past = [{ id: 'y1', name: '2025-2026', isCurrent: false }];
+    api.ofStudent.mockResolvedValue({ years: past, results: [] });
+    const { client } = show();
+    await screen.findByText(inEnglish('studentResultsEmptyTitle'));
+    expect(yearPicker()).toHaveValue('');
+    expect(screen.getByRole('option', { name: inEnglish('staffTeachingChoose') })).toBeInTheDocument();
+
+    api.ofStudent.mockResolvedValue(year([]));
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(yearPicker()).toHaveValue('y2'));
+  });
+
+  it('reads the student again after a failure', async () => {
+    students.get.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show();
+
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+
+    await cardOf('Term 1');
   });
 
   it.each([

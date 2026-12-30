@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { KeyValueList } from '@/components/ui/key-value-list';
 import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
+import { ApiError } from '@/lib/api/api-error';
 import { formatInstant } from '@/lib/format/date';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
@@ -47,6 +48,12 @@ function Results({ studentId }: { studentId: string }) {
   // Kept from the last read: the years stay to choose from while another year is read, and when it cannot be.
   const [years, setYears] = useState<StudentResults['years']>([]);
   if (query.data && query.data.years !== years) setYears(query.data.years);
+  // A 404 with a year picked may be the year's: deleted since, or named by an old address. The current year is read
+  // instead, which answers 404 itself for a student who is gone.
+  const lost = chosen !== '' && query.error instanceof ApiError && query.error.status === 404;
+  useEffect(() => {
+    if (lost) choose('');
+  }, [lost, choose]);
   const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const shown = years.find((year) => (chosen ? year.id === chosen : year.isCurrent));
   return (
@@ -61,7 +68,7 @@ function Results({ studentId }: { studentId: string }) {
         />
       ) : null}
       {!query.data || shut(query.error) ? (
-        query.isError ? (
+        query.isError && !lost ? (
           <ReadFailed
             error={query.error}
             words={STUDENT_RESULT_ERRORS}
