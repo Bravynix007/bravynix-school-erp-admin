@@ -43,7 +43,7 @@ export function MarkBoxes({
         autoComplete="off"
         enterKeyHint={onKeyDown ? 'next' : undefined}
         className="w-44"
-        inputClassName="scroll-mb-32 text-right tabular"
+        inputClassName="text-right tabular"
         aria-describedby={`${describedBy} ${outOfId}`}
         suffix={<span id={outOfId}>{t('marksOutOf', { max: maxMarks })}</span>}
         value={entry.marks}

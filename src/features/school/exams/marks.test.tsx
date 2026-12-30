@@ -1137,6 +1137,25 @@ describe('checking a sheet', () => {
     await keptFocus();
   });
 
+  it('leaves the boxes blank when a sheet made on this visit is cancelled', async () => {
+    held = sheetAt(null);
+    api.cancel.mockImplementation(async () => sheetAt(4, 2, FULL));
+    open();
+    await roll();
+    await fillAll();
+    await userEvent.click(button('marksSaveDraft'));
+    await waitFor(() => expect(button('marksCancelSheet')).toBeInTheDocument());
+
+    await userEvent.click(button('marksCancelSheet'));
+    await userEvent.type(reason('marksCancelReason'), 'Wrong paper');
+    await userEvent.click(inDialog('marksCancelConfirm'));
+
+    expect(await screen.findByText(inEnglish('marksStatusNotStarted'))).toBeInTheDocument();
+    expect(box('Asha')).toHaveValue('');
+    expect(box('Bina')).toHaveValue('');
+    expect(absent('Chetan')).not.toBeChecked();
+  });
+
   it('keeps the sheet on "Keep sheet"', async () => {
     open();
     await roll();
@@ -1286,6 +1305,18 @@ describe('the sheets to verify', () => {
     await screen.findByRole('link', { name: 'Mathematics' });
     expect(choice()).toHaveValue('2');
     expect(api.sheets).toHaveBeenCalledExactlyOnceWith('i1', 2);
+  });
+
+  it('reads the list again each time it is opened, as others work on it too', async () => {
+    const first = show();
+    await screen.findByRole('link', { name: 'Mathematics' });
+    first.unmount();
+    api.sheets.mockResolvedValue([]);
+
+    draw(<MarksVerifyScreen />, first.client);
+
+    expect(await screen.findByText(inEnglish('marksVerifyEmptyTitle'))).toBeInTheDocument();
+    expect(api.sheets).toHaveBeenCalledTimes(2);
   });
 
   it('says there is none', async () => {

@@ -10,11 +10,12 @@ const sheetKey = (paperId: string) => ['school', 'marks-sheet', paperId] as cons
 /** Every list of sheets to check, which any write of a sheet may change. */
 export const SHEETS_KEY = ['school', 'marks-sheets'] as const;
 
-/** EXM-17. */
+/** EXM-17. A list of work that several admins share: read whenever it is opened. */
 export function useSheets(institutionId: string, status: number) {
   return useQuery({
     queryKey: [...SHEETS_KEY, institutionId, status],
     queryFn: () => marksApi.sheets(institutionId, status),
+    staleTime: 0,
   });
 }
 
