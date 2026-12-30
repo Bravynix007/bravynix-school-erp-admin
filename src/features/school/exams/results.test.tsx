@@ -575,6 +575,16 @@ describe('the results of an exam', () => {
     expect(publish).not.toBeInTheDocument();
   });
 
+  it('says neither passed nor failed where the result does not', async () => {
+    ready();
+    result = { ...result, students: [student({ isPassed: null })] };
+    show();
+    await shown();
+
+    expect(screen.queryByText(inEnglish('resultsPassed'))).not.toBeInTheDocument();
+    expect(screen.queryByText(inEnglish('resultsFailed'))).not.toBeInTheDocument();
+  });
+
   it('shows a fail in the colour of one', async () => {
     ready();
     result = { ...result, students: [student({ isPassed: false })] };

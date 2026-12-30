@@ -69,3 +69,10 @@ export const RESULT_ERRORS: ErrorWords = {
 /** A refusal that takes what is read away, so what was read before is not shown under it. */
 export const shut = (error: unknown) =>
   error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+/** The codes a student's result cards add to the usual ones, EXM-23. */
+export const STUDENT_RESULT_ERRORS: ErrorWords = {
+  CURRENT_YEAR_REQUIRED: 'errorStudentResultsNoYear',
+  NOT_ASSIGNED: 'errorStudentResultsNotAssigned',
+  NOT_FOUND: 'errorStudentResultsNotFound',
+};

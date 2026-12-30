@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { uploadLogo } from '@/lib/files/upload-picture';
 import { schoolInstitutionsApi } from './institutions-api';
 import type { InstitutionChange, InstitutionSummary, NewInstitution } from './types';
@@ -37,8 +38,8 @@ export function useSaveInstitution() {
       save.id === undefined
         ? schoolInstitutionsApi.create(save.body)
         : schoolInstitutionsApi.update(save.id, save.body),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(oneKey(saved.id), saved);
+    onSuccess: async (saved) => {
+      await keepAnswer(queryClient, oneKey(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY, exact: true });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: INSTITUTIONS_KEY }),

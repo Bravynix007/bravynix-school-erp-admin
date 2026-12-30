@@ -24,6 +24,8 @@ import { useSchoolToast } from '../toast';
 import { WriteFailed } from '../write-failed';
 import { RESULT_ERRORS, shut } from './errors';
 import { ExamPage } from './exam-page';
+import { ResultChips } from './result-chips';
+import { plain } from './result-format';
 import { sheetLook } from './sheet-status';
 import { StudentMarksDialog } from './student-marks-dialog';
 import {
@@ -43,9 +45,6 @@ const BLOCKER_WORDS: Partial<Record<string, WordKey>> = {
   NO_GRADE_BANDS: 'resultsBlockerNoGradeBands',
   SHEETS_NOT_LOCKED: 'resultsBlockerSheets',
 };
-
-/** Marks and percentages as people write them: 580, 87.5 and 92.34. */
-const plain = (value: number) => Number(value.toFixed(2));
 
 /**
  * School setup → Exams → the results of one exam, a section at a time (EXM-18 to EXM-22), for Owners and Institution
@@ -336,13 +335,7 @@ function Student({
               })}
             </p>
             <div className="flex flex-wrap gap-2">
-              {student.gradeName ? (
-                <StatusChip tone="neutral" wrap label={t('resultsGrade', { grade: student.gradeName })} />
-              ) : null}
-              <StatusChip
-                tone={student.isPassed ? 'success' : 'error'}
-                label={t(student.isPassed ? 'resultsPassed' : 'resultsFailed')}
-              />
+              <ResultChips gradeName={student.gradeName} isPassed={student.isPassed} />
             </div>
           </>
         )}

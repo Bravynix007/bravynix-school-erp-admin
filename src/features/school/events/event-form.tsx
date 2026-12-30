@@ -1,7 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DateField } from '@/components/ui/date-field';
 import { FieldGroup } from '@/components/ui/field';
@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api/api-error';
 import { todayIst } from '@/lib/format/date';
 import { halfTypedDates } from '@/lib/dom/half-typed';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import type { ClassChoice } from '../classes/types';
 import { FormEnd } from '../form-end';
@@ -106,6 +107,14 @@ export function EventForm({
   };
 
   const ticksGone = classTicksGone(values, classes, existing);
+
+  // A class that a new read takes out of the list may have had the keyboard, as the first one refused does.
+  const [classList, keepInClasses] = useFocusIfLost<HTMLDivElement>();
+  const listed = useRef(classes);
+  useEffect(() => {
+    if (listed.current.some((was) => !classes.some((choice) => choice.id === was.id))) keepInClasses();
+    listed.current = classes;
+  }, [classes, keepInClasses]);
 
   const tickClass = (id: string, on: boolean, field: string) => {
     // Ticks of classes no longer offered go once the classes are chosen again.
@@ -312,7 +321,7 @@ export function EventForm({
                   error={classesError}
                 >
                   {(describedBy) => (
-                    <div className="grid gap-x-6 sm:grid-cols-3">
+                    <div ref={classList} tabIndex={-1} className="grid gap-x-6 rounded-md sm:grid-cols-3">
                       {classes.map((choice, index) => (
                         <Checkbox
                           key={choice.id}

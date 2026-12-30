@@ -77,6 +77,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
         { label: t('subjectsTitle'), href: '/school/subjects', icon: IconBook },
         { label: t('gradeBandsTitle'), href: '/school/grade-bands', icon: IconChartBar },
         { label: t('feeReceiptTitle'), href: '/school/fee-receipt', icon: IconReceipt },
+        { label: t('examsTitle'), href: '/school/exams', icon: IconFileCertificate },
         { label: t('classesTitle'), href: '/school/classes', icon: IconChalkboard },
         { label: t('staffTitle'), href: '/school/staff', icon: IconUsersGroup },
         { label: t('studentsTitle'), href: '/school/students', icon: IconUsers },
