@@ -16,6 +16,7 @@ import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ownErrorMessage } from '../errors';
 import { ReadFailed } from '../read-failed';
+import { ReasonDialog } from '../reason-dialog';
 import { RollStudent } from '../roll-student';
 import { useSchoolToast } from '../toast';
 import { useKept } from '../use-kept';
@@ -24,7 +25,6 @@ import { MarkButtons } from './mark-buttons';
 import { ACTION_ERRORS, MARKS, OUT_OF_DATE, REGISTER_ERRORS } from './marks';
 import type { Mark, Roster, RosterStudent } from './types';
 import { useCorrectRegister, useRoster, useSubmitRegister, useVoidRegister } from './use-attendance';
-import { VoidDialog } from './void-dialog';
 
 /** The marks set over one reading of the roll: a fresh reading starts from what it says. */
 interface Marked {
@@ -278,14 +278,22 @@ export function RegisterRoll({
         </div>
       ) : null}
       {asking ? (
-        <VoidDialog
+        <ReasonDialog
+          title={t('attendanceVoidTitle')}
+          message={t('attendanceVoidMessage')}
+          label={t('attendanceVoidReason')}
+          confirmLabel={t('attendanceVoidConfirm')}
+          tooShort={t('attendanceVoidReasonShort')}
+          // What ATT-06 takes.
+          shortest={5}
+          words={ACTION_ERRORS}
           pending={voiding.isPending}
           error={stale ? null : voiding.error}
           onClose={() => {
             voiding.reset();
             setAsking(false);
           }}
-          onVoid={(reason) =>
+          onConfirm={(reason) =>
             attempt(
               (settled) =>
                 voiding.mutate(

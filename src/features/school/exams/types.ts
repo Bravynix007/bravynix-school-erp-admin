@@ -101,3 +101,24 @@ export interface MarksSheet {
   roster: SheetStudent[];
   lines: MarksLine[];
 }
+
+/** A sheet as the list of them shows it (EXM-17): its paper and exam, who entered and sent it, and how many it holds. */
+export interface SheetSummary {
+  id: string;
+  institutionId: string;
+  sheetStatus: number;
+  exam: { id: string; name: string };
+  paper: {
+    id: string;
+    subject: { id: string; name: string };
+    sectionName: string | null;
+    className: string | null;
+    examDate: string;
+  };
+  enteredBy: { displayName: string } | null;
+  submittedAt: string | null;
+  submittedBy: { displayName: string } | null;
+  /** Students with a line, marks or Absent, and how many of those were Absent. */
+  studentCount: number;
+  absentCount: number;
+}

@@ -1,40 +1,48 @@
 'use client';
 
+import type { Route } from 'next';
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InlineAlert } from '@/components/ui/inline-alert';
-import { StatusChip, type StatusTone } from '@/components/ui/status-chip';
+import { StatusChip } from '@/components/ui/status-chip';
 import { TextField } from '@/components/ui/text-field';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { ROLE } from '@/lib/auth/me';
 import { reveal } from '@/lib/dom/reveal';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
-import { useWords, type WordKey } from '@/words/words';
+import { useWords } from '@/words/words';
 import { classroomStudentHref } from '../classroom/classroom-href';
+import { ReasonDialog } from '../reason-dialog';
 import { RollStudent } from '../roll-student';
+import { studentHref } from '../students/student-href';
 import { useSchoolToast } from '../toast';
 import { useKept } from '../use-kept';
 import { useSchoolForm } from '../use-school-form';
 import { WriteFailed } from '../write-failed';
+import { LockDialog } from './lock-dialog';
 import {
+  closesStep,
   entriesOf,
+  isChanged,
   linesToSend,
   markField,
   marksErrorMessage,
+  MARKS_ERRORS,
   MARKS_SHAPE,
   needsReading,
   underStudents,
   type MarkEntry,
 } from './marks';
+import { SHEET_STATUS_LOOK } from './sheet-status';
 import { SHEET_STATUS, type MarksSheet, type SheetStudent } from './types';
-import { useSaveMarks } from './use-marks';
+import { useMarksStep, useSaveMarks, type MarksStep } from './use-marks';
 
-const STATUS: Record<number, { word: WordKey; tone: StatusTone; note?: WordKey }> = {
-  [SHEET_STATUS.draft]: { word: 'marksStatusDraft', tone: 'warning' },
-  [SHEET_STATUS.submitted]: { word: 'marksStatusSubmitted', tone: 'info', note: 'marksSubmittedNote' },
-  [SHEET_STATUS.locked]: { word: 'marksStatusLocked', tone: 'success', note: 'marksLockedNote' },
-  [SHEET_STATUS.cancelled]: { word: 'marksStatusCancelled', tone: 'error', note: 'marksCancelledNote' },
-};
+const STEP_DONE = {
+  lock: 'marksLockedDone',
+  cancel: 'marksCancelledDone',
+  unlock: 'marksUnlockedDone',
+} as const;
 
 /** What was typed, and the sheet it was typed over. */
 interface Typed {
@@ -52,15 +60,19 @@ const saying = (sheet: MarksSheet) =>
 
 /**
  * A paper's roll with a box for each student's marks and an Absent tick, saved as a Draft, submitted for checking and
- * corrected while Submitted. Tab goes through the boxes and ticks; Enter goes down the boxes.
+ * corrected while Submitted. Tab goes through the boxes and ticks; Enter goes down the boxes. An Owner or an Admin also
+ * verifies and locks the sheet or cancels it, and an Owner unlocks a locked one (EXM-15, EXM-16, EXM-24).
  */
 export function MarksForm({
   paperId,
+  role,
   sheet,
   reading,
   onReadAgain,
 }: {
   paperId: string;
+  /** Who is looking. */
+  role: number;
   sheet: MarksSheet;
   /** The sheet is being read again. */
   reading: boolean;
@@ -70,12 +82,16 @@ export function MarksForm({
   const toast = useSchoolToast();
   const attempt = useGuardedWrite();
   const save = useSaveMarks(paperId);
+  const step = useMarksStep(paperId);
+  // Which of an admin's steps is being asked about.
+  const [asking, setAsking] = useState<MarksStep['step']>();
   const { kept, keep } = useKept<Typed>('marks', paperId);
   const [typed, setTyped] = useState(kept);
-  const refused = useMemo(
+  const unsaved = useMemo(
     () => underStudents(t, save.error, save.variables?.lines ?? [], sheet.paper.maxMarks),
     [t, save.error, save.variables, sheet.paper.maxMarks],
   );
+  const refused = unsaved ?? (closesStep(step.error) ? step.error : null);
   const { body, ...form } = useSchoolForm<HTMLUListElement>(refused);
   // Where the keyboard goes when a save takes away the button that made it.
   const [whole, keepFocus] = useFocusIfLost<HTMLDivElement>();
@@ -85,10 +101,27 @@ export function MarksForm({
   const stored = entriesOf(sheet);
   const entries = typed?.over === over ? { ...stored, ...typed.entries } : stored;
   const info = sheet.sheet;
-  const status = info ? STATUS[info.sheetStatus] : undefined;
+  const status = info ? SHEET_STATUS_LOOK[info.sheetStatus] : undefined;
   const submitted = info?.sheetStatus === SHEET_STATUS.submitted;
+  const locked = info?.sheetStatus === SHEET_STATUS.locked;
   const editable = !info || info.sheetStatus === SHEET_STATUS.draft || submitted;
-  const busy = save.isPending || reading;
+  const busy = save.isPending || step.isPending || reading;
+  const teacher = role === ROLE.teacherStaff;
+  const owner = role === ROLE.societyOwner;
+  // A Submitted sheet is what an admin verifies: what is saved, so a change not yet saved holds the lock back.
+  const locking = submitted && !teacher;
+  const dirty =
+    locking &&
+    sheet.roster.some((student) =>
+      isChanged(entries[student.studentEnrolmentId]!, stored[student.studentEnrolmentId]!),
+    );
+
+  // What was said of an earlier change goes when another starts.
+  const forget = () => {
+    save.reset();
+    step.reset();
+    form.accept(null);
+  };
 
   const change = (studentEnrolmentId: string, entry: MarkEntry) => {
     if (busy) return;
@@ -105,6 +138,8 @@ export function MarksForm({
     const { lines, problems } = linesToSend(t, sheet, entries, submit || submitted);
     attempt<MarksSheet>(
       (settled) => {
+        // Inside the guard: forgetting the last answer while a write runs would drop that write's.
+        step.reset();
         if (form.accept(problems)) {
           save.mutate({ lines: lines!, version: info?.version, submit }, settled);
         } else {
@@ -120,8 +155,44 @@ export function MarksForm({
 
   // What was typed stays until another sheet arrives: a read that fails takes nothing away.
   const readAgain = () => {
-    save.reset();
+    forget();
     onReadAgain();
+  };
+
+  const ask = (what: MarksStep['step']) => {
+    if (busy) return;
+    forget();
+    setAsking(what);
+  };
+
+  // Asking again starts from what `forget` leaves, so closing has nothing of its own to drop.
+  const closeQuestion = () => setAsking(undefined);
+
+  const take = (asked: { step: 'lock' } | { step: 'cancel' | 'unlock'; reason: string }) => {
+    attempt(
+      (settled) => {
+        step.reset();
+        step.mutate(
+          { sheetId: info!.id, version: info!.version, ...asked },
+          {
+            onSuccess: settled.onSuccess,
+            onError: (error) => {
+              settled.onError();
+              // What is about the sheet as it stands is said with the sheet; any other stays in the question.
+              if (closesStep(error)) {
+                setAsking(undefined);
+                keepFocus();
+              }
+            },
+          },
+        );
+      },
+      () => {
+        setAsking(undefined);
+        keepFocus();
+        toast(t(STEP_DONE[asked.step]));
+      },
+    );
   };
 
   /** Enter goes to the next box that can be typed in, Shift+Enter to the one before, and past the last to the save. */
@@ -154,6 +225,17 @@ export function MarksForm({
         {info?.lockedBy ? (
           <StatusChip tone="neutral" wrap label={t('marksVerifiedBy', { name: info.lockedBy.displayName })} />
         ) : null}
+        {info && editable && !teacher ? (
+          <Button
+            variant="tertiary"
+            size="sm"
+            className="ml-auto"
+            aria-disabled={busy || undefined}
+            onClick={() => ask('cancel')}
+          >
+            {t('marksCancelSheet')}
+          </Button>
+        ) : null}
       </div>
       {status?.note ? <InlineAlert tone="info">{t(status.note as 'errorGeneric')}</InlineAlert> : null}
       <ul ref={body} className="divide-y divide-line rounded-lg border border-line bg-surface">
@@ -166,6 +248,7 @@ export function MarksForm({
             editable={editable}
             busy={busy}
             error={form.errorOf(markField(student.studentEnrolmentId))}
+            href={(teacher ? classroomStudentHref : studentHref)(student.studentId)}
             onChange={(entry) => change(student.studentEnrolmentId, entry)}
             onKeyDown={move}
             onLeave={() => {
@@ -197,21 +280,38 @@ export function MarksForm({
           )}
         </div>
       ) : null}
-      {editable ? (
+      {editable || (locked && owner) ? (
         // Stays at the foot of the screen, so that a long roll can be saved from anywhere in it.
-        <div ref={actions} data-foot-bar className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
+        <div
+          ref={actions}
+          data-foot-bar
+          className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-line bg-canvas py-3"
+        >
+          {dirty && !form.error ? <InlineAlert tone="info">{t('marksSaveBeforeLock')}</InlineAlert> : null}
           <div className="flex flex-wrap gap-2">
-            {submitted ? (
-              // Keyed, so that the button that submitted does not turn into this one under a second press.
-              <Button
-                key="changes"
-                data-save
-                loading={save.isPending}
-                aria-disabled={busy || undefined}
-                onClick={() => send(false)}
-              >
-                {t('marksSaveChanges')}
+            {locked ? (
+              <Button aria-disabled={busy || undefined} onClick={() => ask('unlock')}>
+                {t('marksUnlock')}
               </Button>
+            ) : submitted ? (
+              // Keyed, so that the button that submitted does not turn into another under a second press.
+              <>
+                {locking ? (
+                  <Button key="lock" aria-disabled={busy || dirty || undefined} onClick={() => ask('lock')}>
+                    {t('marksLock')}
+                  </Button>
+                ) : null}
+                <Button
+                  key="changes"
+                  data-save
+                  variant={locking ? 'secondary' : 'primary'}
+                  loading={save.isPending}
+                  aria-disabled={busy || undefined}
+                  onClick={() => send(false)}
+                >
+                  {t('marksSaveChanges')}
+                </Button>
+              </>
             ) : (
               <>
                 <Button
@@ -237,6 +337,44 @@ export function MarksForm({
           </div>
         </div>
       ) : null}
+      {asking === 'lock' ? (
+        <LockDialog
+          pending={step.isPending}
+          error={step.error}
+          onConfirm={() => take({ step: 'lock' })}
+          onClose={closeQuestion}
+        />
+      ) : null}
+      {asking === 'cancel' ? (
+        <ReasonDialog
+          title={t('marksCancelTitle')}
+          message={t('marksCancelMessage')}
+          label={t('marksCancelReason')}
+          confirmLabel={t('marksCancelConfirm')}
+          dismissLabel={t('marksKeep')}
+          tooShort={t('marksCancelReasonShort')}
+          words={MARKS_ERRORS}
+          pending={step.isPending}
+          error={step.error}
+          onConfirm={(reason) => take({ step: 'cancel', reason })}
+          onClose={closeQuestion}
+        />
+      ) : null}
+      {asking === 'unlock' ? (
+        <ReasonDialog
+          title={t('marksUnlockTitle')}
+          message={t('marksUnlockMessage')}
+          label={t('marksUnlockReason')}
+          confirmLabel={t('marksUnlockConfirm')}
+          tooShort={t('marksUnlockReasonShort')}
+          tone="primary"
+          words={MARKS_ERRORS}
+          pending={step.isPending}
+          error={step.error}
+          onConfirm={(reason) => take({ step: 'unlock', reason })}
+          onClose={closeQuestion}
+        />
+      ) : null}
     </div>
   );
 }
@@ -249,6 +387,7 @@ function Row({
   editable,
   busy,
   error,
+  href,
   onChange,
   onKeyDown,
   onLeave,
@@ -259,6 +398,8 @@ function Row({
   editable: boolean;
   busy: boolean;
   error: string | undefined;
+  /** The page the student's name opens. */
+  href: Route;
   onChange: (entry: MarkEntry) => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   /** The name was followed, away from this page. */
@@ -269,12 +410,7 @@ function Row({
   const outOfId = useId();
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 p-4">
-      <RollStudent
-        student={student}
-        href={classroomStudentHref(student.studentId)}
-        nameId={nameId}
-        onLeave={onLeave}
-      />
+      <RollStudent student={student} href={href} nameId={nameId} onLeave={onLeave} />
       {/* The tick goes under the box where the two do not fit side by side, rather than break its word. */}
       <div className="flex flex-wrap items-start gap-x-4">
         <TextField

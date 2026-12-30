@@ -106,7 +106,7 @@ export function underStudents(t: Translate, error: unknown, sent: MarksLine[], m
   return new ApiError(error.status, error.code, error.message, error.requestId, errors, error.details);
 }
 
-/** The codes EXM-11 to EXM-13 add to the usual ones (API design 10.14). */
+/** The codes a marks sheet's calls add to the usual ones (API design 10.14, 10.15). */
 export const MARKS_ERRORS: ErrorWords = {
   MARKS_ABOVE_MAX: 'errorMarksAboveMax',
   SHEET_NOT_EDITABLE: 'errorMarksNotEditable',
@@ -114,6 +114,8 @@ export const MARKS_ERRORS: ErrorWords = {
   STUDENT_NOT_IN_SECTION: 'errorMarksNotInSection',
   NOT_ASSIGNED: 'errorMarksNotAssigned',
   NOT_FOUND: 'errorMarksPaperNotFound',
+  RESULT_PUBLISHED: 'errorMarksResultPublished',
+  CURRENT_YEAR_REQUIRED: 'errorCurrentYearRequired',
 };
 
 /** The sentence above the buttons; what names students is summed up here and said under each. */
@@ -139,3 +141,17 @@ export function marksErrorMessage(t: Translate, error: unknown): string {
 export const needsReading = (error: unknown) =>
   error instanceof ApiError &&
   ['VERSION_CONFLICT', 'SHEET_NOT_EDITABLE', 'INVALID_STATE', 'MARKS_INCOMPLETE'].includes(error.code);
+
+/**
+ * Whether a refused step of an admin is about the sheet as it stands, so that the question is closed and the refusal is
+ * said with the sheet; any other stays in the question, where it can be tried again.
+ */
+export const closesStep = (error: unknown) =>
+  needsReading(error) || (error instanceof ApiError && error.code === 'RESULT_PUBLISHED');
+
+/** Whether a row is not what the sheet holds. Numbers are compared, not text: "040" is the 40 held. */
+export function isChanged(entry: MarkEntry, held: MarkEntry): boolean {
+  if (entry.isAbsent !== held.isAbsent) return true;
+  if (!entry.marks || !held.marks) return entry.marks !== held.marks;
+  return Number(entry.marks) !== Number(held.marks);
+}
