@@ -201,7 +201,11 @@ export function RecordList<T extends { id: string }>({
           pending={deactivation.write.isPending}
           error={deactivation.write.error}
           words={errors}
-          onCancel={() => setLeaving(undefined)}
+          onCancel={() => {
+            setLeaving(undefined);
+            // The row may have gone while the question was open.
+            keepFocus();
+          }}
           onConfirm={() =>
             attempt(
               (settled) => deactivation.write.mutate(leaving, settled),

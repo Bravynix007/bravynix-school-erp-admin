@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
@@ -125,11 +125,13 @@ beforeEach(() => {
 
 const ADDRESS = 'institution=i1&year=y2&exam=x1';
 
-function show(address = ADDRESS) {
-  window.history.replaceState(null, '', `/school/exams/datesheet?${address}`);
-  const client = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
   });
+
+function show(address = ADDRESS, client = newClient()) {
+  window.history.replaceState(null, '', `/school/exams/datesheet?${address}`);
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -201,14 +203,12 @@ describe('the calls', () => {
       invigilatorStaffMemberId: null,
     };
     await calls.list('x 1');
-    await calls.list('x1', 's5a');
     await calls.add('x1', 's5a', 'sub1', details);
     await calls.change(paper(), details);
     await calls.remove('p1');
     await calls.publish('x1');
     expect(data.mock.calls).toEqual([
-      ['exams/x%201/papers', { query: { sectionId: undefined } }],
-      ['exams/x1/papers', { query: { sectionId: 's5a' } }],
+      ['exams/x%201/papers'],
       ['exams/x1/papers', { method: 'POST', body: { sectionId: 's5a', subjectId: 'sub1', ...details } }],
       ['exam-papers/p1', { method: 'PATCH', body: { version: 3, ...details } }],
       ['exam-papers/p1', { method: 'DELETE' }],
@@ -231,7 +231,7 @@ describe('the datesheet', () => {
     );
     expect(screen.queryByText(inEnglish('examDatesheetPublished'))).not.toBeInTheDocument();
     expect(examsApi.list).toHaveBeenCalledWith('i1', 'y2');
-    expect(api.list).toHaveBeenCalledWith('x1', undefined);
+    expect(api.list).toHaveBeenCalledWith('x1');
   });
 
   it('shows each paper with its day, time, marks, room and staff', async () => {
@@ -263,22 +263,54 @@ describe('the datesheet', () => {
   });
 
   it('lists one section, kept in the address', async () => {
+    papers = [paper(), paper({ id: 'p3', sectionId: 's5b', sectionName: 'B' })];
     show();
     await listed();
-    papers = [];
+    expect(rows()).toHaveLength(2);
     await userEvent.selectOptions(await screen.findByRole('combobox'), 's5b');
 
-    expect(await screen.findByText(inEnglish('datesheetNoMatchTitle'))).toBeInTheDocument();
-    expect(screen.getByText(inEnglish('datesheetNoMatchMessage'))).toBeInTheDocument();
-    expect(api.list).toHaveBeenLastCalledWith('x1', 's5b');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('Class 5 · B');
     expect(window.location.search).toContain('section=s5b');
+  });
+
+  it('says when the section chosen has no paper', async () => {
+    show();
+    await listed();
+    await userEvent.selectOptions(await screen.findByRole('combobox'), 's5b');
+    expect(screen.getByText(inEnglish('datesheetNoMatchTitle'))).toBeInTheDocument();
+    expect(screen.getByText(inEnglish('datesheetNoMatchMessage'))).toBeInTheDocument();
   });
 
   it('lists every section for one the Institution does not have', async () => {
     show(`${ADDRESS}&section=gone`);
     await listed();
     await waitFor(() => expect(sectionFilter()).toHaveValue(''));
-    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith('x1', undefined));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+  });
+
+  it('keeps nothing open over another section once one is picked', async () => {
+    show(`${ADDRESS}&section=s5a`);
+    await listed();
+    await press('Science', 'paperRemove');
+    fireEvent.change(sectionFilter(), { target: { value: 's5b' } });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not show the papers of another exam', async () => {
+    api.list.mockImplementation(async (examId: string) => (examId === 'x1' ? papers : []));
+    examsApi.list.mockResolvedValue([exam(), exam({ id: 'x2', name: 'Term 2' })]);
+    const client = show();
+    await listed();
+    cleanup();
+    show('institution=i1&year=y2&exam=x2', client);
+    expect(await screen.findByText(inEnglish('datesheetEmptyTitle'))).toBeInTheDocument();
+  });
+
+  it('says in its own words why the exam could not be read', async () => {
+    examsApi.list.mockRejectedValue(refused(409, 'CURRENT_YEAR_REQUIRED'));
+    show();
+    expect(await screen.findByText(inEnglish('errorCurrentYearRequired'))).toBeInTheDocument();
   });
 
   it('says there is no paper yet, with the button to add one and none to publish', async () => {
@@ -363,6 +395,7 @@ describe('adding a paper', () => {
   });
 
   it('starts in the section the list shows, and sends no room or staff unasked', async () => {
+    papers = [paper({ sectionId: 's5b', sectionName: 'B' })];
     await openAdd(`${ADDRESS}&section=s5b`);
     expect(field('paperSection')).toHaveValue('s5b');
     await fill({ section: '' });
@@ -487,6 +520,98 @@ describe('adding a paper', () => {
     expect(api.add).toHaveBeenCalledOnce();
   });
 
+  const withdrawals = [
+    ['REFERENCE_INACTIVE', 'sectionId', 'paperSection', 'errorReferenceInactive'],
+    ['STAFF_BLOCKED', 'invigilatorStaffMemberId', 'paperInvigilatorLabel', 'errorPaperStaffBlocked'],
+    [
+      'STAFF_NOT_AT_INSTITUTION',
+      'subjectTeacherStaffMemberId',
+      'paperTeacherLabel',
+      'errorPaperStaffElsewhere',
+    ],
+  ] as const;
+
+  it.each(withdrawals)('reads again what is offered after %s', async (code, name, label, words) => {
+    api.add.mockRejectedValue(refused(422, code, name));
+    await openAdd();
+    await fill();
+    const before = [sections.list.mock.calls.length, staff.list.mock.calls.length];
+    await save();
+    await waitFor(() => expect(field(label)).toHaveAccessibleDescription(inEnglish(words)));
+    await waitFor(() => expect(sections.list.mock.calls.length).toBeGreaterThan(before[0]!));
+    expect(staff.list.mock.calls.length).toBeGreaterThan(before[1]!);
+  });
+
+  it('keeps the form, and what was typed, when the section the list shows is closed meanwhile', async () => {
+    api.add.mockRejectedValue(refused(422, 'REFERENCE_INACTIVE', 'sectionId'));
+    await openAdd(`${ADDRESS}&section=s5a`);
+    await fill({ section: '' });
+    await userEvent.type(field('paperRoomLabel'), 'Lab');
+    sections.list.mockResolvedValue([{ id: 's5b', displayName: 'B' }]);
+    await save();
+
+    await waitFor(() => expect(field('paperSection')).toHaveValue(''));
+    expect(field('paperSection')).toHaveAccessibleDescription(inEnglish('errorReferenceInactive'));
+    expect(field('paperRoomLabel')).toHaveValue('Lab');
+    expect(sectionFilter()).toHaveValue('');
+  });
+
+  it.each(['paperTeacherLabel', 'paperInvigilatorLabel'] as const)(
+    'does not leave out in silence the one chosen for "%s" and no longer offered',
+    async (label) => {
+      api.add.mockRejectedValueOnce(refused(422, 'REFERENCE_INACTIVE', 'subjectId'));
+      await openAdd();
+      await fill();
+      await userEvent.selectOptions(field(label), 'staff2');
+      staff.list.mockResolvedValue({
+        items: [member('staff1', 'Meera', 'Nair')],
+        meta: { page: 1, limit: 100, totalItems: 1, totalPages: 1 },
+      });
+      await save();
+      await waitFor(() => expect(field(label)).toHaveValue(''));
+      await userEvent.selectOptions(field('paperSubject'), 'sub1');
+
+      await save();
+      expect(field(label)).toHaveAccessibleDescription(inEnglish('errorReferenceInactive'));
+      expect(api.add).toHaveBeenCalledOnce();
+
+      await save();
+      await waitFor(() => expect(api.add).toHaveBeenCalledTimes(2));
+      expect(api.add.mock.calls[1]![3]).toMatchObject({
+        subjectTeacherStaffMemberId: null,
+        invigilatorStaffMemberId: null,
+      });
+    },
+  );
+
+  it('saves without one whose refusal was said under their field', async () => {
+    api.add.mockRejectedValueOnce(refused(422, 'STAFF_BLOCKED', 'invigilatorStaffMemberId'));
+    await openAdd();
+    await fill();
+    await userEvent.selectOptions(field('paperInvigilatorLabel'), 'staff2');
+    staff.list.mockResolvedValue({
+      items: [member('staff1', 'Meera', 'Nair')],
+      meta: { page: 1, limit: 100, totalItems: 1, totalPages: 1 },
+    });
+    await save();
+    await waitFor(() => expect(field('paperInvigilatorLabel')).toHaveValue(''));
+    // Something else is put right first: they have still been told of.
+    set('paperEnd', '09:00');
+    await save();
+    set('paperEnd', '12:00');
+    await save();
+    await waitFor(() => expect(api.add).toHaveBeenCalledTimes(2));
+    expect(api.add.mock.calls[1]![3]).toMatchObject({ invigilatorStaffMemberId: null });
+  });
+
+  it('takes what it said under a field back once the field is changed', async () => {
+    await openAdd();
+    await save();
+    await userEvent.selectOptions(field('paperSubject'), 'sub2');
+    expect(field('paperSubject')).not.toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
+    expect(field('paperSection')).toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
+  });
+
   it('says the exam is not found when it was taken out meanwhile', async () => {
     api.add.mockRejectedValue(refused(404, 'NOT_FOUND'));
     examsApi.list.mockResolvedValueOnce([exam()]).mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
@@ -521,15 +646,29 @@ describe('adding a paper', () => {
     expect(staff.list).toHaveBeenCalledTimes(2);
   });
 
-  it('says there is nothing to choose from without a section', async () => {
-    classes.list.mockResolvedValue([]);
+  it.each([
+    ['a section', () => classes.list.mockResolvedValue([])],
+    ['a subject', () => subjects.list.mockResolvedValue([])],
+  ])('says there is nothing to choose from without %s', async (_, none) => {
+    none();
     show();
     await listed();
     await userEvent.click(button('paperAdd'));
     expect(await dialog().findByText(inEnglish('paperNoOptionsTitle'))).toBeInTheDocument();
     expect(noField('paperSubject')).not.toBeInTheDocument();
-    await save();
-    expect(api.add).not.toHaveBeenCalled();
+    expect(inDialog('paperSave')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('reads the sections again when they could not be read', async () => {
+    sections.list.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await listed();
+    await userEvent.click(button('paperAdd'));
+    const again = await dialog().findByRole('button', { name: inEnglish('retry') });
+    sections.list.mockResolvedValue([{ id: 's5a', displayName: 'A' }]);
+    await userEvent.click(again);
+    expect(await dialog().findByLabelText(labelled('paperSection'))).toBeInTheDocument();
+    await keptFocus();
   });
 
   it('adds one paper on a double press', async () => {
@@ -543,9 +682,12 @@ describe('adding a paper', () => {
 });
 
 describe('changing a paper', () => {
-  it('starts from what is stored, without the section and the subject, and sends the version', async () => {
+  it('starts from what is stored, the section and the subject fixed, and sends the version', async () => {
     await openEdit();
     expect(field('paperDate')).toHaveFocus();
+    // Which paper it is stays in sight, and is no field.
+    expect(dialog().getByText('Class 5 · A')).toBeInTheDocument();
+    expect(dialog().getByText('Mathematics')).toBeInTheDocument();
     expect(noField('paperSection')).not.toBeInTheDocument();
     expect(noField('paperSubject')).not.toBeInTheDocument();
     expect(dialog().getByText((text) => text.includes(inEnglish('paperFixedNote')))).toBeInTheDocument();
@@ -572,6 +714,19 @@ describe('changing a paper', () => {
       subjectTeacherStaffMemberId: 'staff1',
       invigilatorStaffMemberId: null,
     });
+  });
+
+  it('opens though there is nothing to choose for a new paper', async () => {
+    subjects.list.mockResolvedValue([]);
+    await openEdit();
+    expect(inDialog('paperSave')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says above the buttons a refusal of what cannot be changed', async () => {
+    api.change.mockRejectedValue(refused(422, 'SUBJECT_NOT_TAUGHT', 'subjectId'));
+    await openEdit();
+    await save();
+    expect(await dialog().findByText(inEnglish('errorTimetableSubjectNotTaught'))).toBeInTheDocument();
   });
 
   it('keeps a teacher and an invigilator who are no longer among the staff', async () => {
@@ -625,6 +780,18 @@ describe('removing a paper', () => {
     await keptFocus();
   });
 
+  it('keeps the keyboard on the page when the paper was gone already and the question is closed', async () => {
+    api.remove.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    await listed();
+    await press('Science', 'paperRemove');
+    papers = [paper()];
+    await userEvent.click(inDialog('paperRemove'));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await userEvent.click(inDialog('cancel'));
+    await keptFocus();
+  });
+
   it('says that a paper with marks cannot go', async () => {
     api.remove.mockRejectedValue(refused(409, 'PAPER_HAS_MARKS'));
     show();
@@ -656,6 +823,19 @@ describe('publishing', () => {
     expect(api.publish).toHaveBeenCalledExactlyOnceWith('x1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(noButton('datesheetPublish')).not.toBeInTheDocument();
+    await keptFocus();
+  });
+
+  it('keeps the keyboard when the exam is read again before the papers are', async () => {
+    await ask();
+    examsApi.list.mockResolvedValue([PUBLISHED]);
+    let release = () => {};
+    api.list.mockReturnValue(new Promise((resolve) => (release = () => resolve(papers))));
+    await confirm();
+    await waitFor(() => expect(noButton('paperAdd')).toBeInTheDocument());
+    expect(await screen.findAllByText(inEnglish('examDatesheetPublished'))).not.toHaveLength(0);
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await keptFocus();
   });
 

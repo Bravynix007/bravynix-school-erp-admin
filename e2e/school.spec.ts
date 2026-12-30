@@ -2188,6 +2188,10 @@ test('an Admin makes a datesheet and publishes it', async ({ page }) => {
   await expect(page.getByRole('cell', { name: 'Tuesday, 21-07-2026' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit' }).click();
+  // Which paper it is stays in sight, and the keyboard is on the first field that can be changed.
+  await expect(dialog.getByText('Drawing')).toBeVisible();
+  await expect(dialog.getByLabel(/^Day/)).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('textbox', { name: /^Room/ }).fill('Art room');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Room: Art room')).toBeVisible();
