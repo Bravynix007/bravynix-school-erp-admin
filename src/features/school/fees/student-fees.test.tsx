@@ -1,22 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
+import { todayIst } from '@/lib/format/date';
 import { formatMoney } from '@/lib/format/money';
 import { inEnglish, WordsProvider } from '@/words/words';
+import { FEE_PAYMENT_ERRORS } from './errors';
 import { createFeesApi } from './fees-api';
 import { ClassroomFeesScreen, StudentFeesScreen } from './student-fees-screen';
 import type { FeeAccount, FeeReceipt, FeeTab } from './types';
 
-const api = vi.hoisted(() => ({ account: vi.fn(), receiptLink: vi.fn() }));
+const api = vi.hoisted(() => ({ account: vi.fn(), receiptLink: vi.fn(), pay: vi.fn(), cancel: vi.fn() }));
 vi.mock('./fees-api', async (original) => ({ ...(await original<object>()), feesApi: api }));
 const students = vi.hoisted(() => ({ get: vi.fn(), getInClassroom: vi.fn() }));
 vi.mock('../students/students-api', () => ({ studentsApi: students }));
 const openDownload = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/files/open-download', () => ({ openDownload }));
+const uploadDocument = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/files/upload-picture', () => ({ uploadDocument }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -96,7 +101,14 @@ const YEARS = [
 ];
 const tab = (of: FeeAccount | null = account()): FeeTab => ({ account: of, years: YEARS });
 
-const refused = (status: number, code: string) => new ApiError(status, code, 'refused', 'req-1');
+const refused = (status: number, code: string, fields: { field: string; code: string }[] = []) =>
+  new ApiError(
+    status,
+    code,
+    'refused',
+    'req-1',
+    fields.map((one) => ({ ...one, message: 'server words' })),
+  );
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -105,6 +117,9 @@ beforeEach(() => {
   students.get.mockResolvedValue(student);
   students.getInClassroom.mockResolvedValue(student);
   api.account.mockResolvedValue(tab());
+  api.pay.mockResolvedValue({ receipt: { receiptNo: 'GVS/2026-27/000002' } });
+  api.cancel.mockResolvedValue({});
+  uploadDocument.mockResolvedValue('file-1');
 });
 
 function show(Screen = StudentFeesScreen, address = 'id=st1') {
@@ -112,9 +127,11 @@ function show(Screen = StudentFeesScreen, address = 'id=st1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   render(
     <QueryClientProvider client={client}>
-      <WordsProvider>
-        <Screen />
-      </WordsProvider>
+      <ToastProvider>
+        <WordsProvider>
+          <Screen />
+        </WordsProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -280,6 +297,288 @@ describe('a student’s fees', () => {
   });
 });
 
+const button = (word: Parameters<typeof inEnglish>[0]) =>
+  screen.getByRole('button', { name: inEnglish(word) });
+const dialog = () => within(screen.getByRole('dialog'));
+const amountBox = () => dialog().getByRole('textbox', { name: /^Amount received/ });
+const referenceBox = () => dialog().getByRole('textbox', { name: /^Reference number/ });
+const modeBox = () => dialog().getByRole('combobox', { name: /^Payment mode/ });
+const dateBox = () => screen.getByRole('dialog').querySelector<HTMLInputElement>('input[type="date"]')!;
+const save = () => userEvent.click(dialog().getByRole('button', { name: inEnglish('feesPaymentSave') }));
+const proofInput = () => screen.getByLabelText(inEnglish('filesChooseDocument'), { selector: 'input' });
+const proof = new File(['x'], 'slip.pdf', { type: 'application/pdf' });
+
+async function startPayment() {
+  show();
+  await userEvent.click(await screen.findByRole('button', { name: inEnglish('feesRecordPayment') }));
+}
+const sent = () => api.pay.mock.calls.map(([, body]) => body);
+const keys = () => api.pay.mock.calls.map(([, , key]) => key);
+
+describe('recording a payment', () => {
+  it('records what was typed, says the receipt’s number and reads the fees again', async () => {
+    await startPayment();
+    expect(
+      dialog().getByText(inEnglish('feesPaymentHint', { amount: formatMoney('23000.00') })),
+    ).toBeInTheDocument();
+    await userEvent.type(amountBox(), '5000');
+    await userEvent.selectOptions(modeBox(), '3');
+    await userEvent.type(referenceBox(), ' UPI-1 ');
+    await userEvent.type(dialog().getByRole('textbox', { name: /^Note/ }), ' At the office ');
+    await save();
+    expect(
+      await screen.findByText(inEnglish('feesPaymentRecorded', { number: 'GVS/2026-27/000002' })),
+    ).toBeInTheDocument();
+    expect(api.pay).toHaveBeenCalledWith(
+      'a1',
+      {
+        amount: '5000.00',
+        paidDate: todayIst(),
+        paymentMode: 3,
+        referenceNo: 'UPI-1',
+        note: 'At the office',
+        proofFileId: undefined,
+      },
+      expect.stringMatching(/.{8}/),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.account).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes the whole balance in cash, with no reference, on an earlier day', async () => {
+    await startPayment();
+    await userEvent.type(amountBox(), '23000.00');
+    fireEvent.change(dateBox(), { target: { value: '2026-06-12' } });
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalled());
+    expect(sent()[0]).toMatchObject({ amount: '23000.00', paidDate: '2026-06-12', paymentMode: 1 });
+    expect(sent()[0]!.referenceNo).toBeUndefined();
+  });
+
+  it('says what is wrong before anything is sent', async () => {
+    await startPayment();
+    await userEvent.selectOptions(modeBox(), '4');
+    fireEvent.change(dateBox(), { target: { value: '2999-01-01' } });
+    await save();
+    for (const word of ['feesProblemAmount', 'feesProblemFutureDate', 'feesProblemReference'] as const) {
+      expect(dialog().getByText(inEnglish(word))).toBeInTheDocument();
+    }
+    await userEvent.type(amountBox(), '23000.01');
+    fireEvent.change(dateBox(), { target: { value: '' } });
+    await save();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsBalance'))).toBeInTheDocument();
+    expect(dialog().getByText(inEnglish('errorFieldRequired'))).toBeInTheDocument();
+    // The browser gives no value for a date typed in part, and says so in its validity.
+    Object.defineProperty(dateBox(), 'validity', { value: { badInput: true }, configurable: true });
+    await save();
+    expect(dialog().getByText(inEnglish('webDateIncomplete'))).toBeInTheDocument();
+    expect(api.pay).not.toHaveBeenCalled();
+  });
+
+  it('takes no more than ten digits of rupees', async () => {
+    await startPayment();
+    await userEvent.type(amountBox(), '12345678901.50');
+    expect(amountBox()).toHaveValue('1234567890.50');
+  });
+
+  it('sends one payment for a double press', async () => {
+    api.pay.mockReturnValue(new Promise(() => {}));
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    const press = dialog().getByRole('button', { name: inEnglish('feesPaymentSave') });
+    act(() => {
+      press.click();
+      press.click();
+    });
+    await waitFor(() => expect(api.pay).toHaveBeenCalled());
+    expect(api.pay).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the key while the first try may have landed, and takes a new one after a refusal', async () => {
+    api.pay.mockImplementationOnce(() => Promise.reject(ApiError.network(new Error('offline'))));
+    api.pay.mockImplementationOnce(() => Promise.reject(refused(422, 'ACCOUNT_CLOSED')));
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalledTimes(1));
+    await save();
+    expect(await dialog().findByText(inEnglish('errorFeeAccountClosed'))).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalledTimes(3));
+    expect(keys()[1]).toBe(keys()[0]);
+    expect(keys()[2]).not.toBe(keys()[1]);
+  });
+
+  it.each(Object.entries(FEE_PAYMENT_ERRORS).filter(([code]) => code !== 'FORBIDDEN'))(
+    'says %s in the app’s words, and reads the account again',
+    async (code, word) => {
+      api.pay.mockRejectedValue(refused(422, code));
+      await startPayment();
+      await userEvent.type(amountBox(), '5000');
+      await save();
+      expect(await dialog().findByText(inEnglish(word as 'errorGeneric'))).toBeInTheDocument();
+      expect(api.account).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    ['amount', 'AMOUNT_EXCEEDS_BALANCE', 'feesProblemExceedsBalance'],
+    ['amount', 'OUT_OF_RANGE', 'feesProblemAmount'],
+    ['referenceNo', 'REQUIRED', 'feesProblemReference'],
+    ['proofFileId', 'INVALID_VALUE', 'errorFeeProofInvalid'],
+  ] as const)('says a refusal of %s (%s) under the field', async (field, code, word) => {
+    api.pay.mockRejectedValue(refused(422, code, [{ field, code }]));
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    expect(await dialog().findByText(inEnglish(word))).toBeInTheDocument();
+    expect(screen.queryByText('server words')).not.toBeInTheDocument();
+  });
+
+  it('sends the proof chosen, uploaded as a payment proof of the school', async () => {
+    await startPayment();
+    await userEvent.upload(proofInput(), proof);
+    await waitFor(() => expect(uploadDocument).toHaveBeenCalled());
+    expect(uploadDocument).toHaveBeenCalledWith({ purpose: 7, institutionId: 'i1' }, proof);
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalled());
+    expect(sent()[0]!.proofFileId).toBe('file-1');
+  });
+
+  it('records nothing while the proof is on its way, or waits to be sent again', async () => {
+    let fail = () => {};
+    uploadDocument.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(ApiError.network(new Error('offline')));
+        }),
+    );
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await userEvent.upload(proofInput(), proof);
+    await save();
+    act(() => fail());
+    await dialog().findByRole('button', { name: inEnglish('retry') });
+    await save();
+    expect(api.pay).not.toHaveBeenCalled();
+    // Taken away, it holds nothing up.
+    await userEvent.click(button('filesRemoveDocument'));
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalled());
+    expect(sent()[0]!.proofFileId).toBeUndefined();
+  });
+
+  it('records without a proof that would be refused again', async () => {
+    uploadDocument.mockRejectedValue(refused(415, 'FILE_TYPE_NOT_ALLOWED'));
+    await startPayment();
+    await userEvent.upload(proofInput(), proof);
+    expect(await dialog().findByText(inEnglish('errorFileTypeNotAllowed'))).toBeInTheDocument();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalled());
+  });
+
+  it('keeps the keyboard on the page when the balance is paid off', async () => {
+    await startPayment();
+    api.account.mockResolvedValue(
+      tab(
+        account({
+          summary: {
+            totalPayableAmount: '35000.00',
+            paidAmount: '35000.00',
+            balanceAmount: '0.00',
+            paymentStatus: 3,
+          },
+        }),
+      ),
+    );
+    await userEvent.type(amountBox(), '23000');
+    await save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: inEnglish('feesRecordPayment') })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('is offered to nobody but an Owner or an Admin', async () => {
+    signedIn.roleCode = 4;
+    show(ClassroomFeesScreen);
+    await cardOf('feesSummaryTitle');
+    expect(screen.queryByRole('button', { name: inEnglish('feesRecordPayment') })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: inEnglish('feesReceiptCancelLabel', { number: 'GVS/2026-27/000001' }),
+      }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('cancelling a receipt', () => {
+  const number = 'GVS/2026-27/000001';
+  const reasonBox = () => dialog().getByRole('textbox', { name: inEnglish('feesCancelReasonField') });
+  const confirm = () =>
+    userEvent.click(dialog().getByRole('button', { name: inEnglish('feesReceiptCancel') }));
+
+  async function startCancel() {
+    show();
+    await userEvent.click(
+      await screen.findByRole('button', { name: inEnglish('feesReceiptCancelLabel', { number }) }),
+    );
+  }
+  const cancelledNow = () =>
+    api.account.mockResolvedValue(
+      tab(account({ receipts: [receipt({ receiptStatus: 0, cancelReason: 'Entered twice' })] })),
+    );
+
+  it('asks for a reason of five characters, then cancels and reads the fees again', async () => {
+    await startCancel();
+    await userEvent.type(reasonBox(), ' abc ');
+    await confirm();
+    expect(dialog().getByText(inEnglish('feesCancelReasonTooShort'))).toBeInTheDocument();
+    expect(api.cancel).not.toHaveBeenCalled();
+    cancelledNow();
+    await userEvent.clear(reasonBox());
+    await userEvent.type(reasonBox(), ' Entered twice ');
+    await confirm();
+    expect(await screen.findByText(inEnglish('feesCancelDone', { number }))).toBeInTheDocument();
+    expect(api.cancel).toHaveBeenCalledWith('r1', 'Entered twice');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // A cancelled receipt stays, and is not cancelled twice.
+    expect(screen.getByText(inEnglish('feesReceiptCancelled'))).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: inEnglish('feesReceiptCancelLabel', { number }) }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says that someone else cancelled it first, and shows it so', async () => {
+    api.cancel.mockRejectedValue(refused(409, 'ALREADY_CANCELLED'));
+    await startCancel();
+    cancelledNow();
+    await userEvent.type(reasonBox(), 'Entered twice');
+    await confirm();
+    expect(await screen.findByText(inEnglish('feesCancelAlready'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(inEnglish('feesReceiptCancelled'))).toBeInTheDocument();
+  });
+
+  it('keeps the question open with any other refusal', async () => {
+    api.cancel.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await startCancel();
+    await userEvent.type(reasonBox(), 'Entered twice');
+    await confirm();
+    expect(await dialog().findByText(inEnglish('errorFeeStudentNotFound'))).toBeInTheDocument();
+    expect(reasonBox()).toHaveValue('Entered twice');
+  });
+
+  it('sends nothing when the receipt is kept', async () => {
+    await startCancel();
+    await userEvent.click(button('feesCancelKeep'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.cancel).not.toHaveBeenCalled();
+  });
+});
+
 describe('the requests for a student’s fees', () => {
   it('reads the account of a year with the years beside it', async () => {
     const request = vi.fn().mockResolvedValue({ data: null, meta: { years: YEARS } });
@@ -287,6 +586,23 @@ describe('the requests for a student’s fees', () => {
     await expect(fees.account('st1', '')).resolves.toEqual({ account: null, years: YEARS });
     expect(request).toHaveBeenCalledWith('students/st1/fee-account', {
       query: { academicYearId: undefined },
+    });
+  });
+
+  it('records a payment under its key, and cancels a receipt with its reason', async () => {
+    const data = vi.fn().mockResolvedValue({});
+    const fees = createFeesApi({ data } as unknown as ApiClient);
+    const body = { amount: '1.00', paidDate: '2026-06-10', paymentMode: 1 as const };
+    await fees.pay('a1', body, 'key-1');
+    expect(data).toHaveBeenLastCalledWith('fee-accounts/a1/payments', {
+      method: 'POST',
+      body,
+      idempotencyKey: 'key-1',
+    });
+    await fees.cancel('r1', 'Entered twice');
+    expect(data).toHaveBeenLastCalledWith('fee-receipts/r1/cancel', {
+      method: 'POST',
+      body: { reason: 'Entered twice' },
     });
   });
 

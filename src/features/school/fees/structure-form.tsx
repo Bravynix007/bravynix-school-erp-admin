@@ -26,7 +26,7 @@ import { useFormRows } from '../use-form-rows';
 import { useSchoolForm } from '../use-school-form';
 import { FEE_ERRORS } from './errors';
 import {
-  AMOUNT_DIGITS,
+  fitsAmount,
   emptyCategory,
   feeFieldWords,
   feeProblems,
@@ -39,9 +39,6 @@ import {
   type FeeFormValues,
 } from './form-values';
 import { APPLY_TO } from './types';
-
-/** An amount as it may be typed: rupees within the API's digits (the field itself keeps to two of paise). */
-const fits = (amount: string) => amount.split('.')[0]!.length <= AMOUNT_DIGITS;
 
 /**
  * Adds a fees structure, or changes one that exists (PRD 8.2; FEE-02, FEE-04). The year, class and section of one that
@@ -189,7 +186,7 @@ export function StructureForm({
               value,
               error,
               onValueChange: (next: string) => {
-                if (fits(next)) onChange({ target: { value: next } } as Parameters<typeof onChange>[0]);
+                if (fitsAmount(next)) onChange({ target: { value: next } } as Parameters<typeof onChange>[0]);
               },
             };
           };

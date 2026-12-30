@@ -2,10 +2,11 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/api-error';
+import { uploadDocument } from '@/lib/files/upload-picture';
 import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
 import { classesKey } from '../classes/use-classes';
 import { feesApi, type FeeSummaryQuery } from './fees-api';
-import type { FeeScope, FeeStructureChange, NewFeeStructure } from './types';
+import type { FeeScope, FeeStructureChange, NewFeeStructure, NewPayment } from './types';
 
 /**
  * Everything read of an Institution's fees. A list is of the current year unless a year is chosen, and money changes
@@ -38,6 +39,46 @@ export function useFeeAccount(institutionId: string, studentId: string, academic
     queryKey: [...feesKey(institutionId), 'account', studentId, academicYearId],
     queryFn: () => feesApi.account(studentId, academicYearId),
     ...fresh,
+  });
+}
+
+/** A change to an account's money. Everything of fees is read again however it ends: a refusal too may mean that
+ * the account is not as it was read. */
+function useMoneyWrite<V, R>(institutionId: string, write: (input: V) => Promise<R>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: feesKey(institutionId) }),
+  });
+}
+
+/** FEE-12. */
+export function useRecordPayment(institutionId: string) {
+  return useMoneyWrite(institutionId, ({ accountId, body, key }: PaymentToRecord) =>
+    feesApi.pay(accountId, body, key),
+  );
+}
+
+/** FEE-14. */
+export function useCancelReceipt(institutionId: string) {
+  return useMoneyWrite(institutionId, ({ receiptId, reason }: { receiptId: string; reason: string }) =>
+    feesApi.cancel(receiptId, reason),
+  );
+}
+
+interface PaymentToRecord {
+  accountId: string;
+  body: NewPayment;
+  key: string;
+}
+
+/** FIL-01 purpose 7, the proof of a fee payment (API design 15.2). */
+const FEE_PAYMENT_PROOF = 7;
+
+/** Sends the proof chosen, and answers with the file's ID. */
+export function useProofUpload(institutionId: string) {
+  return useMutation({
+    mutationFn: (file: File) => uploadDocument({ purpose: FEE_PAYMENT_PROOF, institutionId }, file),
   });
 }
 

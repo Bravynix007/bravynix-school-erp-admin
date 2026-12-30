@@ -12,6 +12,7 @@ import type {
   FeeTab,
   FeeYear,
   NewFeeStructure,
+  NewPayment,
   PaymentStatus,
 } from './types';
 
@@ -35,7 +36,7 @@ const scopeQuery = ({ institutionId, academicYearId, classId, sectionId }: FeeSc
   sectionId: sectionId || undefined,
 });
 
-/** FEE-01 to FEE-07 and FEE-15. */
+/** FEE-01 to FEE-07, FEE-12, FEE-14 and FEE-15. */
 export function createFeesApi(client: ApiClient = api) {
   const one = (id: string) => `fee-structures/${encodeURIComponent(id)}`;
   return {
@@ -56,6 +57,18 @@ export function createFeesApi(client: ApiClient = api) {
       const years = (envelope.meta as { years?: FeeYear[] } | null)?.years ?? [];
       return { account: envelope.data, years };
     },
+    /** FEE-12: records a payment, which gets the next receipt number. The key makes a second send harmless. */
+    pay: (accountId: string, body: NewPayment, idempotencyKey: string) =>
+      client.data<{ receipt: { receiptNo: string } }>(
+        `fee-accounts/${encodeURIComponent(accountId)}/payments`,
+        { method: 'POST', body, idempotencyKey },
+      ),
+    /** FEE-14: the receipt stays, marked, and the balance goes back up. */
+    cancel: (receiptId: string, reason: string) =>
+      client.data<unknown>(`fee-receipts/${encodeURIComponent(receiptId)}/cancel`, {
+        method: 'POST',
+        body: { reason },
+      }),
     /** FEE-15: a link of five minutes to the receipt's PDF, which the browser saves. */
     receiptLink: (receiptId: string) =>
       client.data<{ url: string }>(`fee-receipts/${encodeURIComponent(receiptId)}/download`),

@@ -8,7 +8,10 @@ export const MAX_CATEGORIES = 20;
 export const MAX_INSTALMENTS = 12;
 export const MAX_CATEGORY_NAME = 60;
 /** An amount has up to ten digits of rupees and two of paise. */
-export const AMOUNT_DIGITS = 10;
+const AMOUNT_DIGITS = 10;
+
+/** Whether a typed amount is still short enough to take. */
+export const fitsAmount = (amount: string) => amount.split('.')[0]!.length <= AMOUNT_DIGITS;
 
 /** One category as it is typed. `key` is the form's own; `id` is that of a category the structure already has. */
 export interface CategoryRow {

@@ -830,65 +830,67 @@ const FEE_SUMMARY = {
   meta: { page: 1, limit: 20, totalItems: 2, totalPages: 1 },
 };
 
+const FEE_ACCOUNT_DATA = {
+  id: 'a1',
+  version: 1,
+  academicYearId: 'y26',
+  summary: {
+    totalPayableAmount: '999999999.99',
+    paidAmount: '1000.00',
+    balanceAmount: '999998999.99',
+    paymentStatus: 2,
+  },
+  breakdown: {
+    lines: [
+      {
+        categoryId: 'cat1',
+        categoryName: FEE_STRUCTURE.categories[0]!.categoryName,
+        baseAmount: '999999999.99',
+        structureDiscountAmount: '2000.00',
+        studentDiscountAmount: '500.00',
+        netAmount: '999997499.99',
+      },
+    ],
+    baseAmount: '999999999.99',
+    categoryDiscountAmount: '2500.00',
+    additionalConcessionAmount: '5000.00',
+    // As long as a note may be, with nowhere to break it.
+    concessionNote: 'Sibling'.repeat(80).slice(0, 500),
+  },
+  instalments: [
+    {
+      instalmentNo: 1,
+      dueDate: '2026-07-01',
+      amountDue: '499999999.99',
+      amountPaid: '1000.00',
+      status: 'partially_paid',
+    },
+    {
+      instalmentNo: 2,
+      dueDate: '2026-11-01',
+      amountDue: '500000000.00',
+      amountPaid: '0.00',
+      status: 'due',
+    },
+  ],
+  receipts: [
+    {
+      id: 'r1',
+      receiptNo: `${'SVHPHS'.repeat(8)}/2026-27/000001`,
+      amount: '1000.00',
+      paidDate: '2026-06-10',
+      paymentMode: 2,
+      referenceNo: 'REF'.repeat(33),
+      receiptStatus: 0,
+      isPdfReady: true,
+      note: 'Note'.repeat(125),
+      cancelReason: 'Reason'.repeat(83),
+    },
+  ],
+};
+
 const FEE_ACCOUNT = {
-  ...envelope({
-    id: 'a1',
-    version: 1,
-    academicYearId: 'y26',
-    summary: {
-      totalPayableAmount: '999999999.99',
-      paidAmount: '1000.00',
-      balanceAmount: '999998999.99',
-      paymentStatus: 2,
-    },
-    breakdown: {
-      lines: [
-        {
-          categoryId: 'cat1',
-          categoryName: FEE_STRUCTURE.categories[0]!.categoryName,
-          baseAmount: '999999999.99',
-          structureDiscountAmount: '2000.00',
-          studentDiscountAmount: '500.00',
-          netAmount: '999997499.99',
-        },
-      ],
-      baseAmount: '999999999.99',
-      categoryDiscountAmount: '2500.00',
-      additionalConcessionAmount: '5000.00',
-      // As long as a note may be, with nowhere to break it.
-      concessionNote: 'Sibling'.repeat(80).slice(0, 500),
-    },
-    instalments: [
-      {
-        instalmentNo: 1,
-        dueDate: '2026-07-01',
-        amountDue: '499999999.99',
-        amountPaid: '1000.00',
-        status: 'partially_paid',
-      },
-      {
-        instalmentNo: 2,
-        dueDate: '2026-11-01',
-        amountDue: '500000000.00',
-        amountPaid: '0.00',
-        status: 'due',
-      },
-    ],
-    receipts: [
-      {
-        id: 'r1',
-        receiptNo: `${'SVHPHS'.repeat(8)}/2026-27/000001`,
-        amount: '1000.00',
-        paidDate: '2026-06-10',
-        paymentMode: 2,
-        referenceNo: 'REF'.repeat(33),
-        receiptStatus: 0,
-        isPdfReady: true,
-        note: 'Note'.repeat(125),
-        cancelReason: 'Reason'.repeat(83),
-      },
-    ],
-  }),
+  ...envelope(FEE_ACCOUNT_DATA),
   meta: {
     years: [
       { id: 'y27', name: '2027-2028 (provisional)', isCurrent: false },
@@ -2805,7 +2807,9 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
   await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
 });
 
-test('an Admin opens a student’s fees from the profile and downloads a receipt', async ({ page }) => {
+test('an Admin opens a student’s fees, records a payment, cancels a receipt and downloads one', async ({
+  page,
+}) => {
   const account = await schoolApi(page);
   account.userType = 3;
   account.activeContext = admin;
@@ -2814,11 +2818,62 @@ test('an Admin opens a student’s fees from the profile and downloads a receipt
     envelope({ url: 'http://localhost:3001/school/profile/', expiresAt: '2026-10-01T00:05:00.000Z' }),
   );
 
+  // The one receipt stands, so that it can be cancelled.
+  const standing = {
+    ...FEE_ACCOUNT,
+    ...envelope({
+      ...FEE_ACCOUNT_DATA,
+      receipts: [{ ...FEE_ACCOUNT_DATA.receipts[0]!, receiptStatus: 1, cancelReason: null }],
+    }),
+  };
+  await mockApi(page, 'students/st1/fee-account', () => standing);
+  await mockApi(page, 'students/st1/fee-account?*', () => standing);
+
   await page.goto('/school/students/view/?id=st1');
   await page.getByRole('link', { name: 'Fees', exact: true }).click();
   await expect(page).toHaveTitle('Fees · Bravynix ERP');
   await expect(page.getByRole('heading', { name: 'Paid receipts' })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
+
+  const sent: { url: string; body: unknown; key?: string }[] = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      body: request.postDataJSON(),
+      key: request.headers()['idempotency-key'],
+    });
+  await mockApi(page, 'fee-accounts/a1/payments', (route) => {
+    record(route.request());
+    return envelope({ receipt: { receiptNo: 'GVS/2026-27/000002' } });
+  });
+  await mockApi(page, 'fee-receipts/r1/cancel', (route) => {
+    record(route.request());
+    return envelope({});
+  });
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^Amount received/ }).fill('500');
+  expect(await axeViolations(page)).toEqual([]);
+  const full = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: full.height });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(full);
+  await dialog.getByRole('button', { name: 'Record payment' }).click();
+  await expect(page.getByText('Payment recorded. Receipt GVS/2026-27/000002.')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Cancel receipt/ }).click();
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Entered twice');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Cancel receipt' }).click();
+  await expect(page.getByText(/^Receipt .+ cancelled\.$/)).toBeVisible();
+  expect(sent).toEqual([
+    {
+      url: '/v1/fee-accounts/a1/payments',
+      body: expect.objectContaining({ amount: '500.00', paymentMode: 1 }),
+      key: expect.stringMatching(/.{8}/),
+    },
+    { url: '/v1/fee-receipts/r1/cancel', body: { reason: 'Entered twice' }, key: undefined },
+  ]);
 
   // The link forces a download; here it stands for a page, which the browser then goes to.
   await page.getByRole('button', { name: /^Download receipt/ }).click();

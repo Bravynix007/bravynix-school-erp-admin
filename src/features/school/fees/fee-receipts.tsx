@@ -23,6 +23,7 @@ export function Receipts({
   opening,
   failure,
   onDownload,
+  onCancel,
 }: {
   receipts: FeeReceipt[];
   /** The receipt whose link is being asked for. */
@@ -30,6 +31,8 @@ export function Receipts({
   /** Why the last link could not be. */
   failure: ReactNode;
   onDownload: (receipt: FeeReceipt) => void;
+  /** Absent for someone who cancels none. */
+  onCancel?: (receipt: FeeReceipt) => void;
 }) {
   const t = useWords();
   return (
@@ -67,7 +70,17 @@ export function Receipts({
                   ) : null}
                   {receipt.isPdfReady ? null : <p>{t('feesReceiptPreparing')}</p>}
                 </div>
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end gap-2">
+                  {onCancel && receipt.receiptStatus !== 0 ? (
+                    <Button
+                      variant="tertiary"
+                      size="sm"
+                      aria-label={t('feesReceiptCancelLabel', { number: receipt.receiptNo })}
+                      onClick={() => onCancel(receipt)}
+                    >
+                      {t('feesReceiptCancel')}
+                    </Button>
+                  ) : null}
                   <Button
                     variant="secondary"
                     size="sm"

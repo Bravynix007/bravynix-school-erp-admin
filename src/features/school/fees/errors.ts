@@ -20,3 +20,17 @@ export const STUDENT_FEE_ERRORS: ErrorWords = {
   NOT_FOUND: 'errorFeeStudentNotFound',
   FILE_NOT_READY: 'errorFeeReceiptNotReady',
 };
+
+/** Recording a payment and cancelling a receipt (API design 10.20, 10.21). */
+export const FEE_PAYMENT_ERRORS: ErrorWords = {
+  ...STUDENT_FEE_ERRORS,
+  AMOUNT_EXCEEDS_BALANCE: 'errorFeeAmountExceedsBalance',
+  ACCOUNT_CLOSED: 'errorFeeAccountClosed',
+  DATE_IN_FUTURE: 'errorFeeDateInFuture',
+  DATE_OUTSIDE_CURRENT_YEAR: 'errorFeeDateBeforeYear',
+  INVALID_VALUE: 'errorFeeProofInvalid',
+  IDEMPOTENCY_KEY_REUSED: 'errorFeeKeyReused',
+  IDEMPOTENCY_KEY_REQUIRED: 'errorFeeKeyRequired',
+  IDEMPOTENCY_IN_PROGRESS: 'errorFeePaymentInProgress',
+  ALREADY_CANCELLED: 'errorFeeAlreadyCancelled',
+};

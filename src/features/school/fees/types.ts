@@ -169,3 +169,13 @@ export interface FeeTab {
   account: FeeAccount | null;
   years: FeeYear[];
 }
+
+/** What FEE-12 takes; the amount is the API's two-decimal string. */
+export interface NewPayment {
+  amount: string;
+  paidDate: string;
+  paymentMode: PaymentMode;
+  referenceNo?: string;
+  note?: string;
+  proofFileId?: string;
+}
