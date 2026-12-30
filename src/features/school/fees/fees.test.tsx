@@ -509,6 +509,34 @@ describe('the reads of Manage Fees', () => {
     expect(screen.getByText(formatMoney('63000.00'))).toBeInTheDocument();
   });
 
+  it('shows everyone for a status in the address that is none of them', async () => {
+    show('class=c5&status=nonsense');
+    await card();
+    expect(tabOf('feesStatusFilterAll')).toHaveAttribute('aria-selected', 'true');
+    // And lists them: an unknown status would leave no panel to hold the list.
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(api.summary).not.toHaveBeenCalledWith(
+      expect.objectContaining({ paymentStatus: expect.anything() }),
+    );
+  });
+
+  it.each([
+    ['section', 'class=c5', 'feesFilterSection', 's5a'],
+    ['year', 'class=c5', 'feesFilterYear', 'y0'],
+  ] as const)('never shows one %s the structure of another', async (_, address, box, value) => {
+    years.list.mockResolvedValue([
+      { id: 'y1', name: '2026-2027', startDate: '2026-06-01', endDate: '2027-03-31', isCurrent: true },
+      { id: 'y0', name: '2025-2026', startDate: '2025-06-01', endDate: '2026-03-31', isCurrent: false },
+    ]);
+    show(address);
+    await screen.findByText('Tuition');
+    await waitFor(() => expect(filter(box).querySelector(`option[value="${value}"]`)).not.toBeNull());
+    api.applying.mockReturnValue(new Promise(() => {}));
+    await userEvent.selectOptions(filter(box), value);
+    await act(async () => {});
+    expect(screen.queryByText('Tuition')).not.toBeInTheDocument();
+  });
+
   it('reads the fees again on every visit', async () => {
     const client = newClient();
     const first = show('class=c5', client);

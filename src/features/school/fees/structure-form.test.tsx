@@ -7,7 +7,6 @@ import { ApiError } from '@/lib/api/api-error';
 import type * as MeModule from '@/lib/auth/me';
 import { formatMoney } from '@/lib/format/money';
 import { inEnglish, WordsProvider } from '@/words/words';
-import { FEE_ERRORS } from './errors';
 import { StructureAddScreen } from './structure-add-screen';
 import { StructureEditScreen } from './structure-edit-screen';
 import type { FeeStructure } from './types';
@@ -323,12 +322,24 @@ describe('Add Fees, at its edges', () => {
     expect(sectionBox()).toHaveValue('');
   });
 
-  it.each(Object.entries(FEE_ERRORS))('says %s in the app’s words', async (code, word) => {
+  // Pinned here, not read from the table under test.
+  it.each([
+    ['FEE_STRUCTURE_EXISTS', 'errorFeeStructureExists'],
+    ['DUPLICATE_CATEGORY', 'errorFeeDuplicateCategory'],
+    ['FEE_STRUCTURE_IN_USE', 'errorFeeStructureInUse'],
+    ['SECTION_NOT_IN_CLASS', 'errorSectionNotInClass'],
+    ['INSTALMENT_DATE_OUTSIDE_YEAR', 'errorFeeInstalmentOutsideYear'],
+    ['INSTALMENT_DATES_NOT_ASCENDING', 'errorFeeInstalmentsNotAscending'],
+    ['WOULD_OVERPAY', 'errorFeeWouldOverpay'],
+    ['REFERENCE_INACTIVE', 'errorReferenceInactive'],
+    ['CURRENT_YEAR_REQUIRED', 'errorCurrentYearRequired'],
+    ['NOT_FOUND', 'errorFeeNotFound'],
+  ] as const)('says %s in the app’s words', async (code, word) => {
     api.add.mockRejectedValue(refused(422, code));
     await add();
     await fill();
     await save();
-    expect(await screen.findByText(inEnglish(word as 'errorGeneric'))).toBeInTheDocument();
+    expect(await screen.findByText(inEnglish(word))).toBeInTheDocument();
   });
 
   it.each([

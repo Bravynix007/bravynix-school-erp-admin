@@ -56,7 +56,7 @@ export function PaymentDialog({
   onRecorded,
   onClose,
 }: {
-  /** The account as it was when the payment was begun. */
+  /** The account the payment was begun on, as last read. */
   account: FeeAccount;
   institutionId: string;
   onRecorded: (receiptNo: string) => void;

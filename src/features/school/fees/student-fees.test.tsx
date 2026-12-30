@@ -1,15 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
 import { todayIst } from '@/lib/format/date';
 import { formatMoney } from '@/lib/format/money';
+import { setLanguage } from '@/words/language';
 import { inEnglish, WordsProvider } from '@/words/words';
-import { FEE_PAYMENT_ERRORS } from './errors';
 import { createFeesApi } from './fees-api';
 import { ClassroomFeesScreen, StudentFeesScreen } from './student-fees-screen';
 import type { FeeAccount, FeeReceipt, FeeTab } from './types';
@@ -376,6 +376,126 @@ describe('recording a payment', () => {
     expect(api.pay).not.toHaveBeenCalled();
   });
 
+  it('takes no payment of nothing', async () => {
+    await startPayment();
+    await userEvent.type(amountBox(), '0.00');
+    await save();
+    expect(dialog().getByText(inEnglish('feesProblemAmount'))).toBeInTheDocument();
+    expect(api.pay).not.toHaveBeenCalled();
+  });
+
+  it('offers cash, bank transfer, UPI and cheque, and nothing online', async () => {
+    await startPayment();
+    expect(
+      within(modeBox())
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(
+      (['feesModeCash', 'feesModeBankTransfer', 'feesModeUpi', 'feesModeCheque'] as const).map((word) =>
+        inEnglish(word),
+      ),
+    );
+  });
+
+  it.each(['2', '3', '4'])('asks for a reference of mode %s, which spaces are not', async (mode) => {
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await userEvent.selectOptions(modeBox(), mode);
+    expect(referenceBox()).toHaveAttribute('aria-required', 'true');
+    await userEvent.type(referenceBox(), '   ');
+    await save();
+    expect(dialog().getByText(inEnglish('feesProblemReference'))).toBeInTheDocument();
+    expect(api.pay).not.toHaveBeenCalled();
+  });
+
+  it('marks what has to be filled in, and holds each text to what the API takes', async () => {
+    await startPayment();
+    expect(amountBox()).toHaveAttribute('aria-required', 'true');
+    expect(dateBox()).toHaveAttribute('aria-required', 'true');
+    expect(referenceBox()).not.toHaveAttribute('aria-required');
+    expect(referenceBox()).toHaveAttribute('maxlength', '100');
+    expect(dialog().getByRole('textbox', { name: /^Note/ })).toHaveAttribute('maxlength', '500');
+  });
+
+  it('drops each problem once what it is about is changed', async () => {
+    await startPayment();
+    await userEvent.selectOptions(modeBox(), '4');
+    fireEvent.change(dateBox(), { target: { value: '2999-01-01' } });
+    await save();
+    const said = (word: Parameters<typeof inEnglish>[0]) => dialog().queryByText(inEnglish(word));
+    await userEvent.type(amountBox(), '1');
+    expect(said('feesProblemAmount')).not.toBeInTheDocument();
+    expect(said('feesProblemFutureDate')).toBeInTheDocument();
+    fireEvent.change(dateBox(), { target: { value: '2026-06-12' } });
+    expect(said('feesProblemFutureDate')).not.toBeInTheDocument();
+    expect(said('feesProblemReference')).toBeInTheDocument();
+    await userEvent.selectOptions(modeBox(), '2');
+    expect(said('feesProblemReference')).not.toBeInTheDocument();
+    await save();
+    await userEvent.type(referenceBox(), 'N');
+    expect(said('feesProblemReference')).not.toBeInTheDocument();
+  });
+
+  it('drops a refused proof once another is chosen', async () => {
+    api.pay.mockRejectedValue(
+      refused(422, 'INVALID_VALUE', [{ field: 'proofFileId', code: 'INVALID_VALUE' }]),
+    );
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    await dialog().findByText(inEnglish('errorFeeProofInvalid'));
+    await userEvent.upload(proofInput(), proof);
+    await waitFor(() =>
+      expect(dialog().queryByText(inEnglish('errorFeeProofInvalid'))).not.toBeInTheDocument(),
+    );
+  });
+
+  it('cannot be sent again or closed while it is on its way', async () => {
+    api.pay.mockReturnValue(new Promise(() => {}));
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    const send = dialog().getByRole('button', { name: inEnglish('feesPaymentSave') });
+    await waitFor(() => expect(send).toHaveAttribute('aria-busy', 'true'));
+    expect(dialog().getByRole('button', { name: inEnglish('cancel') })).toBeDisabled();
+  });
+
+  it('holds the payment to what is left as last read, not as it was when begun', async () => {
+    api.pay.mockRejectedValue(refused(422, 'AMOUNT_EXCEEDS_BALANCE'));
+    await startPayment();
+    const less = account();
+    api.account.mockResolvedValue(
+      tab(account({ summary: { ...less.summary, paidAmount: '25000.00', balanceAmount: '10000.00' } })),
+    );
+    await userEvent.type(amountBox(), '20000');
+    await save();
+    expect(
+      await dialog().findByText(inEnglish('feesPaymentHint', { amount: formatMoney('10000.00') })),
+    ).toBeInTheDocument();
+    await save();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsBalance'))).toBeInTheDocument();
+    expect(api.pay).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps to the account it was begun on when another is read', async () => {
+    api.pay.mockRejectedValue(refused(422, 'ACCOUNT_CLOSED'));
+    await startPayment();
+    const other = account();
+    api.account.mockResolvedValue(
+      tab(account({ id: 'a9', summary: { ...other.summary, balanceAmount: '10.00' } })),
+    );
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    await waitFor(() => expect(api.account).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(
+      dialog().getByText(inEnglish('feesPaymentHint', { amount: formatMoney('23000.00') })),
+    ).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(api.pay).toHaveBeenCalledTimes(2));
+    expect(api.pay.mock.calls[1]![0]).toBe('a1');
+  });
+
   it('takes no more than ten digits of rupees', async () => {
     await startPayment();
     await userEvent.type(amountBox(), '12345678901.50');
@@ -410,17 +530,25 @@ describe('recording a payment', () => {
     expect(keys()[2]).not.toBe(keys()[1]);
   });
 
-  it.each(Object.entries(FEE_PAYMENT_ERRORS).filter(([code]) => code !== 'FORBIDDEN'))(
-    'says %s in the app’s words, and reads the account again',
-    async (code, word) => {
-      api.pay.mockRejectedValue(refused(422, code));
-      await startPayment();
-      await userEvent.type(amountBox(), '5000');
-      await save();
-      expect(await dialog().findByText(inEnglish(word as 'errorGeneric'))).toBeInTheDocument();
-      expect(api.account).toHaveBeenCalledTimes(2);
-    },
-  );
+  it.each([
+    ['NOT_FOUND', 'errorFeeStudentNotFound'],
+    ['AMOUNT_EXCEEDS_BALANCE', 'errorFeeAmountExceedsBalance'],
+    ['ACCOUNT_CLOSED', 'errorFeeAccountClosed'],
+    ['DATE_IN_FUTURE', 'errorFeeDateInFuture'],
+    ['DATE_OUTSIDE_CURRENT_YEAR', 'errorFeeDateBeforeYear'],
+    ['INVALID_VALUE', 'errorFeeProofInvalid'],
+    ['IDEMPOTENCY_KEY_REUSED', 'webFeeKeyReused'],
+    ['IDEMPOTENCY_KEY_REQUIRED', 'errorFeeKeyRequired'],
+    ['IDEMPOTENCY_IN_PROGRESS', 'errorFeePaymentInProgress'],
+    ['ALREADY_CANCELLED', 'errorFeeAlreadyCancelled'],
+  ] as const)('says %s in the app’s words, and reads the account again', async (code, word) => {
+    api.pay.mockRejectedValue(refused(422, code));
+    await startPayment();
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    expect(await dialog().findByText(inEnglish(word))).toBeInTheDocument();
+    expect(api.account).toHaveBeenCalledTimes(2);
+  });
 
   it.each([
     ['amount', 'AMOUNT_EXCEEDS_BALANCE', 'feesProblemExceedsBalance'],
@@ -525,7 +653,7 @@ describe('recording a payment', () => {
     expect(screen.queryByRole('button', { name: inEnglish('feesRecordPayment') })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', {
-        name: inEnglish('feesReceiptCancelLabel', { number: 'GVS/2026-27/000001' }),
+        name: `${inEnglish('feesReceiptCancel')} GVS/2026-27/000001`,
       }),
     ).not.toBeInTheDocument();
   });
@@ -540,7 +668,7 @@ describe('cancelling a receipt', () => {
   async function startCancel() {
     show();
     await userEvent.click(
-      await screen.findByRole('button', { name: inEnglish('feesReceiptCancelLabel', { number }) }),
+      await screen.findByRole('button', { name: `${inEnglish('feesReceiptCancel')} ${number}` }),
     );
   }
   const cancelledNow = () =>
@@ -564,7 +692,7 @@ describe('cancelling a receipt', () => {
     // A cancelled receipt stays, and is not cancelled twice.
     expect(screen.getByText(inEnglish('feesReceiptCancelled'))).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: inEnglish('feesReceiptCancelLabel', { number }) }),
+      screen.queryByRole('button', { name: `${inEnglish('feesReceiptCancel')} ${number}` }),
     ).not.toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
@@ -587,6 +715,51 @@ describe('cancelling a receipt', () => {
     await confirm();
     expect(await dialog().findByText(inEnglish('errorFeeStudentNotFound'))).toBeInTheDocument();
     expect(reasonBox()).toHaveValue('Entered twice');
+  });
+
+  it('asks about the receipt by its number', async () => {
+    await startCancel();
+    expect(
+      screen.getByRole('dialog', { name: inEnglish('feesCancelTitle', { number }) }),
+    ).toBeInTheDocument();
+  });
+
+  it('cannot be sent again or closed while it is on its way', async () => {
+    api.cancel.mockReturnValue(new Promise(() => {}));
+    await startCancel();
+    await userEvent.type(reasonBox(), 'Entered twice');
+    await confirm();
+    const send = dialog().getByRole('button', { name: inEnglish('feesReceiptCancel') });
+    await waitFor(() => expect(send).toHaveAttribute('aria-busy', 'true'));
+    expect(dialog().getByRole('button', { name: inEnglish('feesCancelKeep') })).toBeDisabled();
+  });
+
+  it('cancels on a second try after a refusal', async () => {
+    api.cancel.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await startCancel();
+    await userEvent.type(reasonBox(), 'Entered twice');
+    await confirm();
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(dialog().getByRole('button', { name: inEnglish('feesReceiptCancel') })).not.toHaveAttribute(
+        'aria-busy',
+      ),
+    );
+    cancelledNow();
+    await confirm();
+    expect(await screen.findByText(inEnglish('feesCancelDone', { number }))).toBeInTheDocument();
+    expect(api.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  describe('in a language that puts the number inside the sentence', () => {
+    afterEach(() => setLanguage('en'));
+
+    it('names the button with its own words first, then the number', async () => {
+      setLanguage('hi');
+      show();
+      const button = await screen.findByRole('button', { name: `रसीद रद्द करें ${number}` });
+      expect(button).toHaveTextContent('रसीद रद्द करें');
+    });
   });
 
   it('sends nothing when the receipt is kept', async () => {
