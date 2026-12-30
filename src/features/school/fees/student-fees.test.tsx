@@ -122,10 +122,11 @@ beforeEach(() => {
   uploadDocument.mockResolvedValue('file-1');
 });
 
-function show(Screen = StudentFeesScreen, address = 'id=st1') {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+function show(Screen = StudentFeesScreen, address = 'id=st1', client = newClient()) {
   window.history.replaceState(null, '', `/school/students/fees?${address}`);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>
@@ -500,6 +501,23 @@ describe('recording a payment', () => {
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
+  it.each([
+    ['another account', () => tab(account({ id: 'a9' }))],
+    ['no account', () => tab(null)],
+  ])('keeps a refusal on screen when the account is read as %s', async (_, after) => {
+    api.pay.mockRejectedValue(refused(422, 'ACCOUNT_CLOSED'));
+    await startPayment();
+    api.account.mockResolvedValue(after());
+    await userEvent.type(amountBox(), '5000');
+    await save();
+    expect(await dialog().findByText(inEnglish('errorFeeAccountClosed'))).toBeInTheDocument();
+    await waitFor(() => expect(api.account).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(dialog().getByText(inEnglish('errorFeeAccountClosed'))).toBeInTheDocument();
+    await userEvent.click(dialog().getByRole('button', { name: inEnglish('cancel') }));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('is offered to nobody but an Owner or an Admin', async () => {
     signedIn.roleCode = 4;
     show(ClassroomFeesScreen);
@@ -576,6 +594,248 @@ describe('cancelling a receipt', () => {
     await userEvent.click(button('feesCancelKeep'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.cancel).not.toHaveBeenCalled();
+  });
+});
+
+/** Each row of a list of figures: what it is, with any line under it, and the figure. */
+const rowsOf = (list: HTMLElement) =>
+  [...list.querySelectorAll('dt')].map((term) => [term.textContent, term.nextElementSibling!.textContent]);
+const listsOf = async (title: Parameters<typeof inEnglish>[0]) => [
+  ...(
+    await screen.findByRole('heading', { level: 2, name: inEnglish(title) })
+  ).parentElement!.querySelectorAll('dl'),
+];
+const yearBox = () => screen.getByRole('combobox', { name: inEnglish('feesFilterYear') });
+const line = (word: Parameters<typeof inEnglish>[0], amount: string) =>
+  inEnglish(word, { amount: formatMoney(amount) });
+
+describe('the figures of a student’s fees', () => {
+  const unlike = () =>
+    account({
+      breakdown: {
+        lines: [
+          {
+            categoryId: 'c1',
+            categoryName: 'Tuition',
+            baseAmount: '30000.00',
+            structureDiscountAmount: '2000.00',
+            studentDiscountAmount: '500.00',
+            netAmount: '27500.00',
+          },
+          {
+            categoryId: 'c2',
+            categoryName: 'Transport',
+            baseAmount: '12500.00',
+            structureDiscountAmount: '0.00',
+            studentDiscountAmount: '0.00',
+            netAmount: '12500.00',
+          },
+        ],
+        baseAmount: '42500.00',
+        categoryDiscountAmount: '2500.00',
+        additionalConcessionAmount: '5000.00',
+        concessionNote: 'Sibling concession',
+      },
+    });
+
+  it('gives every figure of the summary and the full breakdown its own place', async () => {
+    api.account.mockResolvedValue(tab(unlike()));
+    show();
+    const [summary] = await listsOf('feesSummaryTitle');
+    expect(rowsOf(summary!)).toEqual([
+      [inEnglish('feesTotalPayable'), formatMoney('35000.00')],
+      [inEnglish('feesPaidLabel'), formatMoney('12000.00')],
+      [inEnglish('feesBalance'), formatMoney('23000.00')],
+    ]);
+    const [ledger, totals] = await listsOf('feesBreakdownFullTitle');
+    expect(rowsOf(ledger!)).toEqual([
+      [
+        'Tuition' +
+          [
+            line('feesLineBase', '30000.00'),
+            line('feesLineStructureDiscount', '2000.00'),
+            line('feesLineStudentDiscount', '500.00'),
+          ].join(' · '),
+        formatMoney('27500.00'),
+      ],
+      ['Transport' + line('feesLineBase', '12500.00'), formatMoney('12500.00')],
+      [
+        inEnglish('feesAdditionalDiscount') + inEnglish('feesConcessionNote', { note: 'Sibling concession' }),
+        formatMoney('-5000.00'),
+      ],
+      [inEnglish('feesTotalPayable'), formatMoney('35000.00')],
+    ]);
+    expect(rowsOf(totals!)).toEqual([
+      [inEnglish('feesBaseFee'), formatMoney('42500.00')],
+      [inEnglish('feesCategoryDiscounts'), formatMoney('2500.00')],
+      [inEnglish('feesTotalPaid'), formatMoney('12000.00')],
+      [inEnglish('feesBalance'), formatMoney('23000.00')],
+    ]);
+  });
+
+  it('shows no additional discount as zero, not as less than nothing', async () => {
+    const plain = unlike();
+    api.account.mockResolvedValue(
+      tab({
+        ...plain,
+        breakdown: { ...plain.breakdown, additionalConcessionAmount: '0.00', concessionNote: null },
+      }),
+    );
+    show();
+    const [ledger] = await listsOf('feesBreakdownFullTitle');
+    expect(rowsOf(ledger!)[2]).toEqual([inEnglish('feesAdditionalDiscount'), formatMoney('0.00')]);
+  });
+
+  it('names every way of paying and where every instalment stands', async () => {
+    const modes = [
+      'feesModeCash',
+      'feesModeBankTransfer',
+      'feesModeUpi',
+      'feesModeCheque',
+      'feesModeOnline',
+    ] as const;
+    const statuses = [
+      ['paid', 'feesInstalmentPaid'],
+      ['partially_paid', 'feesInstalmentPartiallyPaid'],
+      ['overdue', 'feesInstalmentOverdue'],
+      ['due', 'feesInstalmentDueSoon'],
+      ['upcoming', 'feesInstalmentUpcoming'],
+    ] as const;
+    api.account.mockResolvedValue(
+      tab(
+        account({
+          receipts: modes.map((_, index) =>
+            receipt({
+              id: `r${index}`,
+              receiptNo: `N/${index}`,
+              paymentMode: (index + 1) as FeeReceipt['paymentMode'],
+              amount: `${index + 1}00.00`,
+              note: `Note ${index}`,
+              receiptStatus: index === 1 ? 0 : 1,
+            }),
+          ),
+          instalments: statuses.map(([status], index) => ({
+            instalmentNo: index + 1,
+            dueDate: '2026-06-15',
+            amountDue: '7000.00',
+            amountPaid: status === 'paid' ? '7000.00' : '0.00',
+            status,
+          })),
+        }),
+      ),
+    );
+    show();
+    await cardOf('feesReceiptsTitle');
+    modes.forEach((mode, index) => {
+      const item = within(screen.getByRole('heading', { name: `N/${index}` }).closest('li')!);
+      expect(
+        item.getByText(inEnglish('feesReceiptMeta', { mode: inEnglish(mode), date: '10-06-2026' })),
+      ).toBeInTheDocument();
+      expect(item.getByText(formatMoney(`${index + 1}00.00`))).toBeInTheDocument();
+      expect(item.getByText(inEnglish('feesReceiptNote', { note: `Note ${index}` }))).toBeInTheDocument();
+      expect(item.queryByText(inEnglish('feesReceiptCancelled')) !== null).toBe(index === 1);
+    });
+    statuses.forEach(([, word], index) => {
+      const item = within(
+        screen
+          .getByRole('heading', { name: inEnglish('feesInstalmentNumber', { number: index + 1 }) })
+          .closest('li')!,
+      );
+      expect(item.getByText(inEnglish(word))).toBeInTheDocument();
+      // Nothing is paid of the others, and a paid one says only that it is.
+      expect(item.queryByText(/paid of/)).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('the reads of a student’s fees', () => {
+  it('never shows one student the fees read of another', async () => {
+    const client = newClient();
+    const first = show(StudentFeesScreen, 'id=st1', client);
+    await cardOf('feesSummaryTitle');
+    first.unmount();
+    students.get.mockResolvedValue({ id: 'st2', institutionId: 'i1', firstName: 'Ravi', lastName: null });
+    api.account.mockReturnValue(new Promise(() => {}));
+    show(StudentFeesScreen, 'id=st2', client);
+    await waitFor(() => expect(api.account).toHaveBeenLastCalledWith('st2', ''));
+    await act(async () => {});
+    expect(screen.queryByText('UPI-8841', { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('reads them again on every visit, and says over what is kept when that fails', async () => {
+    const client = newClient();
+    const first = show(StudentFeesScreen, 'id=st1', client);
+    await cardOf('feesSummaryTitle');
+    first.unmount();
+    api.account.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    show(StudentFeesScreen, 'id=st1', client);
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(api.account).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('heading', { name: 'GVS/2026-27/000001' })).toBeInTheDocument();
+  });
+
+  it('says that the fees of the student could not be found, with Try again', async () => {
+    api.account.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    show();
+    expect(await screen.findByText(inEnglish('errorFeeStudentNotFound'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: inEnglish('retry') })).toBeInTheDocument();
+  });
+
+  it('keeps the keyboard on the page when the fees are read on Try again', async () => {
+    api.account.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await cardOf('feesSummaryTitle');
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('keeps the year picked on show while it is being read', async () => {
+    show();
+    await cardOf('feesSummaryTitle');
+    api.account.mockReturnValue(new Promise(() => {}));
+    await userEvent.selectOptions(yearBox(), 'y1');
+    expect(yearBox()).toHaveValue('y1');
+  });
+
+  it('offers no year to pick when there is only one', async () => {
+    api.account.mockResolvedValue({ account: account(), years: [YEARS[0]!] });
+    show();
+    await cardOf('feesSummaryTitle');
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('asks for one link at a time, saying which', async () => {
+    api.account.mockResolvedValue(
+      tab(account({ receipts: [receipt(), receipt({ id: 'r2', receiptNo: 'GVS/2026-27/000002' })] })),
+    );
+    api.receiptLink.mockReturnValue(new Promise(() => {}));
+    show();
+    await cardOf('feesReceiptsTitle');
+    await userEvent.click(downloadOf('GVS/2026-27/000001'));
+    await waitFor(() => expect(downloadOf('GVS/2026-27/000001')).toHaveAttribute('aria-busy', 'true'));
+    expect(downloadOf('GVS/2026-27/000002')).toHaveAttribute('aria-disabled', 'true');
+    expect(downloadOf('GVS/2026-27/000002')).not.toHaveAttribute('aria-busy');
+    await userEvent.click(downloadOf('GVS/2026-27/000002'));
+    expect(api.receiptLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing of one year’s download under another', async () => {
+    const earlier = tab(account({ id: 'a0', academicYearId: 'y1', receipts: [] }));
+    api.account.mockImplementation((_: string, year: string) =>
+      Promise.resolve(year === 'y1' ? earlier : tab()),
+    );
+    api.receiptLink.mockRejectedValue(refused(409, 'FILE_NOT_READY'));
+    show();
+    await cardOf('feesSummaryTitle');
+    // Both years have been read, so that going back and forth shows each at once.
+    await userEvent.selectOptions(yearBox(), 'y1');
+    await screen.findByText(inEnglish('feesReceiptsEmpty'));
+    await userEvent.selectOptions(yearBox(), 'y2');
+    await userEvent.click(await screen.findByRole('button', { name: /^Download receipt/ }));
+    await screen.findByText(inEnglish('errorFeeReceiptNotReady'));
+    await userEvent.selectOptions(yearBox(), 'y1');
+    await screen.findByText(inEnglish('feesReceiptsEmpty'));
+    expect(screen.queryByText(inEnglish('errorFeeReceiptNotReady'))).not.toBeInTheDocument();
   });
 });
 

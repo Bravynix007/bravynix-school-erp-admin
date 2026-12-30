@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { ApiError } from '@/lib/api/api-error';
 import { uploadDocument } from '@/lib/files/upload-picture';
 import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
@@ -108,31 +109,51 @@ export function useFeeStudents(query: FeeSummaryQuery) {
 /** The refusals that say a year, class or section on screen is not there any more. */
 const CHOICE_GONE = new Set(['NOT_FOUND', 'REFERENCE_INACTIVE', 'SECTION_NOT_IN_CLASS']);
 
+/** After such a refusal the years, classes and sections are read anew, so that what is gone is not offered again. */
+export function useRereadChoices(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (error: unknown) => {
+      if (!(error instanceof ApiError && CHOICE_GONE.has(error.code))) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) }),
+        queryClient.invalidateQueries({ queryKey: classesKey(institutionId) }),
+      ]);
+    },
+    [queryClient, institutionId],
+  );
+}
+
 /** A change to the structures. Everything is read again however it ends: the accounts follow the structure. */
-function useStructureWrite<V, R>(institutionId: string, write: (input: V) => Promise<R>) {
+function useStructureWrite<V, R>(
+  institutionId: string,
+  write: (input: V) => Promise<R>,
+  onError?: (error: unknown) => void,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
-    // What is gone is not offered again: the years, classes and sections are read anew.
-    onError: (error) => {
-      if (!(error instanceof ApiError && CHOICE_GONE.has(error.code))) return;
-      void queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) });
-      void queryClient.invalidateQueries({ queryKey: classesKey(institutionId) });
-    },
+    onError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: feesKey(institutionId) }),
   });
 }
 
 /** FEE-02, or FEE-04 when a structure's `id` is given. */
 export function useSaveStructure(institutionId: string) {
+  const reread = useRereadChoices(institutionId);
   return useStructureWrite(
     institutionId,
     (input: { body: NewFeeStructure } | { id: string; change: FeeStructureChange }) =>
       'body' in input ? feesApi.add(input.body) : feesApi.change(input.id, input.change),
+    // The form stays open over its choices.
+    (error) => void reread(error),
   );
 }
 
-/** FEE-05. */
+/**
+ * FEE-05. The choices are not read again here: one of them gone would take the question and its words with it, so
+ * that waits until the question is closed.
+ */
 export function useDeleteStructure(institutionId: string) {
   return useStructureWrite(institutionId, (id: string) => feesApi.deactivate(id));
 }

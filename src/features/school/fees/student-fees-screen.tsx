@@ -62,7 +62,17 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
   useEffect(() => {
     if (lost) choose('');
   }, [lost, choose]);
+  const toast = useSchoolToast();
+  // Each held as it was asked about, and over the account rather than in it: a read may bring another account, or
+  // none, while the question is open or says why it was refused.
+  const [paying, setPaying] = useState<FeeAccount>();
+  const [leaving, setLeaving] = useState<FeeReceipt>();
   const [box, rescue] = useFocusIfLost<HTMLDivElement>();
+  const cancelled = (message: string) => {
+    setLeaving(undefined);
+    rescue();
+    toast(message);
+  };
 
   if (refused) return <EmptyState title={t('feesTabNotAuthorized')} />;
   const account = query.data?.account;
@@ -96,14 +106,41 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
             <Account
               key={account.id}
               account={account}
-              institutionId={student.institutionId}
-              canManage={canManage}
+              onPay={canManage ? () => setPaying(account) : undefined}
+              onCancel={canManage ? setLeaving : undefined}
             />
           ) : (
             <EmptyState title={t('feesTabNoStructureTitle')} description={t('feesTabNoStructureMessage')} />
           )}
         </>
       )}
+      {paying ? (
+        <PaymentDialog
+          account={paying}
+          institutionId={student.institutionId}
+          onRecorded={(number) => {
+            setPaying(undefined);
+            rescue();
+            toast(t('feesPaymentRecorded', { number }));
+          }}
+          onClose={() => {
+            setPaying(undefined);
+            rescue();
+          }}
+        />
+      ) : null}
+      {leaving ? (
+        <ReceiptCancelDialog
+          receipt={leaving}
+          institutionId={student.institutionId}
+          onCancelled={() => cancelled(t('feesCancelDone', { number: leaving.receiptNo }))}
+          onAlreadyCancelled={() => cancelled(t('feesCancelAlready'))}
+          onClose={() => {
+            setLeaving(undefined);
+            rescue();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -111,37 +148,26 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
 /** The summary, the instalments, the receipts and the full breakdown, in the app's order. */
 function Account({
   account,
-  institutionId,
-  canManage,
+  onPay,
+  onCancel,
 }: {
   account: FeeAccount;
-  institutionId: string;
-  /** An Owner or an Admin records payments and cancels receipts. */
-  canManage: boolean;
+  /** Both absent for someone who records no payment and cancels no receipt. */
+  onPay?: () => void;
+  onCancel?: (receipt: FeeReceipt) => void;
 }) {
   const t = useWords();
-  const toast = useSchoolToast();
   const link = useReceiptLink();
   const guarded = useGuardedWrite();
-  // Each held as it was asked about: a read may answer otherwise while the dialog is open.
-  const [paying, setPaying] = useState<FeeAccount>();
-  const [leaving, setLeaving] = useState<FeeReceipt>();
-  // The button that asked may go with what was done: the keyboard stays on the page.
-  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const download = (receipt: FeeReceipt) =>
     guarded<{ url: string }>(
       (settled) => link.mutate(receipt.id, settled),
       ({ url }) => openDownload(url),
     );
-  const cancelled = (message: string) => {
-    setLeaving(undefined);
-    rescue();
-    toast(message);
-  };
   return (
-    <div ref={box} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
-      {canManage && (toPaise(account.summary.balanceAmount) ?? 0n) > 0n ? (
-        <Button className="self-start" onClick={() => setPaying(account)}>
+    <>
+      {onPay && (toPaise(account.summary.balanceAmount) ?? 0n) > 0n ? (
+        <Button className="self-start" onClick={onPay}>
           {t('feesRecordPayment')}
         </Button>
       ) : null}
@@ -151,31 +177,10 @@ function Account({
         receipts={account.receipts}
         opening={link.isPending ? link.variables : undefined}
         onDownload={download}
-        onCancel={canManage ? setLeaving : undefined}
+        onCancel={onCancel}
         failure={link.error ? <WriteFailed error={link.error} words={STUDENT_FEE_ERRORS} /> : null}
       />
       <AccountBreakdown account={account} />
-      {paying ? (
-        <PaymentDialog
-          account={paying}
-          institutionId={institutionId}
-          onRecorded={(number) => {
-            setPaying(undefined);
-            rescue();
-            toast(t('feesPaymentRecorded', { number }));
-          }}
-          onClose={() => setPaying(undefined)}
-        />
-      ) : null}
-      {leaving ? (
-        <ReceiptCancelDialog
-          receipt={leaving}
-          institutionId={institutionId}
-          onCancelled={() => cancelled(t('feesCancelDone', { number: leaving.receiptNo }))}
-          onAlreadyCancelled={() => cancelled(t('feesCancelAlready'))}
-          onClose={() => setLeaving(undefined)}
-        />
-      ) : null}
-    </div>
+    </>
   );
 }
