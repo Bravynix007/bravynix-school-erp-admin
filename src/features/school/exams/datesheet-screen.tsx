@@ -109,25 +109,21 @@ function OfExam({
   const t = useWords();
   const exams = useExams(institutionId, yearId);
   const exam = exams.data?.find((one) => one.id === examId);
-  if (exam) {
-    return (
-      <>
-        <Heading exam={exam} />
-        <Papers exam={exam} />
-      </>
-    );
-  }
+  // The keyboard stays on the page when the exam is taken out, with whatever was open over it.
+  const [page] = useFocusWhenGone<HTMLDivElement>(exam !== undefined);
   return (
-    <>
-      <Heading />
-      {exams.isPending ? (
+    <div ref={page} tabIndex={-1} className="rounded-md">
+      <Heading exam={exam} />
+      {exam ? (
+        <Papers exam={exam} />
+      ) : exams.isPending ? (
         <CardsSkeleton />
       ) : exams.data ? (
         <EmptyState title={t('errorExamNotFound')} />
       ) : (
         <ReadFailed error={exams.error} words={EXAM_ERRORS} onRetry={() => void exams.refetch()} />
       )}
-    </>
+    </div>
   );
 }
 
