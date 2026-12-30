@@ -158,8 +158,8 @@ export function MarksForm({
     onReadAgain();
   };
 
+  // Their buttons take no press while anything is on its way.
   const ask = (what: MarksStep['step']) => {
-    if (busy) return;
     forget();
     setAsking(what);
   };
