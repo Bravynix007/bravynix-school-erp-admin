@@ -7,6 +7,8 @@ export const studentAttendanceHref = (id: string) => `/school/students/attendanc
 
 export const studentResultsHref = (id: string) => `/school/students/results?id=${id}` as Route;
 
+export const studentFeesHref = (id: string) => `/school/students/fees?id=${id}` as Route;
+
 export const newStudentHref = (institutionId: string, listQuery: string) =>
   fromList('/school/students/new', institutionId, listQuery);
 
