@@ -8,6 +8,7 @@ import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ReadFailed } from '../read-failed';
 import { RefreshFailed } from '../refresh-failed';
+import { FeeTotals } from '../fee-totals';
 import { AdminTiles } from './admin-tiles';
 import { Banners } from './banners';
 import { ChildAttendanceCard } from './child-attendance';
@@ -15,7 +16,6 @@ import { ClassAttendanceCard } from './class-attendance';
 import { DiaryCard } from './diary-card';
 import { EnquiriesCard } from './enquiries-card';
 import { EventsCard } from './events-card';
-import { FeesCard } from './fees-card';
 import { HomeHeader } from './home-header';
 import { MarksCard, ResultsCard } from './results-cards';
 import { TeacherTiles } from './teacher-tiles';
@@ -106,7 +106,16 @@ function Cards({ cards, childName }: { cards: HomeCards; childName?: string }) {
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
           {cards.weekAttendance ? <WeekAttendanceCard attendance={cards.weekAttendance} /> : null}
-          {cards.feesSnapshot ? <FeesCard fees={cards.feesSnapshot} /> : null}
+          {cards.feesSnapshot ? (
+            <FeeTotals
+              collected={cards.feesSnapshot.collected}
+              pending={cards.feesSnapshot.pending}
+              total={cards.feesSnapshot.total}
+              percent={cards.feesSnapshot.collectedPercent}
+              collectedLabel={t('homeFeesCollected')}
+              pendingLabel={t('homeFeesDues')}
+            />
+          ) : null}
           {cards.actionRequired ? (
             <EnquiriesCard
               title={t('homeActionRequired')}

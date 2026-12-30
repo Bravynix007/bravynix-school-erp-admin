@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { ApiError } from '@/lib/api/api-error';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords, type WordKey } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
@@ -104,6 +105,8 @@ function Frame({
   const refused = query.error instanceof ApiError && query.error.code in errors;
   const student = refused ? undefined : query.data;
   const name = student ? fullName(student) : t('studentProfileTitle');
+  // What Try again reads takes its button away with it.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   return (
     <>
       <PageHeader
@@ -120,13 +123,15 @@ function Frame({
           />
         }
       />
-      {student ? (
-        <div className="flex max-w-xl flex-col gap-4">{children(student)}</div>
-      ) : query.isError ? (
-        <ReadFailed error={query.error} words={errors} onRetry={() => void query.refetch()} />
-      ) : (
-        <CardsSkeleton />
-      )}
+      <div ref={box} tabIndex={-1} className="rounded-md">
+        {student ? (
+          <div className="flex max-w-xl flex-col gap-4">{children(student)}</div>
+        ) : query.isError ? (
+          <ReadFailed error={query.error} words={errors} onRetry={() => void query.refetch().then(rescue)} />
+        ) : (
+          <CardsSkeleton />
+        )}
+      </div>
     </>
   );
 }

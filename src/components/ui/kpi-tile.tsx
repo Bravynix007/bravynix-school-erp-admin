@@ -31,7 +31,8 @@ export function KpiTile({
       <p
         title={exact}
         className={cn(
-          'mt-2 font-semibold text-ink tabular',
+          // An amount too long for a narrow phone takes a second line rather than widening the page.
+          'mt-2 font-semibold wrap-anywhere text-ink tabular',
           unavailable ? 'text-h2 text-ink-secondary' : 'text-display tracking-[-0.01em]',
         )}
       >
@@ -46,7 +47,7 @@ export function KpiTile({
           value
         )}
       </p>
-      {caption ? <p className="mt-1 text-caption text-ink-secondary">{caption}</p> : null}
+      {caption ? <p className="mt-1 text-caption wrap-anywhere text-ink-secondary">{caption}</p> : null}
     </>
   );
   const box = 'block rounded-lg border border-line bg-surface p-5';
