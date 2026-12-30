@@ -369,20 +369,16 @@ describe('Add Fees, at its edges', () => {
 });
 
 describe('Edit Fees', () => {
-  it('opens each structure with its own figures', async () => {
-    api.structure.mockImplementation((id: string) =>
-      Promise.resolve({
-        ...stored,
-        id,
-        categories: [{ ...stored.categories[0]!, categoryName: `Fees of ${id}` }],
-      }),
-    );
+  it('never shows one structure’s figures for another, not even when that one cannot be read', async () => {
     const client = newClient();
     const first = show('edit', 'institution=i1&id=fs1', client);
-    await waitFor(() => expect(nameOf(1)).toHaveValue('Fees of fs1'));
+    await waitFor(() => expect(nameOf(1)).toHaveValue('Tuition'));
     first.unmount();
+    api.structure.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
     show('edit', 'institution=i1&id=fs2', client);
-    await waitFor(() => expect(nameOf(1)).toHaveValue('Fees of fs2'));
+    expect(await screen.findByRole('button', { name: inEnglish('retry') })).toBeInTheDocument();
+    expect(api.structure).toHaveBeenLastCalledWith('fs2');
+    expect(screen.queryByDisplayValue('Tuition')).not.toBeInTheDocument();
   });
 
   it('keeps the keyboard on the page when the choices are read on Try again', async () => {
@@ -431,6 +427,8 @@ describe('Edit Fees', () => {
     await save();
     const dialog = await screen.findByRole('dialog', { name: inEnglish('feesConfirmPaidTitle') });
     expect(within(dialog).getByText(inEnglish('feesConfirmPaidMessage', { count: 4 }))).toBeInTheDocument();
+    // The question is all there is to say of that refusal.
+    expect(screen.queryByText('refused')).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: inEnglish('feesConfirmPaidSave') }));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     expect(api.change).toHaveBeenLastCalledWith(
@@ -454,6 +452,24 @@ describe('Edit Fees', () => {
     expect(
       await screen.findByRole('dialog', { name: inEnglish('feesConfirmPaidTitle') }),
     ).toBeInTheDocument();
+  });
+
+  it('sends the version the form started from, whatever has been read since', async () => {
+    api.change.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await edit();
+    api.structure.mockResolvedValue({ ...stored, version: 4 });
+    await save();
+    await waitFor(() => expect(api.structure).toHaveBeenCalledTimes(2));
+    await save();
+    await waitFor(() => expect(api.change).toHaveBeenCalledTimes(2));
+    expect(api.change.mock.calls[1]![1]).toMatchObject({ version: 3 });
+  });
+
+  it('leads back to the list without the structure it was of', async () => {
+    show('edit', 'institution=i1&id=fs1&class=c5');
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    const back = screen.getByRole('link', { name: inEnglish('cancel') });
+    expect(back).toHaveAttribute('href', '/school/fees?class=c5');
   });
 
   it('reads the structure again when someone else saved first', async () => {

@@ -40,7 +40,13 @@ import {
   type FeeStudent,
   type PaymentStatus,
 } from './types';
-import { useApplyingStructure, useDeleteStructure, useFeeStudents, useFeeSummary } from './use-fees';
+import {
+  useApplyingStructure,
+  useDeleteStructure,
+  useFeeStudents,
+  useFeeSummary,
+  useRereadChoices,
+} from './use-fees';
 
 /**
  * School setup → Manage Fees (PRD 8.1; FEE-01, FEE-05, FEE-06), for Owners and Institution Admins: the fees structure
@@ -85,6 +91,7 @@ function Fees({ institutionId }: { institutionId: string }) {
   const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const years = useAcademicYears(institutionId);
   const options = useSectionOptions(institutionId);
+  const reread = useRereadChoices(institutionId);
   const scope: FeeScope = {
     institutionId,
     academicYearId: offered(yearChosen, years.data),
@@ -161,6 +168,8 @@ function Fees({ institutionId }: { institutionId: string }) {
         <OfClass
           key={`${scope.academicYearId} ${scope.classId} ${scope.sectionId}`}
           scope={scope}
+          // A year, class or section found gone leaves the filters only now, and may take this part with it.
+          onDeleteDropped={(error) => void reread(error).then(rescue)}
           tab={tab}
           onTab={(value) => {
             setTab(value);
@@ -186,12 +195,15 @@ const STATUS_TABS: { value: string; word: WordKey; status?: PaymentStatus }[] = 
 
 function OfClass({
   scope,
+  onDeleteDropped,
   tab,
   onTab,
   controls,
   listQuery,
 }: {
   scope: FeeScope;
+  /** The question of a delete was closed without one, with what was refused of it, if anything was. */
+  onDeleteDropped: (error: unknown) => void;
   /** The payment status the list is narrowed to, as in the address. */
   tab: string;
   onTab: (value: string) => void;
@@ -314,6 +326,7 @@ function OfClass({
           onCancel={() => {
             setLeaving(undefined);
             rescue();
+            onDeleteDropped(remove.error);
           }}
           onConfirm={() =>
             attempt(

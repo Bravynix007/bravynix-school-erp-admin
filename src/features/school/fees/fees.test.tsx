@@ -396,6 +396,110 @@ describe('the filters of Manage Fees', () => {
   });
 });
 
+const confirmDelete = () =>
+  userEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: inEnglish('feesDeleteConfirm') }),
+  );
+
+describe('a delete refused because a choice is gone', () => {
+  const thisYear = {
+    id: 'y1',
+    name: '2026-2027',
+    startDate: '2026-06-01',
+    endDate: '2027-03-31',
+    isCurrent: true,
+  };
+  const closing = {
+    id: 'y2',
+    name: '2027-2028',
+    startDate: '2027-06-01',
+    endDate: '2028-03-31',
+    isCurrent: false,
+  };
+
+  it.each([
+    [422, 'REFERENCE_INACTIVE', 'errorReferenceInactive'],
+    [404, 'NOT_FOUND', 'errorFeeNotFound'],
+  ] as const)(
+    'keeps the question and says why (%i), and reads the choices once it is closed',
+    async (status, code, word) => {
+      years.list.mockResolvedValue([thisYear, closing]);
+      api.deactivate.mockRejectedValue(refused(status, code));
+      show('class=c5&year=y2');
+      await card();
+      await press(inEnglish('feesDelete'));
+      years.list.mockResolvedValue([thisYear]);
+      await confirmDelete();
+      const dialog = within(screen.getByRole('dialog'));
+      expect(await dialog.findByText(inEnglish(word))).toBeInTheDocument();
+      expect(years.list).toHaveBeenCalledTimes(1);
+      await userEvent.click(dialog.getByRole('button', { name: inEnglish('cancel') }));
+      // The year that is gone leaves the filters, for the current one.
+      await waitFor(() => expect(filter('feesFilterYear')).toHaveValue(''));
+      await card();
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    },
+  );
+
+  it('reads no choices again after any other refusal', async () => {
+    api.deactivate.mockRejectedValue(refused(409, 'FEE_STRUCTURE_IN_USE'));
+    show();
+    await card();
+    await press(inEnglish('feesDelete'));
+    await confirmDelete();
+    await within(screen.getByRole('dialog')).findByText(inEnglish('errorFeeStructureInUse'));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: inEnglish('cancel') }),
+    );
+    expect(years.list).toHaveBeenCalledTimes(1);
+    expect(classes.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes the structure it asked about, whatever has been read since', async () => {
+    const client = newClient();
+    show('class=c5', client);
+    await card();
+    await press(inEnglish('feesDelete'));
+    api.applying.mockResolvedValue(structure({ id: 'fs-other' }));
+    await act(() => client.invalidateQueries({ queryKey: feesKey('i1') }));
+    await confirmDelete();
+    await waitFor(() => expect(api.deactivate).toHaveBeenCalled());
+    expect(api.deactivate).toHaveBeenCalledWith('fs1');
+  });
+
+  it('keeps the keyboard on the page once a structure is deleted', async () => {
+    show();
+    await card();
+    await press(inEnglish('feesDelete'));
+    api.applying.mockResolvedValue(null);
+    await confirmDelete();
+    expect(await screen.findByText(inEnglish('feesNoStructureTitle'))).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it('says what was paid on a row that is fully paid', async () => {
+    api.summary.mockResolvedValue({
+      summary,
+      students: {
+        items: [
+          student({
+            account: {
+              paidAmount: '40000.00',
+              balanceAmount: '0.00',
+              paymentStatus: 3,
+            },
+          }),
+        ],
+        meta: { page: 1, limit: 20, totalItems: 1 },
+      },
+    });
+    show();
+    expect(
+      await screen.findByText(inEnglish('feesStudentPaid', { amount: formatMoney('40000.00') })),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('the reads of Manage Fees', () => {
   it('says the share collected and what was paid', async () => {
     show();
@@ -482,6 +586,17 @@ describe('the fees requests', () => {
     await fees.applying(scope);
     expect(data).toHaveBeenCalledWith('fee-structures', {
       query: { institutionId: 'i1', classId: 'c5', academicYearId: undefined, sectionId: undefined },
+    });
+  });
+
+  it('asks of a section when one is chosen', async () => {
+    const { api: fees, data, request } = client();
+    const ofSection = { ...scope, academicYearId: 'y1', sectionId: 's1' };
+    await fees.applying(ofSection);
+    expect(data).toHaveBeenCalledWith('fee-structures', { query: ofSection });
+    await fees.summary({ ...ofSection, page: 1, limit: 20 });
+    expect(request).toHaveBeenCalledWith('fees/summary', {
+      query: expect.objectContaining({ academicYearId: 'y1', sectionId: 's1' }),
     });
   });
 
