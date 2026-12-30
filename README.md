@@ -10,11 +10,13 @@ The BravyNix School ERP **website**: the **Super Admin console** and the schools
   the role chooser, Home, Notifications, Profile and Institutions (list, details, logo, and for Owners add, edit and
   deactivate), Academic years, Period timings, Subjects, Grade bands, Fee receipt, Classes with their sections,
   Students (list, profile, add, edit, promote and upload from a file), Teachers / Staff (list, profile, add, edit,
-  documents, subjects, other Institutions, class teacher and teaching), for teachers My students with their stars and
-  My details, and of the daily work the attendance register, a student's attendance calendar, the Diary, the
-  Timetable (a teacher's own week, and the week of a section for those who arrange it) and Events and holidays
-  (for Owners and Institution Admins: add, edit and delete, and for Owners move between the Society and an
-  Institution), and for every role My Notes and My Checklists.
+  documents, subjects, other Institutions, class teacher and teaching), for teachers My students with their stars
+  and exam results, My details and their exam papers with the marks of each, for Owners and Institution Admins
+  Exams (names, datesheets, and results to publish or withdraw), a student's exam results, the marks sheets to
+  verify, lock or cancel (and for Owners to unlock), and of the daily work the attendance register, a student's
+  attendance calendar, the Diary, the Timetable (a teacher's own week, and the week of a section for those who
+  arrange it) and Events and holidays (for Owners and Institution Admins: add, edit and delete, and for Owners move
+  between the Society and an Institution), and for every role My Notes and My Checklists.
 
 One sign-in page serves everyone: email and a 6-digit code, and for a Super Admin the authenticator code too.
 

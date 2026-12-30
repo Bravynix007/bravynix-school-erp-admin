@@ -8,7 +8,9 @@ import {
   IconChalkboard,
   IconChartBar,
   IconReceipt,
+  IconRosetteDiscountCheck,
   IconClock,
+  IconFileCertificate,
   IconHome,
   IconListCheck,
   IconNote,
@@ -47,11 +49,20 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       { label: t('classroomTitle'), href: '/school/my-students', icon: IconUsers },
       // A teacher's own week. An Owner or an Admin opens a section's, under its class.
       { label: t('timetableTitle'), href: '/school/timetable', icon: IconCalendarWeek },
+      // The papers a teacher marks and invigilates.
+      { label: t('examsTitle'), href: '/school/exam-schedule', icon: IconFileCertificate },
       ...daily,
       ...own,
     );
   } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
-    everyone.splice(1, 0, ...daily, ...own);
+    everyone.splice(
+      1,
+      0,
+      ...daily,
+      // An Owner or an Admin checks and locks the marks teachers have submitted.
+      { label: t('marksVerifyTitle'), href: '/school/marks-verify', icon: IconRosetteDiscountCheck },
+      ...own,
+    );
   } else {
     everyone.splice(1, 0, ...own);
   }
@@ -66,6 +77,7 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
         { label: t('subjectsTitle'), href: '/school/subjects', icon: IconBook },
         { label: t('gradeBandsTitle'), href: '/school/grade-bands', icon: IconChartBar },
         { label: t('feeReceiptTitle'), href: '/school/fee-receipt', icon: IconReceipt },
+        { label: t('examsTitle'), href: '/school/exams', icon: IconFileCertificate },
         { label: t('classesTitle'), href: '/school/classes', icon: IconChalkboard },
         { label: t('staffTitle'), href: '/school/staff', icon: IconUsersGroup },
         { label: t('studentsTitle'), href: '/school/students', icon: IconUsers },

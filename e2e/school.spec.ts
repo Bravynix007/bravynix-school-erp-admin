@@ -67,6 +67,68 @@ const YEARS = [
     version: 3,
   },
 ];
+/** Exams of the current year: one with a name as long as it may be and nowhere to break it, its datesheet out. */
+const EXAMS = [
+  {
+    id: 'x1',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    name: 'Halfyearlyexamination'.repeat(5).slice(0, 100),
+    examType: 5,
+    startDate: '2026-10-05',
+    endDate: '2026-10-14',
+    datesheetPublishedAt: '2026-09-01T04:30:00.000Z',
+    version: 2,
+  },
+  {
+    id: 'x2',
+    institutionId: 'i1',
+    academicYearId: 'y26',
+    name: 'Unit test 1',
+    examType: 1,
+    startDate: '2026-07-20',
+    endDate: '2026-07-22',
+    datesheetPublishedAt: null,
+    version: 1,
+  },
+];
+/** A paper with every text as long as it may be, and one that says the least. */
+const PAPERS = [
+  {
+    id: 'pp1',
+    examId: 'x2',
+    sectionId: 's1',
+    sectionName: 'Saraswathi'.repeat(3),
+    className: 'Vivekananda'.repeat(6).slice(0, 60),
+    subject: { id: 'm', name: 'Mathematics'.repeat(10).slice(0, 100) },
+    examDate: '2026-07-20',
+    startTime: '10:00',
+    endTime: '12:30',
+    roomName: 'Examinationhall'.repeat(4).slice(0, 50),
+    maxMarks: 1000,
+    passingMarks: 1000,
+    subjectTeacher: { id: 'm1', displayName: 'Venkatanarasimha'.repeat(3) },
+    invigilator: { id: 'm1', displayName: 'Venkatanarasimha'.repeat(3) },
+    version: 1,
+  },
+  {
+    id: 'pp2',
+    examId: 'x2',
+    sectionId: 's6',
+    sectionName: 'A',
+    className: 'Class 6',
+    subject: { id: 'd', name: 'Drawing' },
+    examDate: '2026-07-21',
+    startTime: '10:00',
+    endTime: '11:00',
+    roomName: null,
+    maxMarks: 50,
+    passingMarks: 18,
+    subjectTeacher: null,
+    invigilator: null,
+    version: 2,
+  },
+];
 const PERIODS = [
   {
     id: 'p1',
@@ -531,6 +593,116 @@ const ROSTER = {
   })),
 };
 
+/** A teacher's papers: the longest of them to mark and invigilate, and one only to invigilate. */
+const MY_PAPERS = [
+  { ...PAPERS[0]!, exam: { id: 'x2', name: EXAMS[1]!.name }, duties: ['subjectTeacher', 'invigilator'] },
+  { ...PAPERS[1]!, exam: { id: 'x2', name: EXAMS[1]!.name }, duties: ['invigilator'] },
+];
+
+/** The marks sheet of a paper: the roll of a register, with marks, an Absent and students still to be marked. */
+const marksSheet = (paperId: string, sheetStatus: number) => ({
+  sheet: {
+    id: `ms-${paperId}`,
+    version: 2,
+    sheetStatus,
+    lockedBy: sheetStatus === 3 ? { displayName: 'Chandrashekharaiah'.repeat(3) } : null,
+  },
+  paper: { id: paperId, examId: 'x2', sectionId: 's1', maxMarks: 1000, passingMarks: 350 },
+  roster: ROSTER.students,
+  lines: [
+    { studentEnrolmentId: 'e1', isAbsent: false, obtainedMarks: 999.75, remarks: null },
+    { studentEnrolmentId: 'e2', isAbsent: true, obtainedMarks: null, remarks: null },
+  ],
+});
+
+/** Two sheets to check, one with the longest names there may be. */
+const SHEETS = ['pp1', 'pp2'].map((paperId, index) => ({
+  id: `ms-${paperId}`,
+  institutionId: 'i1',
+  sheetStatus: 2,
+  exam: { id: 'x2', name: index ? 'Unit test 1' : 'Halfyearlyexamination'.repeat(4) },
+  paper: {
+    id: paperId,
+    subject: PAPERS[index]!.subject,
+    sectionName: PAPERS[index]!.sectionName,
+    className: PAPERS[index]!.className,
+    examDate: PAPERS[index]!.examDate,
+  },
+  enteredBy: { displayName: 'Venkatanarasimha'.repeat(3) },
+  submittedAt: '2026-07-22T04:30:00.000Z',
+  submittedBy: { displayName: 'Venkatanarasimha'.repeat(3) },
+  studentCount: 40,
+  absentCount: 2,
+}));
+
+/** A section's results: its two papers, and a roll with a student who has marks and ones who have none. */
+const RESULTS = {
+  papers: PAPERS.map(({ id, subject, maxMarks }, index) => ({
+    id,
+    subject,
+    maxMarks,
+    sheetStatus: index ? null : 2,
+  })),
+  students: ROSTER.students.map(({ studentId, rollNumber, firstName, lastName, photoFileId }, index) => ({
+    studentId,
+    rollNumber,
+    firstName,
+    lastName,
+    photoFileId,
+    totalObtained: index < 2 ? 999.75 : 0,
+    totalMax: index < 2 ? 1000 : 0,
+    percentage: index < 2 ? 99.98 : null,
+    gradeName: index < 2 ? 'Outstanding'.repeat(4) : null,
+    isPassed: index < 2 ? index === 0 : null,
+    marks: index < 2 ? [{ examPaperId: 'pp1', isAbsent: false, obtainedMarks: 999.75 }] : [],
+  })),
+};
+
+/** What publishing that section would publish: one paper not verified, one not started, and no grade bands. */
+const PREVIEW = {
+  totalStudents: 2,
+  passedStudents: 1,
+  classAveragePercentage: 99.98,
+  publication: null,
+  blockers: [
+    {
+      code: 'SHEETS_NOT_LOCKED',
+      papers: PAPERS.map(({ id, subject }, index) => ({
+        examPaperId: id,
+        subject,
+        sheetStatus: index ? null : 2,
+      })),
+    },
+    { code: 'NO_GRADE_BANDS' },
+  ],
+};
+
+/** A student's year: a published result with the longest names, and one only the school sees. */
+const STUDENT_RESULTS = {
+  studentId: 'st1',
+  academicYearId: 'y26',
+  years: [{ id: 'y26', name: '2026-2027', isCurrent: true }],
+  results: [false, true].map((published, index) => ({
+    exam: { id: EXAMS[index]!.id, name: EXAMS[index]!.name, examType: EXAMS[index]!.examType },
+    publishedAt: published ? '2026-08-01T04:30:00.000Z' : null,
+    totalObtained: 999.75,
+    totalMax: 1050,
+    percentage: 95.21,
+    gradeName: 'Outstanding'.repeat(4),
+    isPassed: true,
+    subjects: [
+      {
+        subject: PAPERS[0]!.subject.name,
+        maxMarks: 1000,
+        obtainedMarks: 999.75,
+        isAbsent: false,
+        verifiedBy: 'Chandrashekharaiah'.repeat(3),
+      },
+      { subject: 'Drawing', maxMarks: 50, obtainedMarks: null, isAbsent: true, verifiedBy: null },
+    ],
+  })),
+};
+
 /** October 2026 of a student: a day of each kind, and a holiday with a long name. */
 const OCTOBER = {
   month: '2026-10',
@@ -668,6 +840,15 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'timetable/entries?*', () => envelope(TIMETABLE));
   await mockApi(page, 'subjects', () => envelope(SUBJECTS));
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
+  await mockApi(page, 'exams?*', () => envelope(EXAMS));
+  await mockApi(page, 'exams/x2/papers', () => envelope(PAPERS));
+  await mockApi(page, 'exam-papers?*', () => envelope(MY_PAPERS));
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(marksSheet('pp1', 2)));
+  await mockApi(page, 'exam-papers/pp2/marks-sheet', () => envelope(marksSheet('pp2', 3)));
+  await mockApi(page, 'marks-sheets?*', () => envelope(SHEETS));
+  await mockApi(page, 'exams/x2/results?*', () => envelope(RESULTS));
+  await mockApi(page, 'students/st1/results', () => envelope(STUDENT_RESULTS));
+  await mockApi(page, 'exams/x2/results/preview?*', () => envelope(PREVIEW));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1229,6 +1410,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Attendance',
     'Diary',
     'Events',
+    'Marks to verify',
     'My Notes',
     'My Checklists',
     'Notifications',
@@ -1239,6 +1421,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Subjects',
     'Grade bands',
     'Fee receipt',
+    'Exams',
     'Classes',
     'Teachers / Staff',
     'Students',
@@ -1305,12 +1488,23 @@ const SCHOOL_PAGES = {
     'classes/sections?institution=i1&class=c11',
     'classes/timetable?institution=i1&class=c11&section=s1',
   ],
+  // A list of their own, so that no list takes longer than a test may.
+  exams: [
+    'exams',
+    'exams/datesheet?institution=i1&year=y26&exam=x2',
+    'exams/results?institution=i1&year=y26&exam=x2&section=s1',
+    'marks-verify',
+    // An Owner's view of a sheet to verify, and of a locked one.
+    'exam-schedule/marks?institution=i1&year=y26&exam=x2&paper=pp1',
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp2',
+  ],
   students: [
     'students',
     // The longest class and section chosen, in the lists and in the chips that say what is applied.
     'students?class=c11&section=s1',
     'students/view/?id=st1',
     'students/attendance/?id=st1&month=2026-10',
+    'students/results/?id=st1',
     'students/new?institution=i1',
     'students/import?institution=i1',
     'students/edit/?id=st1',
@@ -1326,8 +1520,13 @@ const SCHOOL_PAGES = {
     'my-students',
     'my-students/view/?id=st1',
     'my-students/attendance/?id=st1&month=2026-10',
+    'my-students/results/?id=st1',
     'my-details',
     'timetable',
+    'exam-schedule',
+    // A sheet that can still be changed, and a Locked one with who verified it.
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp1',
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp2',
   ],
   daily: [
     'attendance',
@@ -1412,6 +1611,29 @@ for (const [width, height] of [
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
+          // Exams and a datesheet are measured with their rows.
+          if (path === 'exams' || path.startsWith('exams/datesheet')) {
+            await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+          }
+          // A teacher's papers are measured with their days, and a marks sheet with its roll.
+          if (path === 'exam-schedule') {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
+          if (path.startsWith('exam-schedule/marks')) {
+            await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(5);
+          }
+          // A student's results are measured with their cards.
+          if (path.includes('students/results')) {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
+          // Results are measured with their students.
+          if (path.startsWith('exams/results')) {
+            await expect(page.getByRole('main').locator('a[href*="/students/view"]')).toHaveCount(5);
+          }
+          // Sheets to verify are measured with their cards.
+          if (path === 'marks-verify') {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
             await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
@@ -1469,7 +1691,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(17);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(19);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -1937,6 +2159,447 @@ test('an Admin adds a grade band after being told what is wrong, and deactivates
   ]);
 });
 
+test('an Admin adds an exam, renames it and deactivates it', async ({ page }) => {
+  // What a phone on its side shows: the dialog has to scroll.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let exams: typeof EXAMS = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'exams?*', () => envelope(exams));
+  await mockApi(page, 'exams', (route) => {
+    record(route.request());
+    exams = [EXAMS[1]!];
+    return envelope(EXAMS[1]);
+  });
+  await mockApi(page, 'exams/x2', (route) => {
+    record(route.request());
+    exams = route.request().method() === 'DELETE' ? [] : [{ ...EXAMS[1]!, name: 'Unit test one' }];
+    return envelope(exams[0] ?? null);
+  });
+
+  await page.goto('/school/exams/');
+  await expect(page).toHaveTitle('Exams · Bravynix ERP');
+  await expect(page.getByText('No exams yet')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Academic year' })).toHaveValue('y26');
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add exam' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: /^Exam name/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('This field is required.')).toHaveCount(4);
+  await expect(dialog.getByRole('textbox', { name: /^Exam name/ })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.type('Unit test 1');
+  await dialog.getByRole('combobox', { name: /^Kind of exam/ }).selectOption('1');
+  await dialog.getByLabel(/^First day/).fill('2026-07-20');
+  await dialog.getByLabel(/^Last day/).fill('2026-07-22');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Exam saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: '20-07-2026 to 22-07-2026' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByRole('textbox', { name: /^Exam name/ }).fill('Unit test one');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: 'Unit test one' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Deactivate' }).click();
+  await dialog.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByText('Exam deactivated')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add exam' })).toBeFocused();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/exams',
+      method: 'POST',
+      body: {
+        institutionId: 'i1',
+        academicYearId: 'y26',
+        name: 'Unit test 1',
+        examType: 1,
+        startDate: '2026-07-20',
+        endDate: '2026-07-22',
+      },
+    },
+    {
+      url: '/v1/exams/x2',
+      method: 'PATCH',
+      body: {
+        version: 1,
+        name: 'Unit test one',
+        examType: 1,
+        startDate: '2026-07-20',
+        endDate: '2026-07-22',
+      },
+    },
+    { url: '/v1/exams/x2', method: 'DELETE', body: null },
+  ]);
+});
+
+test('an Admin makes a datesheet and publishes it', async ({ page }) => {
+  // What a phone on its side shows: the dialog has to scroll.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  let exam: (typeof EXAMS)[number] = EXAMS[1]!;
+  let papers: Record<string, unknown>[] = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      method: request.method(),
+      body: request.postDataJSON(),
+    });
+  await mockApi(page, 'exams?*', () => envelope([exam]));
+  await mockApi(page, 'exams/x2/papers', (route) => {
+    if (route.request().method() === 'GET') return envelope(papers);
+    record(route.request());
+    papers = [PAPERS[1]!];
+    return envelope(PAPERS[1]);
+  });
+  await mockApi(page, 'exam-papers/pp2', (route) => {
+    record(route.request());
+    papers = route.request().method() === 'DELETE' ? [] : [{ ...PAPERS[1]!, roomName: 'Art room' }];
+    return envelope(papers[0] ?? null);
+  });
+  await mockApi(page, 'exams/x2/datesheet/publish', (route) => {
+    record(route.request());
+    exam = { ...exam, datesheetPublishedAt: '2026-07-01T04:30:00.000Z' };
+    return envelope(exam);
+  });
+
+  await page.goto('/school/exams/');
+  await page.getByRole('link', { name: 'Datesheet' }).click();
+  await expect(page).toHaveTitle('Datesheet · Bravynix ERP');
+  await expect(page.getByText('No papers yet')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Add paper' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('combobox', { name: /^Section/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByText('This field is required.')).toHaveCount(5);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('combobox', { name: /^Section/ }).selectOption('s6');
+  await dialog.getByRole('combobox', { name: /^Subject(?! teacher)/ }).selectOption('d');
+  await dialog.getByLabel(/^Day/).fill('2026-07-21');
+  await dialog.getByLabel(/^Starts/).fill('10:00');
+  await dialog.getByLabel(/^Ends/).fill('11:00');
+  await dialog.getByRole('textbox', { name: /^Maximum marks/ }).fill('50');
+  await dialog.getByRole('textbox', { name: /^Passing marks/ }).fill('18');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Paper saved')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Tuesday, 21-07-2026' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  // Which paper it is stays in sight, and the keyboard is on the first field that can be changed.
+  await expect(dialog.getByText('Drawing')).toBeVisible();
+  await expect(dialog.getByLabel(/^Day/)).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('textbox', { name: /^Room/ }).fill('Art room');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Room: Art room')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Publish datesheet' }).click();
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Publish datesheet' }).click();
+  await expect(page.getByRole('button', { name: 'Publish datesheet' })).toHaveCount(0);
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('No papers yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add paper' })).toBeFocused();
+
+  const details = {
+    examDate: '2026-07-21',
+    startTime: '10:00',
+    endTime: '11:00',
+    maxMarks: 50,
+    passingMarks: 18,
+    roomName: null,
+    subjectTeacherStaffMemberId: null,
+    invigilatorStaffMemberId: null,
+  };
+  expect(sent).toEqual([
+    { url: '/v1/exams/x2/papers', method: 'POST', body: { sectionId: 's6', subjectId: 'd', ...details } },
+    { url: '/v1/exam-papers/pp2', method: 'PATCH', body: { version: 2, ...details, roomName: 'Art room' } },
+    { url: '/v1/exams/x2/datesheet/publish', method: 'POST', body: null },
+    { url: '/v1/exam-papers/pp2', method: 'DELETE', body: null },
+  ]);
+});
+
+test('on a 320 px phone the word Absent stays whole in every language', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // The label of the first tick: one line of it is under 30 px high.
+  const word = page.getByRole('main').locator('input[type="checkbox"] ~ div label').first();
+  for (const language of ['en', 'hi', 'kn', 'te']) {
+    await page.getByRole('banner').getByRole('combobox').selectOption(language);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    expect((await word.boundingBox())!.height, language).toBeLessThan(30);
+    expect(await overflow(page), language).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a teacher enters the marks of a paper with the keyboard and submits them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  let held: ReturnType<typeof marksSheet> | object = { ...marksSheet('pp1', 1), sheet: null, lines: [] };
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const record = (route: Route) =>
+    sent.push({
+      url: new URL(route.request().url()).pathname,
+      method: route.request().method(),
+      body: route.request().postDataJSON() as unknown,
+    });
+  await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', (route) => {
+    if (route.request().method() === 'PUT') {
+      record(route);
+      const { lines } = route.request().postDataJSON() as { lines: object[] };
+      held = { ...marksSheet('pp1', 1), lines };
+    }
+    return envelope(held);
+  });
+  await mockApi(page, 'marks-sheets/ms-pp1/submit', (route) => {
+    if (route.request().method() === 'POST') {
+      record(route);
+      held = { ...marksSheet('pp1', 2), lines: (held as { lines: object[] }).lines };
+    }
+    return envelope(held);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Exams' }).click();
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Enter marks' }).click();
+  await expect(main.getByText('Not started')).toBeVisible();
+
+  const boxes = main.getByRole('textbox', { name: 'Marks' });
+  await boxes.first().focus();
+  await page.keyboard.type('912.5');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('800');
+  // Tab to this student's Absent, then on past the next name to their box.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(boxes.nth(2)).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(boxes.nth(3)).toBeFocused();
+  await page.keyboard.type('700');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('650');
+  // Past the last box is the save: a press too many does not submit.
+  await page.keyboard.press('Enter');
+  await expect(main.getByRole('button', { name: 'Save draft' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(main.getByRole('button', { name: 'Submit' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(main.getByText('Submitted', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  const marked = (id: string, marks: number | null) => ({
+    studentEnrolmentId: id,
+    isAbsent: marks === null,
+    obtainedMarks: marks,
+    remarks: null,
+  });
+  expect(sent).toEqual([
+    {
+      url: '/v1/exam-papers/pp1/marks-sheet',
+      method: 'PUT',
+      body: {
+        lines: [
+          marked('e1', 912.5),
+          marked('e2', 800),
+          marked('e3', null),
+          marked('e4', 700),
+          marked('e5', 650),
+        ],
+      },
+    },
+    { url: '/v1/marks-sheets/ms-pp1/submit', method: 'POST', body: { version: 2 } },
+  ]);
+});
+
+test('an Admin corrects a student’s marks, publishes a result and withdraws it', async ({ page }) => {
+  // What a phone on its side shows: the dialogs have to fit.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const record = (route: Route) =>
+    sent.push({
+      url: new URL(route.request().url()).pathname,
+      method: route.request().method(),
+      body: route.request().postDataJSON(),
+    });
+  let preview: object = { ...PREVIEW, blockers: [] };
+  await page.unroute('http://localhost:3000/v1/exams/x2/results/preview?*');
+  await mockApi(page, 'exams/x2/results/preview?*', () => envelope(preview));
+  await mockApi(page, 'exams/x2/students/st1/marks', (route) => {
+    record(route);
+    return envelope({});
+  });
+  await mockApi(page, 'exams/x2/publications', (route) => {
+    record(route);
+    preview = { ...PREVIEW, publication: { id: 'pub1', publishedAt: '2026-08-01T04:30:00.000Z' } };
+    return envelope({});
+  });
+  await mockApi(page, 'result-publications/pub1/withdraw', (route) => {
+    record(route);
+    preview = { ...PREVIEW, blockers: [] };
+    return envelope({});
+  });
+
+  await page.goto('/school/exams/');
+  const main = page.getByRole('main');
+  await main
+    .getByRole('row')
+    .filter({ hasText: 'Unit test 1' })
+    .getByRole('link', { name: 'Results' })
+    .click();
+  await expect(main.getByText('Choose a section').first()).toBeVisible();
+  await main.getByRole('combobox', { name: 'Section' }).selectOption('s1');
+  await expect(main.getByText('1 of 2 students passed')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const asha = main.getByRole('listitem').filter({ hasText: 'Asha Rao' });
+  await asha.getByRole('button', { name: 'Edit marks' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Marks' }).nth(1).fill('12.5');
+  expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save marks' }).click();
+  await expect(page.getByText('Marks saved')).toBeVisible();
+  await expect(asha.getByRole('button', { name: 'Edit marks' })).toBeFocused();
+
+  await main.getByRole('button', { name: 'Publish result' }).click();
+  await dialog.getByRole('button', { name: 'Publish result' }).click();
+  await expect(page.getByText('Result published')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await main.getByRole('button', { name: 'Withdraw result' }).click();
+  await dialog.getByRole('textbox').fill('A mark was wrong');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Withdraw result' }).click();
+  await expect(page.getByText('Result withdrawn')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/exams/x2/students/st1/marks',
+      method: 'PUT',
+      body: { marks: [{ examPaperId: 'pp2', isAbsent: false, obtainedMarks: 12.5 }] },
+    },
+    { url: '/v1/exams/x2/publications', method: 'POST', body: { sectionId: 's1' } },
+    { url: '/v1/result-publications/pub1/withdraw', method: 'POST', body: { reason: 'A mark was wrong' } },
+  ]);
+});
+
+test('an Admin opens a student’s exam results from the profile', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/students/view/?id=st1');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Exam results' }).click();
+  await expect(page).toHaveTitle('Exam results · Bravynix ERP');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(2);
+  await expect(main.getByText('Not published yet')).toBeVisible();
+  await expect(main.getByRole('combobox', { name: 'Academic year' })).toHaveValue('y26');
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('an Owner verifies a submitted sheet, locks it and unlocks it', async ({ page }) => {
+  // What a phone on its side shows: the dialogs and the bar of actions have to fit.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; body: unknown }[] = [];
+  let held = marksSheet('pp1', 2);
+  await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(held));
+  for (const [step, status] of [
+    ['lock', 3],
+    ['unlock', 2],
+  ] as const) {
+    await mockApi(page, `marks-sheets/ms-pp1/${step}`, (route) => {
+      sent.push({ url: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+      held = marksSheet('pp1', status);
+      return envelope(held);
+    });
+  }
+
+  await page.goto('/school/home/');
+  await page.getByRole('banner').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Marks to verify' }).click();
+  await expect(page).toHaveTitle('Marks to verify · Bravynix ERP');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(2);
+  expect(await axeViolations(page)).toEqual([]);
+  // The whole card opens the sheet, not its title alone.
+  await main
+    .getByRole('listitem')
+    .first()
+    .click({ position: { x: 5, y: 5 } });
+
+  await expect(main.getByRole('button', { name: 'Verify and lock' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await main.getByRole('button', { name: 'Verify and lock' }).click();
+  const dialog = page.getByRole('dialog');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Verify and lock' }).click();
+  await expect(page.getByText('Sheet locked')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await main.getByRole('button', { name: 'Unlock sheet' }).click();
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await dialog.getByRole('textbox').fill('A mark was wrong');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(page.getByText('Sheet unlocked')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Marks to verify' })
+    .click();
+  await expect(page).toHaveURL(/\/school\/marks-verify\/$/);
+  expect(sent).toEqual([
+    { url: '/v1/marks-sheets/ms-pp1/lock', body: { version: 2 } },
+    { url: '/v1/marks-sheets/ms-pp1/unlock', body: { version: 2, reason: 'A mark was wrong' } },
+  ]);
+});
+
 test('an Admin adds classes one at a time and several at once', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -2154,6 +2817,77 @@ test('the marks wait while a student is looked at, and Back brings them', async 
   await expect(main.getByText('4 of 5 present').first()).toBeVisible();
 });
 
+/** Whether what a press in the middle of `control` reaches is that control. */
+const uncovered = (control: Locator) =>
+  control.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
+for (const [width, height] of [
+  [1280, 700],
+  [320, 640],
+] as const) {
+  test(`at ${width} px the saved message leaves the buttons of a marks sheet to be pressed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const account = await schoolApi(page);
+    account.userType = 4;
+    account.activeContext = teacher;
+    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+    const open = { ...marksSheet('pp1', 1), sheet: null, lines: [] };
+    let held: object = open;
+    await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+    await mockApi(page, 'exam-papers/pp1/marks-sheet', (route) => {
+      if (route.request().method() === 'PUT') held = marksSheet('pp1', 1);
+      return envelope(held);
+    });
+    await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+    const main = page.getByRole('main');
+    await main.getByRole('textbox', { name: 'Marks' }).first().fill('12');
+    await main.getByRole('button', { name: 'Save draft' }).click();
+
+    const message = page.getByText('Marks saved');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    for (const name of ['Submit', 'Save draft']) {
+      // Looked at while the message is there: it leaves by itself, which would uncover anything.
+      expect(await uncovered(main.getByRole('button', { name })), name).toBe(true);
+    }
+    await expect(message).toBeVisible();
+  });
+}
+
+test('on a narrow phone, the bar that grows while marks are changed leaves the box clear', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // Telugu has the longest words here.
+  await page.getByRole('banner').getByRole('combobox').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  const boxes = page.getByRole('main').getByRole('textbox');
+  await expect(boxes).toHaveCount(5);
+  const bar = page.locator('[data-foot-bar]');
+  const before = (await bar.boundingBox())!.height;
+
+  // A box that was brought into sight just above the bar, and is then typed in.
+  await boxes.nth(3).evaluate((box) => box.scrollIntoView({ block: 'end' }));
+  await boxes.nth(3).focus();
+  await boxes.nth(3).press('7');
+
+  await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(before);
+  await expect.poll(() => uncovered(boxes.nth(3))).toBe(true);
+  // And the next one that the keyboard reaches.
+  await boxes.nth(3).press('Enter');
+  await expect(boxes.nth(4)).toBeFocused();
+  await expect.poll(() => uncovered(boxes.nth(4))).toBe(true);
+});
+
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -2196,6 +2930,9 @@ test('a teacher takes the register of a section, then corrects a mark', async ({
 
   await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await expect(main.getByText('Taken by')).toBeVisible();
+  // The message stands above the bar, not over its button, and is looked at before it leaves by itself.
+  expect(await uncovered(main.getByRole('button', { name: 'Save corrections' }))).toBe(true);
+  await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await marks.getByRole('button', { name: 'Late' }).click();
   await main.getByRole('button', { name: 'Save corrections' }).click();
   await expect(page.getByText('Attendance corrected')).toBeVisible();
@@ -2448,8 +3185,14 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // The card of who they are, their attendance and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
+  const results = page.getByRole('main').getByRole('link', { name: 'Exam results' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
-  const boxes = [await facts.boundingBox(), await attendance.boundingBox(), await stars.boundingBox()];
+  const boxes = [
+    await facts.boundingBox(),
+    await attendance.boundingBox(),
+    await results.boundingBox(),
+    await stars.boundingBox(),
+  ];
   for (const [index, box] of boxes.slice(1).entries()) {
     const above = boxes[index]!;
     expect(box!.y - (above.y + above.height)).toBe(16);

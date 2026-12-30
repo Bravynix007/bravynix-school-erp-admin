@@ -1,6 +1,6 @@
 'use client';
 
-import { IconCalendarCheck } from '@tabler/icons-react';
+import { IconCalendarCheck, IconTrophy } from '@tabler/icons-react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { KeyValueList } from '@/components/ui/key-value-list';
@@ -20,7 +20,7 @@ import { TeacherOnly } from '../setup-only';
 import { StudentPlace } from '../students/student-place';
 import type { ClassroomStudent } from '../students/types';
 import { useClassroomStudent } from '../students/use-students';
-import { classroomAttendanceHref } from './classroom-href';
+import { classroomAttendanceHref, classroomResultsHref } from './classroom-href';
 import { CLASSROOM_ERRORS } from './errors';
 
 /** My students → one student (STU-03, ACH-01 to ACH-03): who they are, where they sit, and their stars. */
@@ -112,6 +112,7 @@ function Profile({
           icon={IconCalendarCheck}
           label={t('attendanceTitle')}
         />
+        <RecordLink href={classroomResultsHref(student.id)} icon={IconTrophy} label={t('resultsTitle')} />
         {personId ? <StarsSection studentId={student.id} personId={personId} /> : null}
       </div>
     </>

@@ -1,7 +1,6 @@
 'use client';
 
 import type { Route } from 'next';
-import Link from 'next/link';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -16,22 +15,16 @@ import { useGuardedWrite, type Settled } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ownErrorMessage } from '../errors';
-import { fullName } from '../display-name';
-import { PersonAvatar } from '../person-avatar';
 import { ReadFailed } from '../read-failed';
+import { ReasonDialog } from '../reason-dialog';
+import { RollStudent } from '../roll-student';
 import { useSchoolToast } from '../toast';
+import { useKept } from '../use-kept';
 import { WriteFailed } from '../write-failed';
 import { MarkButtons } from './mark-buttons';
 import { ACTION_ERRORS, MARKS, OUT_OF_DATE, REGISTER_ERRORS } from './marks';
 import type { Mark, Roster, RosterStudent } from './types';
-import {
-  useCorrectRegister,
-  useKeptMarks,
-  useRoster,
-  useSubmitRegister,
-  useVoidRegister,
-} from './use-attendance';
-import { VoidDialog } from './void-dialog';
+import { useCorrectRegister, useRoster, useSubmitRegister, useVoidRegister } from './use-attendance';
 
 /** The marks set over one reading of the roll: a fresh reading starts from what it says. */
 interface Marked {
@@ -87,7 +80,8 @@ export function RegisterRoll({
   const [asking, setAsking] = useState(false);
   // Where the keyboard goes when a change takes away the button that made it.
   const [whole, keepFocus] = useFocusIfLost<HTMLDivElement>();
-  const { kept, keep } = useKeptMarks(sectionId, day);
+  // What was set and not sent, and what the roll it was set over said.
+  const { kept, keep } = useKept<{ over: string; marks: Record<string, Mark> }>('register', sectionId, day);
   // Marks kept from before go back on the roll once it is read, if it still says what they were set over.
   const [returning, setReturning] = useState(kept);
   if (returning && roster.data) {
@@ -250,7 +244,7 @@ export function RegisterRoll({
       ) : null}
       {editable ? (
         // Stays at the foot of the screen, so that a long roll can be sent from anywhere in it.
-        <div className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
+        <div data-foot-bar className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
           <div className="flex flex-wrap gap-2">
             {taken ? (
               <>
@@ -284,14 +278,22 @@ export function RegisterRoll({
         </div>
       ) : null}
       {asking ? (
-        <VoidDialog
+        <ReasonDialog
+          title={t('attendanceVoidTitle')}
+          message={t('attendanceVoidMessage')}
+          label={t('attendanceVoidReason')}
+          confirmLabel={t('attendanceVoidConfirm')}
+          tooShort={t('attendanceVoidReasonShort')}
+          // What ATT-06 takes.
+          shortest={5}
+          words={ACTION_ERRORS}
           pending={voiding.isPending}
           error={stale ? null : voiding.error}
           onClose={() => {
             voiding.reset();
             setAsking(false);
           }}
-          onVoid={(reason) =>
+          onConfirm={(reason) =>
             attempt(
               (settled) =>
                 voiding.mutate(
@@ -369,31 +371,10 @@ function Student({
 }) {
   const t = useWords();
   const nameId = useId();
-  const name = fullName(student);
   const chosen = MARKS.find((one) => one.mark === mark);
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 p-4">
-      <span className="flex min-w-0 items-center gap-3">
-        <PersonAvatar name={name} photoFileId={student.photoFileId} />
-        <span className="min-w-0">
-          <Link
-            id={nameId}
-            href={href}
-            // Kept clear of the bar of actions when the keyboard reaches it.
-            className="block scroll-mb-32 font-medium wrap-anywhere hover:underline"
-            onClick={(event) => {
-              // With a key held it opens beside this page, which stays as it is.
-              const beside = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-              if (!beside) onLeave();
-            }}
-          >
-            {name}
-          </Link>
-          <span className="block text-caption text-ink-secondary">
-            {t('studentsRoll', { roll: student.rollNumber })}
-          </span>
-        </span>
-      </span>
+      <RollStudent student={student} href={href} nameId={nameId} onLeave={onLeave} />
       {editable ? (
         <MarkButtons student={nameId} selected={mark} busy={busy} onMark={onMark} />
       ) : chosen ? (
