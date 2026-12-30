@@ -12,6 +12,7 @@ import { createMarksApi } from './marks-api';
 import { MarksScreen } from './marks-screen';
 import { MarksVerifyScreen } from './marks-verify-screen';
 import { MyPapersScreen } from './my-papers-screen';
+import { isChanged } from './marks';
 import type { MarksLine, MarksSheet, MyPaper, SheetStudent, SheetSummary } from './types';
 
 const examsApi = vi.hoisted(() => ({ list: vi.fn() }));
@@ -231,6 +232,19 @@ describe('the calls', () => {
   });
 });
 
+describe('a row is changed', () => {
+  const row = (marks: string, isAbsent = false) => ({ marks, isAbsent });
+
+  it.each([
+    ['an Absent ticked over a blank row', row('', true), row(''), true],
+    ['a box emptied of a 0', row(''), row('0'), true],
+    ['a 0 typed in an empty box', row('0'), row(''), true],
+    ['the same number written another way', row('040'), row('40'), false],
+  ])('for %s: %#', (_name, entry, held, changed) => {
+    expect(isChanged(entry, held)).toBe(changed);
+  });
+});
+
 describe('a teacher’s papers', () => {
   it('are listed by day, with what the teacher does on each', async () => {
     api.myPapers.mockResolvedValue([
@@ -406,6 +420,20 @@ describe('a marks sheet', () => {
     expect(button('marksSaveDraft')).toHaveFocus();
   });
 
+  it('brings what the keyboard reaches in the roll into sight', async () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    open();
+    await roll();
+    await userEvent.type(box('Asha'), '40');
+    shown.mockClear();
+
+    await userEvent.keyboard('{Enter}');
+
+    expect(shown.mock.contexts).toEqual([box('Bina')]);
+    expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
+    shown.mockRestore();
+  });
+
   it('goes nowhere for a key held down, nor before the first box', async () => {
     open();
     await roll();
@@ -516,7 +544,7 @@ describe('a marks sheet', () => {
 
     await userEvent.click(button('marksSubmit'));
 
-    expect(banner(inEnglish('errorMarksCheck', { count: 3 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 3 }))).toBeInTheDocument();
   });
 
   it('says which marks are wrong, under each, and sends nothing', async () => {
@@ -531,7 +559,7 @@ describe('a marks sheet', () => {
     expect(box('Asha')).toHaveAccessibleDescription(/Above the most this paper is marked out of \(50\)/);
     expect(box('Bina')).toHaveAccessibleDescription(new RegExp(inEnglish('errorNumberInvalid')));
     expect(box('Asha')).toHaveFocus();
-    expect(banner(inEnglish('errorMarksCheck', { count: 2 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 2 }))).toBeInTheDocument();
     expect(api.save).not.toHaveBeenCalled();
 
     // What is said under a student goes when their row is changed.
@@ -645,9 +673,43 @@ describe('a marks sheet', () => {
     await userEvent.click(button('marksSaveDraft'));
 
     await waitFor(() => expect(box('Chetan')).toBeInvalid());
-    expect(box('Chetan')).toHaveAccessibleDescription(/Above the most/);
+    expect(box('Chetan')).toHaveAccessibleDescription(new RegExp(inEnglish('errorMarksAboveMax')));
     expect(box('Bina')).toBeValid();
-    expect(banner(inEnglish('errorMarksCheck', { count: 1 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 1 }))).toBeInTheDocument();
+  });
+
+  it('reads the paper’s new maximum when a mark is refused as above it, keeping what was typed', async () => {
+    api.save.mockRejectedValueOnce(refused(422, 'MARKS_ABOVE_MAX', ['lines[0].obtainedMarks']));
+    open();
+    await roll();
+    await type('Asha', '40');
+    await userEvent.click(button('marksSaveDraft'));
+    await waitFor(() => expect(box('Asha')).toBeInvalid());
+    // Not the maximum on screen, which is no longer the paper's.
+    expect(box('Asha')).toHaveAccessibleDescription(new RegExp(inEnglish('errorMarksAboveMax')));
+    held = { ...held, paper: { ...PAPER, maxMarks: 30 } };
+
+    await userEvent.click(button('marksReload'));
+
+    await waitFor(() => expect(box('Asha')).toHaveAccessibleDescription(/out of 30/));
+    expect(box('Asha')).toBeValid();
+    expect(box('Asha')).toHaveValue('40');
+  });
+
+  it('reads the roll again when a student has left it, keeping what was typed for the others', async () => {
+    api.save.mockRejectedValueOnce(refused(422, 'STUDENT_NOT_IN_SECTION', ['lines[1].studentEnrolmentId']));
+    open();
+    await roll();
+    await type('Asha', '40');
+    await type('Bina', '30');
+    await userEvent.click(button('marksSaveDraft'));
+    await waitFor(() => expect(box('Bina')).toBeInvalid());
+    held = { ...held, roster: ROSTER.filter((one) => one.firstName !== 'Bina') };
+
+    await userEvent.click(button('marksReload'));
+
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Bina Rao' })).not.toBeInTheDocument());
+    expect(box('Asha')).toHaveValue('40');
   });
 
   it('says why a submit was refused when no student is named', async () => {
@@ -826,18 +888,27 @@ describe('a marks sheet', () => {
     return page.client;
   };
 
-  it.each([
-    ['another sheet of the same version', () => (held = { ...held, sheet: { ...held.sheet!, id: 'm2' } })],
-    ['another roll', () => (held = { ...held, roster: [...ROSTER, student(4, 'Divya')] })],
-  ])('does not put typed marks back over %s', async (_, change) => {
+  it('does not put typed marks back over another sheet of the same version', async () => {
     held = sheetAt(1, 2, [line(1, 10)]);
     const client = await typeAndLeave();
-    change();
+    held = { ...held, sheet: { ...held.sheet!, id: 'm2' } };
 
     open(client);
     await roll();
 
     expect(box('Asha')).toHaveValue('10');
+  });
+
+  it('puts typed marks back over a roll that someone has since joined', async () => {
+    held = sheetAt(1, 2, [line(1, 10)]);
+    const client = await typeAndLeave();
+    held = { ...held, roster: [...ROSTER, student(4, 'Divya')] };
+
+    open(client);
+    await roll();
+
+    expect(box('Asha')).toHaveValue('25');
+    expect(box('Divya')).toHaveValue('');
   });
 
   it('puts typed marks back once, however long the person was away', async () => {
@@ -927,6 +998,41 @@ describe('a marks sheet', () => {
     expect(api.sheet).not.toHaveBeenCalled();
   });
 
+  it('leads a teacher back to their papers, wherever the address says the sheet was opened', async () => {
+    open(undefined, `${ADDRESS}&year=y1`);
+    await roll();
+
+    const trail = within(screen.getByRole('navigation', { name: inEnglish('webBreadcrumb') }));
+    expect(trail.getAllByRole('link')).toHaveLength(1);
+    expect(trail.getByRole('link', { name: inEnglish('examsTitle') })).toHaveAttribute(
+      'href',
+      '/school/exam-schedule',
+    );
+  });
+
+  it('has the lists of sheets read again after a save', async () => {
+    const { client } = open();
+    await roll();
+    client.setQueryData(['school', 'marks-sheets', 'i1', 2], []);
+
+    await type('Asha', '40');
+    await userEvent.click(button('marksSaveDraft'));
+
+    await screen.findByText(inEnglish('marksSaved'));
+    expect(client.getQueryState(['school', 'marks-sheets', 'i1', 2])?.isInvalidated).toBe(true);
+  });
+
+  it('says that marks of a year gone by cannot be changed', async () => {
+    api.save.mockRejectedValue(refused(409, 'CURRENT_YEAR_REQUIRED'));
+    open();
+    await roll();
+    await type('Asha', '40');
+
+    await userEvent.click(button('marksSaveDraft'));
+
+    expect(await screen.findByText(inEnglish('errorCurrentYearRequired'))).toBeInTheDocument();
+  });
+
   it('gives a teacher nothing of an admin’s', async () => {
     held = sheetAt(2, 3, FULL);
     open();
@@ -1007,6 +1113,14 @@ describe('checking a sheet', () => {
     await keptFocus();
   });
 
+  it('has the lock as the main button, over saving', async () => {
+    open();
+    await roll();
+
+    expect(button('marksLock')).toHaveClass('bg-primary');
+    expect(button('marksSaveChanges')).not.toHaveClass('bg-primary');
+  });
+
   it('holds the lock back while a change is not saved', async () => {
     open();
     await roll();
@@ -1053,6 +1167,56 @@ describe('checking a sheet', () => {
 
     noDialog();
     expect(api.lock).not.toHaveBeenCalled();
+  });
+
+  it('takes no other press while a step is on its way', async () => {
+    api.lock.mockReturnValue(new Promise(() => {}));
+    open();
+    await roll();
+    await userEvent.click(button('marksLock'));
+
+    await userEvent.click(inDialog('marksLock'));
+
+    await waitFor(() => expect(button('marksSaveChanges')).toHaveAttribute('aria-disabled', 'true'));
+    expect(button('marksCancelSheet')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('asks about nothing while a save is on its way', async () => {
+    api.save.mockReturnValue(new Promise(() => {}));
+    open();
+    await roll();
+    await userEvent.click(button('marksSaveChanges'));
+    await waitFor(() => expect(button('marksSaveChanges')).toHaveAttribute('aria-busy', 'true'));
+
+    await userEvent.click(button('marksCancelSheet'));
+
+    noDialog();
+  });
+
+  // Safari gives a button that is clicked no hold of the keyboard, so the closing question has none to give back.
+  it('keeps the keyboard on the page when a refusal closes a question that was clicked open', async () => {
+    api.lock.mockRejectedValue(refused(409, 'VERSION_CONFLICT'));
+    open();
+    await roll();
+    fireEvent.click(button('marksLock'));
+
+    await userEvent.click(inDialog('marksLock'));
+
+    await screen.findByText(inEnglish('errorVersionConflict'));
+    await keptFocus();
+  });
+
+  it('says to save first only where nothing else is said', async () => {
+    api.save.mockRejectedValue(ApiError.network(null));
+    open();
+    await roll();
+    await type('Asha', '41');
+    expect(screen.getByText(inEnglish('marksSaveBeforeLock'))).toBeInTheDocument();
+
+    await userEvent.click(button('marksSaveChanges'));
+
+    await screen.findByText('NETWORK_ERROR');
+    expect(screen.queryByText(inEnglish('marksSaveBeforeLock'))).not.toBeInTheDocument();
   });
 
   it('locks once for a double press', async () => {
@@ -1191,9 +1355,12 @@ describe('checking a sheet', () => {
     await roll();
 
     await userEvent.click(button('marksUnlock'));
+    // Not a removal, so not in the colour of one.
+    expect(inDialog('marksUnlockConfirm')).toHaveClass('bg-primary');
     await userEvent.click(inDialog('marksUnlockConfirm'));
     expect(reason('marksUnlockReason')).toHaveAccessibleDescription(inEnglish('marksUnlockReasonShort'));
     await userEvent.type(reason('marksUnlockReason'), 'A mark was wrong');
+    expect(screen.queryByText(inEnglish('marksUnlockReasonShort'))).not.toBeInTheDocument();
     await userEvent.click(inDialog('marksUnlockConfirm'));
 
     expect(await screen.findByText(inEnglish('marksUnlockedDone'))).toBeInTheDocument();
@@ -1281,9 +1448,8 @@ describe('the sheets to verify', () => {
   it('lists the Drafts and the Locked sheets when asked, kept in the address', async () => {
     show();
     await screen.findByRole('link', { name: 'Mathematics' });
-    api.sheets.mockResolvedValue([
-      summary({ sheetStatus: 1, submittedAt: null, submittedBy: null, enteredBy: null }),
-    ]);
+    // A name with no time is not said to have submitted.
+    api.sheets.mockResolvedValue([summary({ sheetStatus: 1, submittedAt: null, enteredBy: null })]);
 
     await userEvent.selectOptions(choice(), '1');
 
@@ -1317,6 +1483,24 @@ describe('the sheets to verify', () => {
 
     expect(await screen.findByText(inEnglish('marksVerifyEmptyTitle'))).toBeInTheDocument();
     expect(api.sheets).toHaveBeenCalledTimes(2);
+  });
+
+  it('never shows one Institution’s sheets under another', async () => {
+    institutions.list.mockResolvedValue([
+      { id: 'i1', name: 'Sri Vidya High School' },
+      { id: 'i2', name: 'Sri Vidya College' },
+    ]);
+    show();
+    await screen.findByRole('link', { name: 'Mathematics' });
+    api.sheets.mockReturnValue(new Promise(() => {}));
+
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: inEnglish('institutionTitle') }),
+      'i2',
+    );
+
+    await waitFor(() => expect(api.sheets).toHaveBeenLastCalledWith('i2', 2));
+    expect(screen.queryByRole('link', { name: 'Mathematics' })).not.toBeInTheDocument();
   });
 
   it('says there is none', async () => {

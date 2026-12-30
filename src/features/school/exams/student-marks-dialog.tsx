@@ -25,8 +25,8 @@ import {
   type MarkEntry,
 } from './marks';
 import { sheetLook } from './sheet-status';
-import { SHEET_STATUS, type ResultPaper, type ResultStudent } from './types';
-import { useSaveStudentMarks, type MarkToSave } from './use-results';
+import { SHEET_STATUS, type ResultMark, type ResultPaper, type ResultStudent } from './types';
+import { useSaveStudentMarks } from './use-results';
 
 /** What the student holds on a paper, as it would be typed. */
 function heldOn(student: ResultStudent, paperId: string): MarkEntry {
@@ -67,10 +67,7 @@ export function StudentMarksDialog({
         t,
         save.error,
         /^marks\[(\d+)\]\./,
-        (save.variables ?? []).map((sent) => ({
-          field: markField(sent.examPaperId),
-          maxMarks: sent.maxMarks,
-        })),
+        (save.variables ?? []).map((sent) => markField(sent.examPaperId)),
       ),
     [t, save.error, save.variables],
   );
@@ -80,22 +77,22 @@ export function StudentMarksDialog({
       ? form.error.fieldErrors.filter((one) => one.field.startsWith('mark.')).length
       : 0;
   // What names papers is summed up here and said under each.
-  const message = named > 0 ? t('errorMarksCheck', { count: named }) : marksErrorMessage(t, form.error);
+  const message = named > 0 ? t('webMarksCheckAbove', { count: named }) : marksErrorMessage(t, form.error);
 
   const submit = () => {
-    const lines: MarkToSave[] = [];
+    const lines: ResultMark[] = [];
     const problems: FieldError[] = [];
     for (const paper of changed) {
       const { id: examPaperId, maxMarks } = paper;
       const { marks, isAbsent } = entryOf(paper);
       if (isAbsent) {
-        lines.push({ examPaperId, maxMarks, isAbsent: true, obtainedMarks: null });
+        lines.push({ examPaperId, isAbsent: true, obtainedMarks: null });
         continue;
       }
       // A mark held cannot be taken away here, only changed or made Absent.
       const code = marks ? markProblem(marks, maxMarks) : 'REQUIRED';
       if (code) problems.push(markRefusal(t, markField(examPaperId), code, maxMarks));
-      else lines.push({ examPaperId, maxMarks, isAbsent: false, obtainedMarks: Number(marks) });
+      else lines.push({ examPaperId, isAbsent: false, obtainedMarks: Number(marks) });
     }
     attempt(
       (settled) => {

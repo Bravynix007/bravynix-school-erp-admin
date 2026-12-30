@@ -39,11 +39,13 @@ function usePaperWrite<V>(institutionId: string, examId: string, write: (variabl
       const withdrawn = error instanceof ApiError && WITHDRAWN.has(error.code);
       // The teachers offered are kept under the staff.
       const offered = [classesKey(institutionId), currentYearKey(institutionId), SUBJECTS_KEY, STAFF_KEY];
-      // Not found may be the exam itself, taken out meanwhile.
-      const gone = error instanceof ApiError && error.code === 'NOT_FOUND';
+      // Not found may be the exam itself, taken out meanwhile; a day refused as outside it says its days have moved.
+      const examChanged =
+        error instanceof ApiError &&
+        (error.code === 'NOT_FOUND' || error.fieldErrors.some((one) => one.field === 'examDate'));
       const stale = [
         papersKey(examId),
-        ...(gone ? [examsKey(institutionId)] : []),
+        ...(examChanged ? [examsKey(institutionId)] : []),
         ...(withdrawn ? offered : []),
       ];
       return Promise.all(stale.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

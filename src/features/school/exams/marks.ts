@@ -32,15 +32,18 @@ export const markField = (studentEnrolmentId: string) => `mark.${studentEnrolmen
 
 const NOTHING_TO_SAVE = 'MARKS_NONE';
 
-/** What to say under a student for `code`; `else` for a code with no words of its own. */
-function underWords(t: Translate, code: string, maxMarks: number, otherwise: string): string {
+/**
+ * What to say under a student for `code`; `else` for a code with no words of its own. No `maxMarks` for what the
+ * server refused: the paper's has changed since it was read, so the one on screen is not the one to name.
+ */
+function underWords(t: Translate, code: string, maxMarks: number | undefined, otherwise: string): string {
   switch (code) {
     case 'REQUIRED':
       return t('errorMarksFieldRequired');
     case 'INVALID_NUMBER':
       return t('errorNumberInvalid');
     case 'MARKS_ABOVE_MAX':
-      return t('errorMarksFieldAbove', { max: maxMarks });
+      return maxMarks === undefined ? t('errorMarksAboveMax') : t('errorMarksFieldAbove', { max: maxMarks });
     case 'STUDENT_NOT_IN_SECTION':
       return t('errorMarksFieldNotInSection');
     default:
@@ -96,34 +99,29 @@ export function linesToSend(
 
 /**
  * The server names a mark by its place in what was sent (`lines[2].obtainedMarks`), matched by `place`, whose first
- * group is the number: said instead under the field of the row that was sent there.
+ * group is the number: said instead under the field of the row that was sent there, as `fields` has them.
  */
-export function underRows(
-  t: Translate,
-  error: unknown,
-  place: RegExp,
-  sent: { field: string; maxMarks: number }[],
-): unknown {
+export function underRows(t: Translate, error: unknown, place: RegExp, fields: string[]): unknown {
   if (!(error instanceof ApiError)) return error;
   let named = false;
   const errors = error.fieldErrors.map((one) => {
     const at = place.exec(one.field)?.[1];
-    const row = at === undefined ? undefined : sent[Number(at)];
-    if (!row) return one;
+    const field = at === undefined ? undefined : fields[Number(at)];
+    if (!field) return one;
     named = true;
-    return { field: row.field, code: one.code, message: underWords(t, one.code, row.maxMarks, one.message) };
+    return { field, code: one.code, message: underWords(t, one.code, undefined, one.message) };
   });
   if (!named) return error;
   return new ApiError(error.status, error.code, error.message, error.requestId, errors, error.details);
 }
 
 /** A refusal of a sheet's save, said under its students. */
-export const underStudents = (t: Translate, error: unknown, sent: MarksLine[], maxMarks: number) =>
+export const underStudents = (t: Translate, error: unknown, sent: MarksLine[]) =>
   underRows(
     t,
     error,
     /^lines\[(\d+)\]\./,
-    sent.map((line) => ({ field: markField(line.studentEnrolmentId), maxMarks })),
+    sent.map((line) => markField(line.studentEnrolmentId)),
   );
 
 /** The codes a marks sheet's calls add to the usual ones (API design 10.14, 10.15). */
@@ -144,7 +142,8 @@ export function marksErrorMessage(t: Translate, error: unknown): string {
     const marks = error.fieldErrors.filter((one) => one.field.startsWith('mark.'));
     if (marks.length > 0) {
       const blank = error.code === 'VALIDATION_FAILED' && marks.every((one) => one.code === 'REQUIRED');
-      return t(blank ? 'errorMarksIncomplete' : 'errorMarksCheck', { count: marks.length });
+      // Not the app's sentence for them, which says they are shown below it: here it stands under them.
+      return t(blank ? 'errorMarksIncomplete' : 'webMarksCheckAbove', { count: marks.length });
     }
     if (error.code === NOTHING_TO_SAVE) return t('errorMarksNone');
     if (error.code === 'MARKS_INCOMPLETE') {
@@ -154,13 +153,21 @@ export function marksErrorMessage(t: Translate, error: unknown): string {
   return ownErrorMessage(t, error, MARKS_ERRORS);
 }
 
-/**
- * Whether a refusal says the marks on screen are not what the server holds. Every student on screen has marks before
- * a submit, so MARKS_INCOMPLETE from the server means the roll has grown since the sheet was read.
- */
+/** What says the sheet, its roll or the paper's maximum is no longer what was read. */
+const CHANGED_SINCE_READ = new Set([
+  'VERSION_CONFLICT',
+  'SHEET_NOT_EDITABLE',
+  'INVALID_STATE',
+  // Every student on screen has marks before a submit, so the roll has grown.
+  'MARKS_INCOMPLETE',
+  'STUDENT_NOT_IN_SECTION',
+  // No mark over the maximum on screen is sent, so the maximum has come down.
+  'MARKS_ABOVE_MAX',
+]);
+
+/** Whether a refusal says the marks on screen are not what the server holds. */
 export const needsReading = (error: unknown) =>
-  error instanceof ApiError &&
-  ['VERSION_CONFLICT', 'SHEET_NOT_EDITABLE', 'INVALID_STATE', 'MARKS_INCOMPLETE'].includes(error.code);
+  error instanceof ApiError && CHANGED_SINCE_READ.has(error.code);
 
 /**
  * Whether a refused step of an admin is about the sheet as it stands, so that the question is closed and the refusal is

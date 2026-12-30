@@ -33,5 +33,6 @@
   "webStaffCount": "{count, plural, =1{{count} स्टाफ़ सदस्य} other{{count} स्टाफ़ सदस्य}}",
   "webStaffBlocked": "वे ब्लॉक हैं। पहले उन्हें अनब्लॉक करें।",
   "webClose": "बंद करें",
-  "webDateOutOfRange": "{from} से {to} तक की कोई तारीख चुनें।"
+  "webDateOutOfRange": "{from} से {to} तक की कोई तारीख चुनें।",
+  "webMarksCheckAbove": "{count, plural, =1{{count} अंक को} other{{count} अंकों को}} दोबारा देखना होगा। वे ऊपर दिखाए गए हैं।"
 }
