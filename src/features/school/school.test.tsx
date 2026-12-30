@@ -196,6 +196,8 @@ describe('the school frame and Profile', () => {
       ),
     ).toBe(roleCode === 4);
     const pages = schoolNavigation(inEnglish, roleCode).flatMap((group) => group.items);
+    // So are the papers one marks and watches over.
+    expect(pages.some((page) => page.href === '/school/exam-schedule')).toBe(roleCode === 4);
     // Notes and checklists are the person's own, in every role.
     for (const href of ['/school/notes', '/school/checklists']) {
       expect(pages.some((page) => page.href === href)).toBe(true);

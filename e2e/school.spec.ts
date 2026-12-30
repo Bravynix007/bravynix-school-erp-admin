@@ -593,6 +593,28 @@ const ROSTER = {
   })),
 };
 
+/** A teacher's papers: the longest of them to mark and invigilate, and one only to invigilate. */
+const MY_PAPERS = [
+  { ...PAPERS[0]!, exam: { id: 'x2', name: EXAMS[1]!.name }, duties: ['subjectTeacher', 'invigilator'] },
+  { ...PAPERS[1]!, exam: { id: 'x2', name: EXAMS[1]!.name }, duties: ['invigilator'] },
+];
+
+/** The marks sheet of a paper: the roll of a register, with marks, an Absent and students still to be marked. */
+const marksSheet = (paperId: string, sheetStatus: number) => ({
+  sheet: {
+    id: `ms-${paperId}`,
+    version: 2,
+    sheetStatus,
+    lockedBy: sheetStatus === 3 ? { displayName: 'Chandrashekharaiah'.repeat(3) } : null,
+  },
+  paper: { id: paperId, examId: 'x2', sectionId: 's1', maxMarks: 1000, passingMarks: 350 },
+  roster: ROSTER.students,
+  lines: [
+    { studentEnrolmentId: 'e1', isAbsent: false, obtainedMarks: 999.75, remarks: null },
+    { studentEnrolmentId: 'e2', isAbsent: true, obtainedMarks: null, remarks: null },
+  ],
+});
+
 /** October 2026 of a student: a day of each kind, and a holiday with a long name. */
 const OCTOBER = {
   month: '2026-10',
@@ -732,6 +754,9 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'grade-bands?*', () => envelope(BANDS));
   await mockApi(page, 'exams?*', () => envelope(EXAMS));
   await mockApi(page, 'exams/x2/papers', () => envelope(PAPERS));
+  await mockApi(page, 'exam-papers?*', () => envelope(MY_PAPERS));
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(marksSheet('pp1', 2)));
+  await mockApi(page, 'exam-papers/pp2/marks-sheet', () => envelope(marksSheet('pp2', 3)));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1394,6 +1419,10 @@ const SCHOOL_PAGES = {
     'my-students/attendance/?id=st1&month=2026-10',
     'my-details',
     'timetable',
+    'exam-schedule',
+    // A sheet that can still be changed, and a Locked one with who verified it.
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp1',
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp2',
   ],
   daily: [
     'attendance',
@@ -1481,6 +1510,13 @@ for (const [width, height] of [
           // Exams and a datesheet are measured with their rows.
           if (path === 'exams' || path.startsWith('exams/datesheet')) {
             await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+          }
+          // A teacher's papers are measured with their days, and a marks sheet with its roll.
+          if (path === 'exam-schedule') {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
+          if (path.startsWith('exam-schedule/marks')) {
+            await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(5);
           }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
@@ -2190,6 +2226,109 @@ test('an Admin makes a datesheet and publishes it', async ({ page }) => {
   ]);
 });
 
+test('on a 320 px phone the word Absent stays whole in every language', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // The label of the first tick: one line of it is under 30 px high.
+  const word = page.getByRole('main').locator('input[type="checkbox"] ~ div label').first();
+  for (const language of ['en', 'hi', 'kn', 'te']) {
+    await page.getByRole('banner').getByRole('combobox').selectOption(language);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    expect((await word.boundingBox())!.height, language).toBeLessThan(30);
+    expect(await overflow(page), language).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a teacher enters the marks of a paper with the keyboard and submits them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 4;
+  account.activeContext = teacher;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  let held: ReturnType<typeof marksSheet> | object = { ...marksSheet('pp1', 1), sheet: null, lines: [] };
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const record = (route: Route) =>
+    sent.push({
+      url: new URL(route.request().url()).pathname,
+      method: route.request().method(),
+      body: route.request().postDataJSON() as unknown,
+    });
+  await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', (route) => {
+    if (route.request().method() === 'PUT') {
+      record(route);
+      const { lines } = route.request().postDataJSON() as { lines: object[] };
+      held = { ...marksSheet('pp1', 1), lines };
+    }
+    return envelope(held);
+  });
+  await mockApi(page, 'marks-sheets/ms-pp1/submit', (route) => {
+    if (route.request().method() === 'POST') {
+      record(route);
+      held = { ...marksSheet('pp1', 2), lines: (held as { lines: object[] }).lines };
+    }
+    return envelope(held);
+  });
+
+  await page.goto('/school/home/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Exams' }).click();
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Enter marks' }).click();
+  await expect(main.getByText('Not started')).toBeVisible();
+
+  const boxes = main.getByRole('textbox', { name: 'Marks' });
+  await boxes.first().focus();
+  await page.keyboard.type('912.5');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('800');
+  // Tab to this student's Absent, then on past the next name to their box.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await expect(boxes.nth(2)).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(boxes.nth(3)).toBeFocused();
+  await page.keyboard.type('700');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('650');
+  // Past the last box is the save: a press too many does not submit.
+  await page.keyboard.press('Enter');
+  await expect(main.getByRole('button', { name: 'Save draft' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(main.getByRole('button', { name: 'Submit' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(main.getByText('Submitted', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  const marked = (id: string, marks: number | null) => ({
+    studentEnrolmentId: id,
+    isAbsent: marks === null,
+    obtainedMarks: marks,
+    remarks: null,
+  });
+  expect(sent).toEqual([
+    {
+      url: '/v1/exam-papers/pp1/marks-sheet',
+      method: 'PUT',
+      body: {
+        lines: [
+          marked('e1', 912.5),
+          marked('e2', 800),
+          marked('e3', null),
+          marked('e4', 700),
+          marked('e5', 650),
+        ],
+      },
+    },
+    { url: '/v1/marks-sheets/ms-pp1/submit', method: 'POST', body: { version: 2 } },
+  ]);
+});
+
 test('an Admin adds classes one at a time and several at once', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -2407,6 +2546,47 @@ test('the marks wait while a student is looked at, and Back brings them', async 
   await expect(main.getByText('4 of 5 present').first()).toBeVisible();
 });
 
+/** Whether what a press in the middle of `control` reaches is that control. */
+const uncovered = (control: Locator) =>
+  control.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
+for (const [width, height] of [
+  [1280, 700],
+  [320, 640],
+] as const) {
+  test(`at ${width} px the saved message leaves the buttons of a marks sheet to be pressed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const account = await schoolApi(page);
+    account.userType = 4;
+    account.activeContext = teacher;
+    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+    const open = { ...marksSheet('pp1', 1), sheet: null, lines: [] };
+    let held: object = open;
+    await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+    await mockApi(page, 'exam-papers/pp1/marks-sheet', (route) => {
+      if (route.request().method() === 'PUT') held = marksSheet('pp1', 1);
+      return envelope(held);
+    });
+    await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+    const main = page.getByRole('main');
+    await main.getByRole('textbox', { name: 'Marks' }).first().fill('12');
+    await main.getByRole('button', { name: 'Save draft' }).click();
+
+    const message = page.getByText('Marks saved');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    for (const name of ['Submit', 'Save draft']) {
+      // Looked at while the message is there: it leaves by itself, which would uncover anything.
+      expect(await uncovered(main.getByRole('button', { name })), name).toBe(true);
+    }
+    await expect(message).toBeVisible();
+  });
+}
+
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -2449,6 +2629,9 @@ test('a teacher takes the register of a section, then corrects a mark', async ({
 
   await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await expect(main.getByText('Taken by')).toBeVisible();
+  // The message stands above the bar, not over its button, and is looked at before it leaves by itself.
+  expect(await uncovered(main.getByRole('button', { name: 'Save corrections' }))).toBe(true);
+  await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await marks.getByRole('button', { name: 'Late' }).click();
   await main.getByRole('button', { name: 'Save corrections' }).click();
   await expect(page.getByText('Attendance corrected')).toBeVisible();
