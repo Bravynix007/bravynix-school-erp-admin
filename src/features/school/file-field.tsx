@@ -13,7 +13,7 @@ import { UPLOAD_ERRORS } from './errors';
 import { WriteFailed } from './write-failed';
 
 /** A file that could not be sent is worth sending again: the connection or the store may do better. */
-function mayPass(error: unknown): boolean {
+export function mayPass(error: unknown): boolean {
   return (
     error instanceof ApiError &&
     (error.isRetryable || error.status >= 500 || ['UPLOAD_NOT_FOUND', 'UPLOAD_FAILED'].includes(error.code))

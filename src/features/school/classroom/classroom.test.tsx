@@ -253,6 +253,10 @@ describe('a student in my sections', () => {
       'href',
       '/school/my-students/results?id=st1',
     );
+    expect(screen.getByRole('link', { name: 'Fees' })).toHaveAttribute(
+      'href',
+      '/school/my-students/fees?id=st1',
+    );
     expect(api.getInClassroom).toHaveBeenCalledWith('st1');
   });
 

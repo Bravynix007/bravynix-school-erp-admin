@@ -779,6 +779,126 @@ const TIMETABLE = [
   },
 ];
 
+const FEE_STRUCTURE = {
+  id: 'fs1',
+  institutionId: 'i1',
+  academicYearId: 'y26',
+  classId: 'c11',
+  sectionId: null,
+  applyTo: 1,
+  totalAmount: '999999999.99',
+  categories: [
+    {
+      id: 'cat1',
+      // As long as a category's name may be, with nowhere to break it.
+      categoryName: 'Transportation'.repeat(5).slice(0, 60),
+      amount: '999999999.99',
+      discountAmount: '0.00',
+      displayOrder: 1,
+    },
+    { id: 'cat2', categoryName: 'Books', amount: '2500.00', discountAmount: '2500.00', displayOrder: 2 },
+  ],
+  instalments: [
+    { instalmentNo: 1, dueDate: '2026-07-01' },
+    { instalmentNo: 2, dueDate: '2026-11-01' },
+  ],
+  version: 1,
+};
+
+const FEE_STUDENT = {
+  studentId: 'st1',
+  firstName: 'Venkateshwara',
+  lastName: 'Subramanya',
+  photoFileId: null,
+  admissionNo: 'ADM-2026-000123456',
+  rollNumber: '7',
+  sectionName: 'Saraswathi'.repeat(3),
+  account: { paidAmount: '1000.00', balanceAmount: '999999999.99', paymentStatus: 2 },
+};
+
+const FEE_SUMMARY = {
+  ...envelope({
+    summary: {
+      studentCount: 2,
+      totalFeesAmount: '999999999999.99',
+      paidAmount: '888888888888.88',
+      pendingAmount: '111111111111.11',
+      owingStudentCount: 2,
+    },
+    students: [FEE_STUDENT, { ...FEE_STUDENT, studentId: 'st2', rollNumber: '8', account: null }],
+  }),
+  meta: { page: 1, limit: 20, totalItems: 2, totalPages: 1 },
+};
+
+const FEE_ACCOUNT_DATA = {
+  id: 'a1',
+  version: 1,
+  academicYearId: 'y26',
+  summary: {
+    totalPayableAmount: '999999999.99',
+    paidAmount: '1000.00',
+    balanceAmount: '999998999.99',
+    paymentStatus: 2,
+  },
+  breakdown: {
+    lines: [
+      {
+        categoryId: 'cat1',
+        categoryName: FEE_STRUCTURE.categories[0]!.categoryName,
+        baseAmount: '999999999.99',
+        structureDiscountAmount: '2000.00',
+        studentDiscountAmount: '500.00',
+        netAmount: '999997499.99',
+      },
+    ],
+    baseAmount: '999999999.99',
+    categoryDiscountAmount: '2500.00',
+    additionalConcessionAmount: '5000.00',
+    // As long as a note may be, with nowhere to break it.
+    concessionNote: 'Sibling'.repeat(80).slice(0, 500),
+  },
+  instalments: [
+    {
+      instalmentNo: 1,
+      dueDate: '2026-07-01',
+      amountDue: '499999999.99',
+      amountPaid: '1000.00',
+      status: 'partially_paid',
+    },
+    {
+      instalmentNo: 2,
+      dueDate: '2026-11-01',
+      amountDue: '500000000.00',
+      amountPaid: '0.00',
+      status: 'due',
+    },
+  ],
+  receipts: [
+    {
+      id: 'r1',
+      receiptNo: `${'SVHPHS'.repeat(8)}/2026-27/000001`,
+      amount: '1000.00',
+      paidDate: '2026-06-10',
+      paymentMode: 2,
+      referenceNo: 'REF'.repeat(33),
+      receiptStatus: 0,
+      isPdfReady: true,
+      note: 'Note'.repeat(125),
+      cancelReason: 'Reason'.repeat(83),
+    },
+  ],
+};
+
+const FEE_ACCOUNT = {
+  ...envelope(FEE_ACCOUNT_DATA),
+  meta: {
+    years: [
+      { id: 'y27', name: '2027-2028 (provisional)', isCurrent: false },
+      { id: 'y26', name: '2026-2027', isCurrent: true },
+    ],
+  },
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -851,6 +971,11 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'exams/x2/results/preview?*', () => envelope(PREVIEW));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
+  await mockApi(page, 'fee-structures?*', () => envelope(FEE_STRUCTURE));
+  await mockApi(page, 'fee-structures/fs1', () => envelope(FEE_STRUCTURE));
+  await mockApi(page, 'fees/summary?*', () => FEE_SUMMARY);
+  await mockApi(page, 'students/st1/fee-account', () => FEE_ACCOUNT);
+  await mockApi(page, 'students/st1/fee-account?*', () => FEE_ACCOUNT);
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
   await mockApi(page, 'classes/c6/sections', () => envelope([{ ...SECTIONS[0], id: 's6', classId: 'c6' }]));
   await mockApi(page, 'attendance/sections?*', () =>
@@ -1488,6 +1613,7 @@ const SCHOOL_PAGES = {
     'classes/sections?institution=i1&class=c11',
     'classes/timetable?institution=i1&class=c11&section=s1',
   ],
+  fees: ['fees', 'fees?class=c11', 'fees/new?institution=i1&class=c11', 'fees/edit?institution=i1&id=fs1'],
   // A list of their own, so that no list takes longer than a test may.
   exams: [
     'exams',
@@ -1505,6 +1631,7 @@ const SCHOOL_PAGES = {
     'students/view/?id=st1',
     'students/attendance/?id=st1&month=2026-10',
     'students/results/?id=st1',
+    'students/fees/?id=st1',
     'students/new?institution=i1',
     'students/import?institution=i1',
     'students/edit/?id=st1',
@@ -1521,6 +1648,7 @@ const SCHOOL_PAGES = {
     'my-students/view/?id=st1',
     'my-students/attendance/?id=st1&month=2026-10',
     'my-students/results/?id=st1',
+    'my-students/fees/?id=st1',
     'my-details',
     'timetable',
     'exam-schedule',
@@ -1611,6 +1739,13 @@ for (const [width, height] of [
           if (path === 'attendance') {
             await expect(page.getByRole('main').getByRole('group').first()).toBeVisible();
           }
+          // A class's fees are measured with their students, and the forms with their fields.
+          if (path === 'fees?class=c11') {
+            await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+          }
+          if (path.startsWith('fees/')) {
+            await expect(page.getByRole('main').locator('input[type="date"]').first()).toBeVisible();
+          }
           // Exams and a datesheet are measured with their rows.
           if (path === 'exams' || path.startsWith('exams/datesheet')) {
             await expect(page.getByRole('main').getByRole('table')).toBeVisible();
@@ -1633,6 +1768,10 @@ for (const [width, height] of [
           // Sheets to verify are measured with their cards.
           if (path === 'marks-verify') {
             await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
+          // A student's fees are measured with their receipts; a teacher's page only says they are not theirs.
+          if (path.startsWith('students/fees')) {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(4);
           }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
@@ -2600,6 +2739,147 @@ test('an Owner verifies a submitted sheet, locks it and unlocks it', async ({ pa
   ]);
 });
 
+test('an Admin adds the fees of a class, changes them after a warning and deletes them', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  let held: object | null = null;
+  const sent: unknown[] = [];
+  await mockApi(page, 'fee-structures?*', () => envelope(held));
+  await mockApi(page, 'fee-structures', (route) => {
+    sent.push(route.request().postDataJSON());
+    held = FEE_STRUCTURE;
+    return envelope(held);
+  });
+  await page.goto('/school/fees/?class=c11');
+  await expect(page).toHaveTitle('Manage Fees · Bravynix ERP');
+  await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
+  await page.getByRole('link', { name: 'Add Fees' }).click();
+
+  // At the narrowest width the number of instalments stays between its minus and its plus.
+  const full = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: full.height });
+  const minus = (await page.getByRole('button', { name: 'Fewer instalments' }).boundingBox())!;
+  const plus = (await page.getByRole('button', { name: 'More instalments' }).boundingBox())!;
+  expect(plus.y).toBe(minus.y);
+  await page.setViewportSize(full);
+  await page.getByRole('textbox', { name: /^Category name/ }).fill('Tuition');
+  await page.getByRole('textbox', { name: /^Amount/ }).fill('40000');
+  await page.locator('input[type="date"]').fill('2026-07-01');
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Fees Breakdown' })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: /^Category name/ }).first()).toBeVisible();
+  // Students have paid under it: the first save is refused until the person says so.
+  await mockApi(
+    page,
+    'fee-structures/fs1',
+    (route) => {
+      if (route.request().method() === 'PATCH') sent.push(route.request().postDataJSON());
+      return route.request().method() === 'PATCH'
+        ? failure(409, 'CONFIRMATION_REQUIRED', { data: { paidAccountCount: 3 } })
+        : envelope(FEE_STRUCTURE);
+    },
+    409,
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  const question = page.getByRole('dialog', { name: 'Students have paid under this structure' });
+  await expect(question).toBeVisible();
+  await mockApi(page, 'fee-structures/fs1', (route) => {
+    const method = route.request().method();
+    if (method === 'PATCH') sent.push(route.request().postDataJSON());
+    if (method === 'DELETE') held = null;
+    return envelope(method === 'DELETE' ? null : FEE_STRUCTURE);
+  });
+  await question.getByRole('button', { name: 'Save anyway' }).click();
+  await expect(page.getByRole('heading', { name: 'Fees Breakdown' })).toBeVisible();
+  expect(sent).toHaveLength(3);
+  expect(sent[2]).toMatchObject({ confirmAffectsPaidAccounts: true });
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
+});
+
+test('an Admin opens a student’s fees, records a payment, cancels a receipt and downloads one', async ({
+  page,
+}) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'fee-receipts/r1/download', () =>
+    envelope({ url: 'http://localhost:3001/school/profile/', expiresAt: '2026-10-01T00:05:00.000Z' }),
+  );
+
+  // The one receipt stands, so that it can be cancelled.
+  const standing = {
+    ...FEE_ACCOUNT,
+    ...envelope({
+      ...FEE_ACCOUNT_DATA,
+      receipts: [{ ...FEE_ACCOUNT_DATA.receipts[0]!, receiptStatus: 1, cancelReason: null }],
+    }),
+  };
+  await mockApi(page, 'students/st1/fee-account', () => standing);
+  await mockApi(page, 'students/st1/fee-account?*', () => standing);
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('link', { name: 'Fees', exact: true }).click();
+  await expect(page).toHaveTitle('Fees · Bravynix ERP');
+  await expect(page.getByRole('heading', { name: 'Paid receipts' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const sent: { url: string; body: unknown; key?: string }[] = [];
+  const record = (request: Request) =>
+    sent.push({
+      url: new URL(request.url()).pathname,
+      body: request.postDataJSON(),
+      key: request.headers()['idempotency-key'],
+    });
+  await mockApi(page, 'fee-accounts/a1/payments', (route) => {
+    record(route.request());
+    return envelope({ receipt: { receiptNo: 'GVS/2026-27/000002' } });
+  });
+  await mockApi(page, 'fee-receipts/r1/cancel', (route) => {
+    record(route.request());
+    return envelope({});
+  });
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /^Amount received/ }).fill('500');
+  expect(await axeViolations(page)).toEqual([]);
+  const full = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: full.height });
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(full);
+  await dialog.getByRole('button', { name: 'Record payment' }).click();
+  await expect(page.getByText('Payment recorded. Receipt GVS/2026-27/000002.')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Cancel receipt/ }).click();
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Entered twice');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Cancel receipt' }).click();
+  await expect(page.getByText(/^Receipt .+ cancelled\.$/)).toBeVisible();
+  expect(sent).toEqual([
+    {
+      url: '/v1/fee-accounts/a1/payments',
+      body: expect.objectContaining({ amount: '500.00', paymentMode: 1 }),
+      key: expect.stringMatching(/.{8}/),
+    },
+    { url: '/v1/fee-receipts/r1/cancel', body: { reason: 'Entered twice' }, key: undefined },
+  ]);
+
+  // The link forces a download; here it stands for a page, which the browser then goes to.
+  await page.getByRole('button', { name: /^Download receipt/ }).click();
+  await expect(page).toHaveURL(/\/school\/profile\//);
+});
+
 test('an Admin adds classes one at a time and several at once', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -3182,15 +3462,17 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // Nothing of the family: a teacher's view ends at who the student is.
   await expect(page.getByText('12 Temple Road')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Give star' })).not.toBeFocused();
-  // The card of who they are, their attendance and their stars keep the cards' usual distance.
+  // The card of who they are, the pages about them and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
   const results = page.getByRole('main').getByRole('link', { name: 'Exam results' });
+  const fees = page.getByRole('main').getByRole('link', { name: 'Fees' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const boxes = [
     await facts.boundingBox(),
     await attendance.boundingBox(),
     await results.boundingBox(),
+    await fees.boundingBox(),
     await stars.boundingBox(),
   ];
   for (const [index, box] of boxes.slice(1).entries()) {
