@@ -2690,6 +2690,8 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
   expect(sent).toHaveLength(1);
   expect(await axeViolations(page)).toEqual([]);
 
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: /^Category name/ }).first()).toBeVisible();
   // Students have paid under it: the first save is refused until the person says so.
   await mockApi(
     page,
@@ -2702,7 +2704,6 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
     },
     409,
   );
-  await page.getByRole('link', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   const question = page.getByRole('dialog', { name: 'Students have paid under this structure' });
   await expect(question).toBeVisible();

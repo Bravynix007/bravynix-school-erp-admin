@@ -22,13 +22,14 @@ export function MoneyBreakdown({
       {rows.map((row) => (
         <div
           key={row.label}
-          className="flex items-baseline justify-between gap-6 border-b border-line-subtle py-2.5"
+          // A label with no space in it breaks, and an amount with no room beside it goes under it.
+          className="flex flex-wrap items-baseline justify-between gap-x-6 border-b border-line-subtle py-2.5"
         >
-          <dt className="min-w-0 text-body text-ink">
+          <dt className="min-w-24 flex-1 text-body wrap-anywhere text-ink">
             {row.label}
             {row.note ? <span className="block text-caption text-ink-tertiary">{row.note}</span> : null}
           </dt>
-          <dd className="text-body text-ink tabular">{formatMoney(row.amount)}</dd>
+          <dd className="ml-auto text-body text-ink tabular">{formatMoney(row.amount)}</dd>
         </div>
       ))}
       {/* A large total on a narrow screen goes under its label rather than out of the box. */}
