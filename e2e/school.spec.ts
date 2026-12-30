@@ -1411,16 +1411,19 @@ const SCHOOL_PAGES = {
     'period-timings',
     'subjects',
     'grade-bands',
+    'fee-receipt',
+    'classes',
+    'classes/sections?institution=i1&class=c11',
+    'classes/timetable?institution=i1&class=c11&section=s1',
+  ],
+  // A list of their own, so that no list takes longer than a test may.
+  exams: [
     'exams',
     'exams/datesheet?institution=i1&year=y26&exam=x2',
     'marks-verify',
     // An Owner's view of a sheet to verify, and of a locked one.
     'exam-schedule/marks?institution=i1&year=y26&exam=x2&paper=pp1',
     'exam-schedule/marks?institution=i1&exam=x2&paper=pp2',
-    'fee-receipt',
-    'classes',
-    'classes/sections?institution=i1&class=c11',
-    'classes/timetable?institution=i1&class=c11&section=s1',
   ],
   students: [
     'students',

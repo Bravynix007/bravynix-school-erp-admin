@@ -256,6 +256,11 @@ export function MarksForm({
       <ul
         ref={body}
         className="divide-y divide-line rounded-lg border border-line bg-surface [&_a]:scroll-mb-(--foot-bar,8rem) [&_input]:scroll-mb-(--foot-bar,8rem)"
+        // WebKit's own scroll to what takes the keyboard leaves the margin out, and so the box under the bar. Not for
+        // a press on a tick or a name, which a scroll under the pointer would lose.
+        onFocus={(event) => {
+          if (event.target.matches(':focus-visible')) event.target.scrollIntoView({ block: 'nearest' });
+        }}
       >
         {sheet.roster.map((student) => (
           <Row

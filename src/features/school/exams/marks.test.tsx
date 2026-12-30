@@ -406,6 +406,20 @@ describe('a marks sheet', () => {
     expect(button('marksSaveDraft')).toHaveFocus();
   });
 
+  it('brings what the keyboard reaches in the roll into sight', async () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    open();
+    await roll();
+    await userEvent.type(box('Asha'), '40');
+    shown.mockClear();
+
+    await userEvent.keyboard('{Enter}');
+
+    expect(shown.mock.contexts).toEqual([box('Bina')]);
+    expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
+    shown.mockRestore();
+  });
+
   it('goes nowhere for a key held down, nor before the first box', async () => {
     open();
     await roll();
