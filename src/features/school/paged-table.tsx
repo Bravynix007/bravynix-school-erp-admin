@@ -8,6 +8,7 @@ import type { Page } from '@/lib/api/lists';
 import type { ListControls } from '@/lib/hooks/use-list-controls';
 import { useWords } from '@/words/words';
 import { CardsSkeleton } from './cards-skeleton';
+import type { ErrorWords } from './errors';
 import { ReadFailed } from './read-failed';
 import { RefreshFailed } from './refresh-failed';
 
@@ -20,6 +21,7 @@ export function PagedTable<Row extends { id: string }>({
   caption,
   columns,
   empty,
+  errors,
   onOpen,
 }: {
   list: UseQueryResult<Page<Row>>;
@@ -28,6 +30,8 @@ export function PagedTable<Row extends { id: string }>({
   columns: Column<Row>[];
   /** What to say when there is nothing. */
   empty: ReactNode;
+  /** The screen's own words for the codes it knows better. */
+  errors?: ErrorWords;
   onOpen: (id: string) => void;
 }) {
   const t = useWords();
@@ -52,7 +56,7 @@ export function PagedTable<Row extends { id: string }>({
       {list.isPending ? <CardsSkeleton /> : null}
       {failed ? (
         <div ref={failure} tabIndex={-1} className="rounded-md">
-          <ReadFailed error={list.error} onRetry={() => void list.refetch()} />
+          <ReadFailed error={list.error} words={errors} onRetry={() => void list.refetch()} />
         </div>
       ) : null}
       {list.data ? (
