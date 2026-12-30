@@ -7,10 +7,10 @@ import { MoneyField } from '@/components/ui/money-field';
 import { TextField } from '@/components/ui/text-field';
 import { Textarea } from '@/components/ui/textarea';
 import { institutionWorkspaceHref } from '@/features/institutions/institution-workspace';
-import { formatMoney } from '@/lib/format/money';
+import { formatMoney, toPaise } from '@/lib/format/money';
 import { formatSchoolDate } from '@/lib/format/date';
 import { adjustmentAmount, studentCountOf, type DueForm } from './due-form';
-import { sumDue, toPaise } from './due-math';
+import { sumDue } from './due-math';
 import { formatCount } from '@/lib/format/count';
 
 /** The API's name for each field, which is where a server refusal is shown and cleared. */
