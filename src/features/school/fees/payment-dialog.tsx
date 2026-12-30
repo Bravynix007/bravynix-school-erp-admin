@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/select';
 import { TextField } from '@/components/ui/text-field';
 import { Textarea } from '@/components/ui/textarea';
 import { formProblems } from '@/lib/api/field-errors';
-import { useIdempotencyKey } from '@/lib/api/idempotency';
+import { isDefiniteRefusal, useIdempotencyKey } from '@/lib/api/idempotency';
 import { halfTypedDates } from '@/lib/dom/half-typed';
 import { DOCUMENT_TYPES } from '@/lib/files/upload-file';
 import { todayIst } from '@/lib/format/date';
@@ -79,9 +79,12 @@ export function PaymentDialog({
   // A proof on its way, or one that failed and can be sent again, is not left behind without a word.
   const proofPending = upload.isPending || mayPass(upload.error);
 
+  // A payment whose answer was lost may be off the balance already. Then only the server can tell: it has the key.
+  const mayHaveLanded = pay.error !== null && !isDefiniteRefusal(pay.error);
+
   function problems() {
     const paise = typedPaise(amount);
-    const exceeds = paise !== undefined && paise > (toPaise(balance) ?? 0n);
+    const exceeds = !mayHaveLanded && paise !== undefined && paise > (toPaise(balance) ?? 0n);
     return formProblems({
       amount:
         (paise === undefined || paise <= 0n ? t('feesProblemAmount') : false) ||
