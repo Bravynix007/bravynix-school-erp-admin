@@ -33,5 +33,6 @@
   "webStaffCount": "{count, plural, =1{{count} సిబ్బంది} other{{count} సిబ్బంది}}",
   "webStaffBlocked": "వారు బ్లాక్ అయ్యారు. ముందు వారిని అన్‌బ్లాక్ చేయండి.",
   "webClose": "మూసివేయండి",
-  "webDateOutOfRange": "{from} నుండి {to} వరకు ఉన్న తేదీని ఎంచుకోండి."
+  "webDateOutOfRange": "{from} నుండి {to} వరకు ఉన్న తేదీని ఎంచుకోండి.",
+  "webMarksCheckAbove": "{count, plural, =1{{count} మార్కును సరిచూడాలి} other{{count} మార్కులను సరిచూడాలి}}. అవి పైన చూపించాం."
 }

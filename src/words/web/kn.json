@@ -33,5 +33,6 @@
   "webStaffCount": "{count, plural, =1{{count} ಸಿಬ್ಬಂದಿ} other{{count} ಸಿಬ್ಬಂದಿ}}",
   "webStaffBlocked": "ಅವರನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಮೊದಲು ಅವರ ನಿರ್ಬಂಧ ತೆಗೆಯಿರಿ.",
   "webClose": "ಮುಚ್ಚಿ",
-  "webDateOutOfRange": "{from} ರಿಂದ {to} ವರೆಗಿನ ದಿನಾಂಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ."
+  "webDateOutOfRange": "{from} ರಿಂದ {to} ವರೆಗಿನ ದಿನಾಂಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  "webMarksCheckAbove": "{count, plural, =1{{count} ಅಂಕವನ್ನು} other{{count} ಅಂಕಗಳನ್ನು}} ಪರಿಶೀಲಿಸಬೇಕು. ಅವುಗಳನ್ನು ಮೇಲೆ ತೋರಿಸಲಾಗಿದೆ."
 }

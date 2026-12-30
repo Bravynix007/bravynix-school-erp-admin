@@ -33,5 +33,6 @@
   "webStaffCount": "{count, plural, =1{{count} staff member} other{{count} staff}}",
   "webStaffBlocked": "They are blocked. Unblock them first.",
   "webClose": "Close",
-  "webDateOutOfRange": "Choose a date from {from} to {to}."
+  "webDateOutOfRange": "Choose a date from {from} to {to}.",
+  "webMarksCheckAbove": "{count, plural, =1{{count} mark needs} other{{count} marks need}} a look. They are marked above."
 }

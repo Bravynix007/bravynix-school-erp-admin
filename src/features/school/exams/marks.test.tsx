@@ -544,7 +544,7 @@ describe('a marks sheet', () => {
 
     await userEvent.click(button('marksSubmit'));
 
-    expect(banner(inEnglish('errorMarksCheck', { count: 3 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 3 }))).toBeInTheDocument();
   });
 
   it('says which marks are wrong, under each, and sends nothing', async () => {
@@ -559,7 +559,7 @@ describe('a marks sheet', () => {
     expect(box('Asha')).toHaveAccessibleDescription(/Above the most this paper is marked out of \(50\)/);
     expect(box('Bina')).toHaveAccessibleDescription(new RegExp(inEnglish('errorNumberInvalid')));
     expect(box('Asha')).toHaveFocus();
-    expect(banner(inEnglish('errorMarksCheck', { count: 2 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 2 }))).toBeInTheDocument();
     expect(api.save).not.toHaveBeenCalled();
 
     // What is said under a student goes when their row is changed.
@@ -673,9 +673,43 @@ describe('a marks sheet', () => {
     await userEvent.click(button('marksSaveDraft'));
 
     await waitFor(() => expect(box('Chetan')).toBeInvalid());
-    expect(box('Chetan')).toHaveAccessibleDescription(/Above the most/);
+    expect(box('Chetan')).toHaveAccessibleDescription(new RegExp(inEnglish('errorMarksAboveMax')));
     expect(box('Bina')).toBeValid();
-    expect(banner(inEnglish('errorMarksCheck', { count: 1 }))).toBeInTheDocument();
+    expect(banner(inEnglish('webMarksCheckAbove', { count: 1 }))).toBeInTheDocument();
+  });
+
+  it('reads the paper’s new maximum when a mark is refused as above it, keeping what was typed', async () => {
+    api.save.mockRejectedValueOnce(refused(422, 'MARKS_ABOVE_MAX', ['lines[0].obtainedMarks']));
+    open();
+    await roll();
+    await type('Asha', '40');
+    await userEvent.click(button('marksSaveDraft'));
+    await waitFor(() => expect(box('Asha')).toBeInvalid());
+    // Not the maximum on screen, which is no longer the paper's.
+    expect(box('Asha')).toHaveAccessibleDescription(new RegExp(inEnglish('errorMarksAboveMax')));
+    held = { ...held, paper: { ...PAPER, maxMarks: 30 } };
+
+    await userEvent.click(button('marksReload'));
+
+    await waitFor(() => expect(box('Asha')).toHaveAccessibleDescription(/out of 30/));
+    expect(box('Asha')).toBeValid();
+    expect(box('Asha')).toHaveValue('40');
+  });
+
+  it('reads the roll again when a student has left it, keeping what was typed for the others', async () => {
+    api.save.mockRejectedValueOnce(refused(422, 'STUDENT_NOT_IN_SECTION', ['lines[1].studentEnrolmentId']));
+    open();
+    await roll();
+    await type('Asha', '40');
+    await type('Bina', '30');
+    await userEvent.click(button('marksSaveDraft'));
+    await waitFor(() => expect(box('Bina')).toBeInvalid());
+    held = { ...held, roster: ROSTER.filter((one) => one.firstName !== 'Bina') };
+
+    await userEvent.click(button('marksReload'));
+
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Bina Rao' })).not.toBeInTheDocument());
+    expect(box('Asha')).toHaveValue('40');
   });
 
   it('says why a submit was refused when no student is named', async () => {
@@ -854,18 +888,27 @@ describe('a marks sheet', () => {
     return page.client;
   };
 
-  it.each([
-    ['another sheet of the same version', () => (held = { ...held, sheet: { ...held.sheet!, id: 'm2' } })],
-    ['another roll', () => (held = { ...held, roster: [...ROSTER, student(4, 'Divya')] })],
-  ])('does not put typed marks back over %s', async (_, change) => {
+  it('does not put typed marks back over another sheet of the same version', async () => {
     held = sheetAt(1, 2, [line(1, 10)]);
     const client = await typeAndLeave();
-    change();
+    held = { ...held, sheet: { ...held.sheet!, id: 'm2' } };
 
     open(client);
     await roll();
 
     expect(box('Asha')).toHaveValue('10');
+  });
+
+  it('puts typed marks back over a roll that someone has since joined', async () => {
+    held = sheetAt(1, 2, [line(1, 10)]);
+    const client = await typeAndLeave();
+    held = { ...held, roster: [...ROSTER, student(4, 'Divya')] };
+
+    open(client);
+    await roll();
+
+    expect(box('Asha')).toHaveValue('25');
+    expect(box('Divya')).toHaveValue('');
   });
 
   it('puts typed marks back once, however long the person was away', async () => {
