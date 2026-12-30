@@ -42,13 +42,11 @@ interface Typed {
   entries: Record<string, MarkEntry>;
 }
 
-/** Which sheet rows were typed over: a sheet read again with other marks or another roll starts from what it says. */
-const saying = (sheet: MarksSheet) =>
-  JSON.stringify([
-    sheet.sheet?.id,
-    sheet.sheet?.version,
-    sheet.roster.map((student) => student.studentEnrolmentId),
-  ]);
+/**
+ * Which sheet rows were typed over: a sheet read again with other marks starts from what it says. A roll that changed
+ * does not: what was typed stays for those still on it.
+ */
+const saying = (sheet: MarksSheet) => JSON.stringify([sheet.sheet?.id, sheet.sheet?.version]);
 
 /**
  * A paper's roll with a box for each student's marks and an Absent tick, saved as a Draft, submitted for checking and
@@ -73,8 +71,8 @@ export function MarksForm({
   const { kept, keep } = useKept<Typed>('marks', paperId);
   const [typed, setTyped] = useState(kept);
   const refused = useMemo(
-    () => underStudents(t, save.error, save.variables?.lines ?? [], sheet.paper.maxMarks),
-    [t, save.error, save.variables, sheet.paper.maxMarks],
+    () => underStudents(t, save.error, save.variables?.lines ?? []),
+    [t, save.error, save.variables],
   );
   const { body, ...form } = useSchoolForm<HTMLUListElement>(refused);
   // Where the keyboard goes when a save takes away the button that made it.
