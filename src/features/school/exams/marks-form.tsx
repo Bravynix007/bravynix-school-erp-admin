@@ -1,7 +1,7 @@
 'use client';
 
 import type { Route } from 'next';
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InlineAlert } from '@/components/ui/inline-alert';
@@ -98,8 +98,10 @@ export function MarksForm({
   const actions = useRef<HTMLDivElement>(null);
 
   const over = saying(sheet);
+  // What was typed over another sheet goes for good: a cancelled one reads like one never saved, which was typed over.
+  if (typed && typed.over !== over) setTyped(undefined);
   const stored = entriesOf(sheet);
-  const entries = typed?.over === over ? { ...stored, ...typed.entries } : stored;
+  const entries = { ...stored, ...typed?.entries };
   const info = sheet.sheet;
   const status = info ? SHEET_STATUS_LOOK[info.sheetStatus] : undefined;
   const submitted = info?.sheetStatus === SHEET_STATUS.submitted;
@@ -126,10 +128,7 @@ export function MarksForm({
   const change = (studentEnrolmentId: string, entry: MarkEntry) => {
     if (busy) return;
     form.edit(markField(studentEnrolmentId));
-    setTyped({
-      over,
-      entries: { ...(typed?.over === over ? typed.entries : {}), [studentEnrolmentId]: entry },
-    });
+    setTyped({ over, entries: { ...typed?.entries, [studentEnrolmentId]: entry } });
   };
 
   const send = (submit: boolean) => {
@@ -195,6 +194,22 @@ export function MarksForm({
     );
   };
 
+  // The bar grows with what it says, such as a long sentence on a narrow screen. What has the keyboard in the roll
+  // is kept clear of all of it (WCAG 2.4.11).
+  const hasBar = editable || (locked && owner);
+  useEffect(() => {
+    const bar = actions.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const roll = body.current!;
+    const observer = new ResizeObserver(() => {
+      roll.style.setProperty('--foot-bar', `${Math.ceil(bar.getBoundingClientRect().height) + 16}px`);
+      const at = document.activeElement;
+      if (at && roll.contains(at)) at.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [hasBar, body]);
+
   /** Enter goes to the next box that can be typed in, Shift+Enter to the one before, and past the last to the save. */
   const move = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -238,7 +253,10 @@ export function MarksForm({
         ) : null}
       </div>
       {status?.note ? <InlineAlert tone="info">{t(status.note as 'errorGeneric')}</InlineAlert> : null}
-      <ul ref={body} className="divide-y divide-line rounded-lg border border-line bg-surface">
+      <ul
+        ref={body}
+        className="divide-y divide-line rounded-lg border border-line bg-surface [&_a]:scroll-mb-(--foot-bar,8rem) [&_input]:scroll-mb-(--foot-bar,8rem)"
+      >
         {sheet.roster.map((student) => (
           <Row
             key={student.studentEnrolmentId}
@@ -280,7 +298,7 @@ export function MarksForm({
           )}
         </div>
       ) : null}
-      {editable || (locked && owner) ? (
+      {hasBar ? (
         // Stays at the foot of the screen, so that a long roll can be saved from anywhere in it.
         <div
           ref={actions}
@@ -421,7 +439,7 @@ function Row({
           autoComplete="off"
           enterKeyHint="next"
           className="w-44"
-          inputClassName="scroll-mb-32 text-right tabular"
+          inputClassName="text-right tabular"
           aria-describedby={`${nameId} ${outOfId}`}
           suffix={<span id={outOfId}>{t('marksOutOf', { max: maxMarks })}</span>}
           value={entry.marks}

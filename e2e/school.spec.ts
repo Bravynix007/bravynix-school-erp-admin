@@ -2680,6 +2680,36 @@ for (const [width, height] of [
   });
 }
 
+test('on a narrow phone, the bar that grows while marks are changed leaves the box clear', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // Telugu has the longest words here.
+  await page.getByRole('banner').getByRole('combobox').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  const boxes = page.getByRole('main').getByRole('textbox');
+  await expect(boxes).toHaveCount(5);
+  const bar = page.locator('[data-foot-bar]');
+  const before = (await bar.boundingBox())!.height;
+
+  // A box that was brought into sight just above the bar, and is then typed in.
+  await boxes.nth(3).evaluate((box) => box.scrollIntoView({ block: 'end' }));
+  await boxes.nth(3).focus();
+  await boxes.nth(3).press('7');
+
+  await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(before);
+  await expect.poll(() => uncovered(boxes.nth(3))).toBe(true);
+  // And the next one that the keyboard reaches.
+  await boxes.nth(3).press('Enter');
+  await expect(boxes.nth(4)).toBeFocused();
+  await expect.poll(() => uncovered(boxes.nth(4))).toBe(true);
+});
+
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
