@@ -635,6 +635,48 @@ const SHEETS = ['pp1', 'pp2'].map((paperId, index) => ({
   absentCount: 2,
 }));
 
+/** A section's results: its two papers, and a roll with a student who has marks and ones who have none. */
+const RESULTS = {
+  papers: PAPERS.map(({ id, subject, maxMarks }, index) => ({
+    id,
+    subject,
+    maxMarks,
+    sheetStatus: index ? null : 2,
+  })),
+  students: ROSTER.students.map(({ studentId, rollNumber, firstName, lastName, photoFileId }, index) => ({
+    studentId,
+    rollNumber,
+    firstName,
+    lastName,
+    photoFileId,
+    totalObtained: index < 2 ? 999.75 : 0,
+    totalMax: index < 2 ? 1000 : 0,
+    percentage: index < 2 ? 99.98 : null,
+    gradeName: index < 2 ? 'Outstanding'.repeat(4) : null,
+    isPassed: index < 2 ? index === 0 : null,
+    marks: index < 2 ? [{ examPaperId: 'pp1', isAbsent: false, obtainedMarks: 999.75 }] : [],
+  })),
+};
+
+/** What publishing that section would publish: one paper not verified, one not started, and no grade bands. */
+const PREVIEW = {
+  totalStudents: 2,
+  passedStudents: 1,
+  classAveragePercentage: 99.98,
+  publication: null,
+  blockers: [
+    {
+      code: 'SHEETS_NOT_LOCKED',
+      papers: PAPERS.map(({ id, subject }, index) => ({
+        examPaperId: id,
+        subject,
+        sheetStatus: index ? null : 2,
+      })),
+    },
+    { code: 'NO_GRADE_BANDS' },
+  ],
+};
+
 /** October 2026 of a student: a day of each kind, and a holiday with a long name. */
 const OCTOBER = {
   month: '2026-10',
@@ -778,6 +820,8 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(marksSheet('pp1', 2)));
   await mockApi(page, 'exam-papers/pp2/marks-sheet', () => envelope(marksSheet('pp2', 3)));
   await mockApi(page, 'marks-sheets?*', () => envelope(SHEETS));
+  await mockApi(page, 'exams/x2/results?*', () => envelope(RESULTS));
+  await mockApi(page, 'exams/x2/results/preview?*', () => envelope(PREVIEW));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1413,6 +1457,7 @@ const SCHOOL_PAGES = {
     'grade-bands',
     'exams',
     'exams/datesheet?institution=i1&year=y26&exam=x2',
+    'exams/results?institution=i1&year=y26&exam=x2&section=s1',
     'marks-verify',
     // An Owner's view of a sheet to verify, and of a locked one.
     'exam-schedule/marks?institution=i1&year=y26&exam=x2&paper=pp1',
@@ -1543,6 +1588,10 @@ for (const [width, height] of [
           }
           if (path.startsWith('exam-schedule/marks')) {
             await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(5);
+          }
+          // Results are measured with their students.
+          if (path.startsWith('exams/results')) {
+            await expect(page.getByRole('main').locator('a[href*="/students/view"]')).toHaveCount(5);
           }
           // Sheets to verify are measured with their cards.
           if (path === 'marks-verify') {
@@ -2356,6 +2405,83 @@ test('a teacher enters the marks of a paper with the keyboard and submits them',
       },
     },
     { url: '/v1/marks-sheets/ms-pp1/submit', method: 'POST', body: { version: 2 } },
+  ]);
+});
+
+test('an Admin corrects a student’s marks, publishes a result and withdraws it', async ({ page }) => {
+  // What a phone on its side shows: the dialogs have to fit.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const record = (route: Route) =>
+    sent.push({
+      url: new URL(route.request().url()).pathname,
+      method: route.request().method(),
+      body: route.request().postDataJSON(),
+    });
+  let preview: object = { ...PREVIEW, blockers: [] };
+  await page.unroute('http://localhost:3000/v1/exams/x2/results/preview?*');
+  await mockApi(page, 'exams/x2/results/preview?*', () => envelope(preview));
+  await mockApi(page, 'exams/x2/students/st1/marks', (route) => {
+    record(route);
+    return envelope({});
+  });
+  await mockApi(page, 'exams/x2/publications', (route) => {
+    record(route);
+    preview = { ...PREVIEW, publication: { id: 'pub1', publishedAt: '2026-08-01T04:30:00.000Z' } };
+    return envelope({});
+  });
+  await mockApi(page, 'result-publications/pub1/withdraw', (route) => {
+    record(route);
+    preview = { ...PREVIEW, blockers: [] };
+    return envelope({});
+  });
+
+  await page.goto('/school/exams/');
+  const main = page.getByRole('main');
+  await main
+    .getByRole('row')
+    .filter({ hasText: 'Unit test 1' })
+    .getByRole('link', { name: 'Results' })
+    .click();
+  await expect(main.getByText('Choose a section').first()).toBeVisible();
+  await main.getByRole('combobox', { name: 'Section' }).selectOption('s1');
+  await expect(main.getByText('1 of 2 students passed')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const asha = main.getByRole('listitem').filter({ hasText: 'Asha Rao' });
+  await asha.getByRole('button', { name: 'Edit marks' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Marks' }).nth(1).fill('12.5');
+  expect(await dialogOverflow(dialog)).toBeLessThanOrEqual(0);
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save marks' }).click();
+  await expect(page.getByText('Marks saved')).toBeVisible();
+  await expect(asha.getByRole('button', { name: 'Edit marks' })).toBeFocused();
+
+  await main.getByRole('button', { name: 'Publish result' }).click();
+  await dialog.getByRole('button', { name: 'Publish result' }).click();
+  await expect(page.getByText('Result published')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await main.getByRole('button', { name: 'Withdraw result' }).click();
+  await dialog.getByRole('textbox').fill('A mark was wrong');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Withdraw result' }).click();
+  await expect(page.getByText('Result withdrawn')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  expect(sent).toEqual([
+    {
+      url: '/v1/exams/x2/students/st1/marks',
+      method: 'PUT',
+      body: { marks: [{ examPaperId: 'pp2', isAbsent: false, obtainedMarks: 12.5 }] },
+    },
+    { url: '/v1/exams/x2/publications', method: 'POST', body: { sectionId: 's1' } },
+    { url: '/v1/result-publications/pub1/withdraw', method: 'POST', body: { reason: 'A mark was wrong' } },
   ]);
 });
 

@@ -8,7 +8,7 @@ import type { MarksLine } from './types';
 const sheetKey = (paperId: string) => ['school', 'marks-sheet', paperId] as const;
 
 /** Every list of sheets to check, which any write of a sheet may change. */
-const SHEETS_KEY = ['school', 'marks-sheets'] as const;
+export const SHEETS_KEY = ['school', 'marks-sheets'] as const;
 
 /** EXM-17. */
 export function useSheets(institutionId: string, status: number) {

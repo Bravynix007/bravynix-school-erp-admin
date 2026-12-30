@@ -1,11 +1,7 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
-import { PageHeader } from '@/components/shell/page-header';
-import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -15,120 +11,30 @@ import { useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useLanguage } from '@/words/language';
 import { useWords } from '@/words/words';
-import { CardsSkeleton } from '../cards-skeleton';
 import { formatDay } from '../home/format';
-import { ReadFailed } from '../read-failed';
 import { RecordList } from '../record-list';
 import { useSectionOptions } from '../section-options';
-import { SetupOnly } from '../setup-only';
 import { EXAM_ERRORS, PAPER_ERRORS } from './errors';
-import { examsHref, marksHref } from './exam-href';
+import { ExamPage } from './exam-page';
+import { marksHref } from './exam-href';
 import { PaperDialog } from './paper-dialog';
 import { paperSectionName } from './paper-section';
 import { PublishDatesheetDialog } from './publish-datesheet';
 import type { Exam } from './types';
 import { useExamPapers, useRemovePaper } from './use-exam-papers';
-import { useExams } from './use-exams';
 
 /** School setup → Exams → the datesheet of one exam (EXM-05 to EXM-09), for Owners and Institution Admins. */
 export function DatesheetScreen() {
-  return (
-    <SetupOnly>
-      {() => (
-        // `useSearchParams` needs a Suspense boundary in a static export.
-        <Suspense fallback={<CardsSkeleton />}>
-          <FromAddress />
-        </Suspense>
-      )}
-    </SetupOnly>
-  );
-}
-
-function FromAddress() {
-  const t = useWords();
-  const address = useSearchParams();
-  const institutionId = address.get('institution');
-  const yearId = address.get('year');
-  const examId = address.get('exam');
-  if (!institutionId || !yearId || !examId) {
-    return (
-      <>
-        <Heading />
-        <EmptyState title={t('errorExamNotFound')} />
-      </>
-    );
-  }
-  return <OfExam key={examId} institutionId={institutionId} yearId={yearId} examId={examId} />;
-}
-
-/** The title and the way back, with the exam once it is known. */
-function Heading({ exam }: { exam?: Exam }) {
   const t = useWords();
   return (
-    <PageHeader
+    <ExamPage
       title={t('datesheetTitle')}
-      meta={
-        exam ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="wrap-anywhere">
-              <WholeDates
-                text={t('datesheetExamLine', {
-                  exam: exam.name,
-                  start: formatSchoolDate(exam.startDate),
-                  end: formatSchoolDate(exam.endDate),
-                })}
-              />
-            </span>
-            {exam.datesheetPublishedAt ? (
-              <StatusChip tone="success" label={t('examDatesheetPublished')} />
-            ) : null}
-          </span>
-        ) : undefined
+      status={(exam) =>
+        exam.datesheetPublishedAt ? <StatusChip tone="success" label={t('examDatesheetPublished')} /> : null
       }
-      breadcrumb={
-        <Breadcrumbs
-          label={t('webBreadcrumb')}
-          items={[
-            { label: t('examsTitle'), href: exam ? examsHref(exam.academicYearId) : '/school/exams' },
-            { label: t('datesheetTitle') },
-          ]}
-        />
-      }
-    />
-  );
-}
-
-function OfExam({
-  institutionId,
-  yearId,
-  examId,
-}: {
-  institutionId: string;
-  yearId: string;
-  examId: string;
-}) {
-  const t = useWords();
-  const exams = useExams(institutionId, yearId);
-  const exam = exams.data?.find((one) => one.id === examId);
-  if (exam) {
-    return (
-      <>
-        <Heading exam={exam} />
-        <Papers exam={exam} />
-      </>
-    );
-  }
-  return (
-    <>
-      <Heading />
-      {exams.isPending ? (
-        <CardsSkeleton />
-      ) : exams.data ? (
-        <EmptyState title={t('errorExamNotFound')} />
-      ) : (
-        <ReadFailed error={exams.error} words={EXAM_ERRORS} onRetry={() => void exams.refetch()} />
-      )}
-    </>
+    >
+      {(exam) => <Papers exam={exam} />}
+    </ExamPage>
   );
 }
 

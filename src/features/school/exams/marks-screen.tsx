@@ -5,7 +5,6 @@ import { Suspense } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs, type Crumb } from '@/components/ui/breadcrumbs';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ApiError } from '@/lib/api/api-error';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords, type Translate } from '@/words/words';
 import { CardsSkeleton } from '../cards-skeleton';
@@ -14,6 +13,7 @@ import { RefreshFailed } from '../refresh-failed';
 import { StaffOnly } from '../setup-only';
 import { ROLE } from '@/lib/auth/me';
 import { datesheetHref, examScheduleHref, examsHref, marksVerifyHref } from './exam-href';
+import { shut } from './errors';
 import { MARKS_ERRORS } from './marks';
 import { MarksForm } from './marks-form';
 import { paperSectionName } from './paper-section';
@@ -119,9 +119,6 @@ function PaperHeading({
       : undefined;
   return <Heading paper={named} trail={trail} />;
 }
-
-/** A refusal that takes the sheet away, so what was read before is not shown under it. */
-const shut = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 function Sheet({ paperId, role }: { paperId: string; role: number }) {
   const t = useWords();

@@ -122,3 +122,55 @@ export interface SheetSummary {
   studentCount: number;
   absentCount: number;
 }
+
+/** One paper of a section as its results list it (EXM-19); `sheetStatus` is null with no live marks sheet. */
+export interface ResultPaper {
+  id: string;
+  subject: { id: string; name: string };
+  maxMarks: number;
+  sheetStatus: number | null;
+}
+
+/** A student's mark on one paper: Absent with no marks, or marks. */
+export interface ResultMark {
+  examPaperId: string;
+  isAbsent: boolean;
+  obtainedMarks: number | null;
+}
+
+/** A student of the section with what the marks come to; after `marks`, empty until there is a mark. */
+export interface ResultStudent {
+  studentId: string;
+  rollNumber: string;
+  firstName: string;
+  lastName: string | null;
+  photoFileId: string | null;
+  totalObtained: number;
+  totalMax: number;
+  percentage: number | null;
+  gradeName: string | null;
+  isPassed: boolean | null;
+  marks: ResultMark[];
+}
+
+/** A section's results as the marks stand now (EXM-19). */
+export interface SectionResult {
+  papers: ResultPaper[];
+  students: ResultStudent[];
+}
+
+/** What stands in the way of publishing; `papers` are those not yet verified. */
+export interface Blocker {
+  code: string;
+  papers?: { examPaperId: string; subject: { id: string; name: string }; sheetStatus: number | null }[];
+}
+
+/** What publishing a section's result would publish (EXM-20). */
+export interface ResultPreview {
+  totalStudents: number;
+  passedStudents: number;
+  classAveragePercentage: number | null;
+  /** The result that parents can see, until it is withdrawn. */
+  publication: { id: string; publishedAt: string } | null;
+  blockers: Blocker[];
+}

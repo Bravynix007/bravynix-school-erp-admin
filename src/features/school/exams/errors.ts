@@ -1,3 +1,4 @@
+import { ApiError } from '@/lib/api/api-error';
 import type { WordKey } from '@/words/words';
 import type { ErrorWords } from '../errors';
 
@@ -54,3 +55,17 @@ export function paperFieldWords(field: string): ErrorWords {
   const range = PAPER_OUT_OF_RANGE[field];
   return range ? { ...PAPER_REFUSALS, OUT_OF_RANGE: range } : PAPER_REFUSALS;
 }
+
+/** The codes a section's results add to the usual ones, EXM-19 to EXM-22 (API design 10.16). */
+export const RESULT_ERRORS: ErrorWords = {
+  ALREADY_PUBLISHED: 'errorResultsAlreadyPublished',
+  NO_PAPERS: 'errorResultsNoPapers',
+  SHEETS_NOT_LOCKED: 'errorResultsSheetsNotLocked',
+  NO_GRADE_BANDS: 'errorResultsNoGradeBands',
+  INVALID_STATE: 'errorResultsWithdrawn',
+  NOT_FOUND: 'errorResultsNotFound',
+};
+
+/** A refusal that takes what is read away, so what was read before is not shown under it. */
+export const shut = (error: unknown) =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);

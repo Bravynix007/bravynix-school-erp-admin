@@ -8,6 +8,10 @@ export const examsHref = (academicYearId: string) => `/school/exams?year=${acade
 export const datesheetHref = (exam: Pick<Exam, 'id' | 'institutionId' | 'academicYearId'>) =>
   `/school/exams/datesheet?institution=${exam.institutionId}&year=${exam.academicYearId}&exam=${exam.id}` as Route;
 
+/** The results of one exam, a section at a time. */
+export const resultsHref = (exam: Pick<Exam, 'id' | 'institutionId' | 'academicYearId'>) =>
+  `/school/exams/results?institution=${exam.institutionId}&year=${exam.academicYearId}&exam=${exam.id}` as Route;
+
 /** A teacher's papers. */
 export const examScheduleHref = '/school/exam-schedule' as Route;
 

@@ -17,7 +17,7 @@ import { RecordList } from '../record-list';
 import { SetupOnly } from '../setup-only';
 import { EXAM_ERRORS } from './errors';
 import { ExamDialog } from './exam-dialog';
-import { datesheetHref } from './exam-href';
+import { datesheetHref, resultsHref } from './exam-href';
 import { EXAM_TYPES } from './exam-types';
 import { useDeactivateExam, useExams } from './use-exams';
 
@@ -116,14 +116,24 @@ function ExamsOfYear({ institutionId, chosen }: { institutionId: string; chosen:
       addLabel={t('examAdd')}
       editLabel={t('examEdit')}
       actions={(exam, named) => (
-        <LinkButton
-          href={datesheetHref(exam)}
-          variant="secondary"
-          size="sm"
-          aria-describedby={named['aria-describedby']}
-        >
-          {t('examDatesheet')}
-        </LinkButton>
+        <>
+          <LinkButton
+            href={datesheetHref(exam)}
+            variant="secondary"
+            size="sm"
+            aria-describedby={named['aria-describedby']}
+          >
+            {t('examDatesheet')}
+          </LinkButton>
+          <LinkButton
+            href={resultsHref(exam)}
+            variant="secondary"
+            size="sm"
+            aria-describedby={named['aria-describedby']}
+          >
+            {t('examResults')}
+          </LinkButton>
+        </>
       )}
       form={(exam, onClose) => (
         <ExamDialog
