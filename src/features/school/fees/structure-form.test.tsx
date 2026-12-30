@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api/api-error';
 import type * as MeModule from '@/lib/auth/me';
 import { formatMoney } from '@/lib/format/money';
 import { inEnglish, WordsProvider } from '@/words/words';
+import { FEE_ERRORS } from './errors';
 import { StructureAddScreen } from './structure-add-screen';
 import { StructureEditScreen } from './structure-edit-screen';
 import type { FeeStructure } from './types';
@@ -78,10 +79,11 @@ beforeEach(() => {
   api.change.mockResolvedValue(stored);
 });
 
-function show(screenOf: 'new' | 'edit', address: string) {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+function show(screenOf: 'new' | 'edit', address: string, client = newClient()) {
   window.history.replaceState(null, '', `/school/fees/${screenOf}?${address}`);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>{screenOf === 'new' ? <StructureAddScreen /> : <StructureEditScreen />}</WordsProvider>
@@ -250,7 +252,147 @@ describe('Add Fees', () => {
   });
 });
 
+describe('Add Fees, at its edges', () => {
+  const classBox = () => screen.getByRole('combobox', { name: /^Class/ });
+  const sectionBox = () => screen.getByRole('combobox', { name: /^Section/ });
+  const yearBox = () => screen.getByRole('combobox', { name: /^Academic year/ });
+
+  it('takes the first and the last day of the year, and a discount of the whole amount', async () => {
+    await add();
+    await fill();
+    await userEvent.type(discountOf(1), '40000');
+    await press(inEnglish('feesFormInstalmentMore'));
+    setDate(1, '2026-06-01');
+    setDate(2, '2027-03-31');
+    await save();
+    await waitFor(() => expect(api.add).toHaveBeenCalled());
+    expect(api.add.mock.calls[0]![0]).toMatchObject({
+      categories: [expect.objectContaining({ discountAmount: '40000.00' })],
+      instalments: [
+        { instalmentNo: 1, dueDate: '2026-06-01' },
+        { instalmentNo: 2, dueDate: '2027-03-31' },
+      ],
+    });
+  });
+
+  it('takes no more than ten digits of rupees', async () => {
+    await add();
+    await userEvent.type(amountOf(1), '12345678901.50');
+    expect(amountOf(1)).toHaveValue('1234567890.50');
+  });
+
+  it('says a date typed in part, and sends nothing', async () => {
+    await add();
+    await fill();
+    // The browser gives no value for one, and says so in its validity.
+    Object.defineProperty(dueDate(1), 'validity', { value: { badInput: true }, configurable: true });
+    await save();
+    expect(screen.getByText(inEnglish('webDateIncomplete'))).toBeInTheDocument();
+    expect(api.add).not.toHaveBeenCalled();
+  });
+
+  it('saves on a second try after a refusal', async () => {
+    api.add.mockRejectedValueOnce(refused(409, 'FEE_STRUCTURE_EXISTS'));
+    await add();
+    await fill();
+    await save();
+    await screen.findByText(inEnglish('errorFeeStructureExists'));
+    await save();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(api.add).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts on the year and section of the list, and lets a section go with its class', async () => {
+    years.list.mockResolvedValue([
+      { id: 'y2', name: '2027-2028', startDate: '2027-06-01', endDate: '2028-03-31', isCurrent: false },
+      { id: 'y1', name: '2026-2027', startDate: '2026-06-01', endDate: '2027-03-31', isCurrent: true },
+    ]);
+    classes.list.mockResolvedValue([
+      { id: 'c5', displayName: 'Class 5', sectionCount: 1 },
+      { id: 'c6', displayName: 'Class 6', sectionCount: 1 },
+    ]);
+    sections.list.mockImplementation((classId: string) =>
+      Promise.resolve([{ id: `s${classId}`, displayName: 'A' }]),
+    );
+    await add('class=c5&section=sc5&year=y2&institution=i1');
+    expect(yearBox()).toHaveValue('y2');
+    expect(screen.getByRole('radio', { name: inEnglish('feesAppliesToSection') })).toBeChecked();
+    expect(sectionBox()).toHaveValue('sc5');
+    expect(within(sectionBox()).queryByRole('option', { name: 'Class 6 · A' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(classBox(), 'c6');
+    expect(sectionBox()).toHaveValue('');
+  });
+
+  it.each(Object.entries(FEE_ERRORS))('says %s in the app’s words', async (code, word) => {
+    api.add.mockRejectedValue(refused(422, code));
+    await add();
+    await fill();
+    await save();
+    expect(await screen.findByText(inEnglish(word as 'errorGeneric'))).toBeInTheDocument();
+  });
+
+  it.each([
+    ['academicYearId', 'REFERENCE_INACTIVE', 'errorReferenceInactive'],
+    ['classId', 'REFERENCE_INACTIVE', 'errorReferenceInactive'],
+    ['sectionId', 'SECTION_NOT_IN_CLASS', 'errorSectionNotInClass'],
+  ] as const)('says a choice closed meanwhile under %s, in the app’s words', async (field, code, word) => {
+    api.add.mockRejectedValue(refused(422, code, [{ field, code }]));
+    await add('class=c5&section=s5a&institution=i1');
+    await fill();
+    await save();
+    expect(await screen.findByText(inEnglish(word))).toBeInTheDocument();
+    expect(screen.queryByText('server words')).not.toBeInTheDocument();
+  });
+
+  it('reads the choices again after one is gone, and offers it no longer', async () => {
+    api.add.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await add();
+    await fill();
+    classes.list.mockResolvedValue([{ id: 'c6', displayName: 'Class 6', sectionCount: 1 }]);
+    await save();
+    await waitFor(() => expect(classBox()).toHaveValue(''));
+    expect(within(classBox()).queryByRole('option', { name: 'Class 5' })).not.toBeInTheDocument();
+    expect(years.list).toHaveBeenCalledTimes(2);
+    // And it has to be chosen again before anything more is sent.
+    await save();
+    expect(screen.getByText(inEnglish('feesProblemClass'))).toBeInTheDocument();
+    expect(api.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the keyboard on the page when the choices are read on Try again', async () => {
+    classes.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show('new', 'institution=i1');
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+});
+
 describe('Edit Fees', () => {
+  it('opens each structure with its own figures', async () => {
+    api.structure.mockImplementation((id: string) =>
+      Promise.resolve({
+        ...stored,
+        id,
+        categories: [{ ...stored.categories[0]!, categoryName: `Fees of ${id}` }],
+      }),
+    );
+    const client = newClient();
+    const first = show('edit', 'institution=i1&id=fs1', client);
+    await waitFor(() => expect(nameOf(1)).toHaveValue('Fees of fs1'));
+    first.unmount();
+    show('edit', 'institution=i1&id=fs2', client);
+    await waitFor(() => expect(nameOf(1)).toHaveValue('Fees of fs2'));
+  });
+
+  it('keeps the keyboard on the page when the choices are read on Try again', async () => {
+    classes.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show('edit', 'institution=i1&id=fs1');
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await screen.findByRole('button', { name: inEnglish('formSave') });
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('says whose fees these are, which cannot change', async () => {
     await edit();
     expect(screen.getByText(inEnglish('feesFormScopeNote'))).toBeInTheDocument();
@@ -326,5 +468,11 @@ describe('Edit Fees', () => {
     });
     await userEvent.click(reload);
     await waitFor(() => expect(nameOf(1)).toHaveValue('Tuition and lab'));
+    // What is saved next goes with the version just read.
+    api.change.mockResolvedValue(stored);
+    await save();
+    await waitFor(() =>
+      expect(api.change).toHaveBeenLastCalledWith('fs1', expect.objectContaining({ version: 4 })),
+    );
   });
 });

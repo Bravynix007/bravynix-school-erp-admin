@@ -1,9 +1,10 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
@@ -81,12 +82,21 @@ function EditForm({
   const oneAtATime = useOneAtATime();
   // What the form started from. Its version goes with the save, so a change made meanwhile is not written over.
   const [start] = useState(structure);
+  // What Try again reads takes its button away with it.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
+  const framed = (body: ReactNode) => (
+    <div ref={box} tabIndex={-1} className="rounded-md">
+      {body}
+    </div>
+  );
 
   if (!options.ready) {
-    return options.error ? (
-      <ReadFailed error={options.error} onRetry={() => void options.retry()} />
-    ) : (
-      <CardsSkeleton />
+    return framed(
+      options.error ? (
+        <ReadFailed error={options.error} onRetry={() => void options.retry().then(rescue)} />
+      ) : (
+        <CardsSkeleton />
+      ),
     );
   }
   // A section's name already says its class.
@@ -116,7 +126,7 @@ function EditForm({
       ),
     );
 
-  return (
+  return framed(
     <StructureForm
       start={startValues(start)}
       scopeName={[years.find((year) => year.id === start.academicYearId)?.name, place]
@@ -129,6 +139,6 @@ function EditForm({
       cancelHref={back}
       onSave={change}
       onReload={() => void onReload()}
-    />
+    />,
   );
 }

@@ -33,6 +33,7 @@ import {
   MAX_CATEGORIES,
   MAX_CATEGORY_NAME,
   MAX_INSTALMENTS,
+  offeredValues,
   totalOf,
   type CategoryRow,
   type FeeFormValues,
@@ -87,19 +88,22 @@ export function StructureForm({
     setValues((held) => ({ ...held, ...patch }));
     form.edit(...fields);
   };
-  const year = years.find((one) => one.id === values.academicYearId);
-  const sections = options.sections.filter((section) => section.classId === values.classId);
+  // A structure that exists keeps its own year, class and section, offered or not.
+  const chosen =
+    scopeName === undefined ? offeredValues(values, years, options.classes, options.sections) : values;
+  const year = years.find((one) => one.id === chosen.academicYearId);
+  const sections = options.sections.filter((section) => section.classId === chosen.classId);
   const wholeSection = values.applyTo === APPLY_TO.wholeSection;
 
   function send(confirmed: boolean) {
     rows.markSent();
-    onSave(values, confirmed);
+    onSave(chosen, confirmed);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const problems = feeProblems(t, values, {
+    const problems = feeProblems(t, chosen, {
       chooseScope: scopeName === undefined,
       year,
       halves: halfTypedDates(body.current, t('webDateIncomplete')),
@@ -125,7 +129,7 @@ export function StructureForm({
             label={t('feesFormYear')}
             requiredMark
             placeholder={t('feesFormChoose')}
-            value={values.academicYearId}
+            value={chosen.academicYearId}
             error={form.errorOf('academicYearId')}
             options={years.map((one) => ({ value: one.id, label: one.name }))}
             onChange={(event) => change({ academicYearId: event.target.value }, 'academicYearId')}
@@ -134,7 +138,7 @@ export function StructureForm({
             label={t('feesFormClass')}
             requiredMark
             placeholder={t('feesFormChoose')}
-            value={values.classId}
+            value={chosen.classId}
             error={form.errorOf('classId')}
             options={options.classes.map((one) => ({ value: one.id, label: one.name }))}
             onChange={(event) =>
@@ -161,7 +165,7 @@ export function StructureForm({
               label={t('feesFormSection')}
               requiredMark
               placeholder={t('feesFormChoose')}
-              value={values.sectionId}
+              value={chosen.sectionId}
               error={form.errorOf('sectionId')}
               options={sections.map((one) => ({ value: one.id, label: one.name }))}
               onChange={(event) => change({ sectionId: event.target.value }, 'sectionId')}
@@ -233,27 +237,33 @@ export function StructureForm({
       <FormSection title={t('feesFormInstalments')}>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <span className="mr-auto">{t('feesFormInstalmentCount')}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={t('feesFormInstalmentFewer')}
-            aria-disabled={values.dates.length <= 1 || undefined}
-            onClick={() =>
-              change({ dates: values.dates.slice(0, -1) }, `instalments[${values.dates.length - 1}].dueDate`)
-            }
-          >
-            <IconMinus size={16} aria-hidden="true" />
-          </Button>
-          <output className="min-w-6 text-center font-semibold tabular">{values.dates.length}</output>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={t('feesFormInstalmentMore')}
-            aria-disabled={values.dates.length >= MAX_INSTALMENTS || undefined}
-            onClick={() => change({ dates: [...values.dates, ''] })}
-          >
-            <IconPlus size={16} aria-hidden="true" />
-          </Button>
+          {/* Minus, the number and plus go to another line together. */}
+          <div className="flex items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('feesFormInstalmentFewer')}
+              aria-disabled={values.dates.length <= 1 || undefined}
+              onClick={() =>
+                change(
+                  { dates: values.dates.slice(0, -1) },
+                  `instalments[${values.dates.length - 1}].dueDate`,
+                )
+              }
+            >
+              <IconMinus size={16} aria-hidden="true" />
+            </Button>
+            <output className="min-w-6 text-center font-semibold tabular">{values.dates.length}</output>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('feesFormInstalmentMore')}
+              aria-disabled={values.dates.length >= MAX_INSTALMENTS || undefined}
+              onClick={() => change({ dates: [...values.dates, ''] })}
+            >
+              <IconPlus size={16} aria-hidden="true" />
+            </Button>
+          </div>
         </div>
         {values.dates.map((date, index) => {
           const field = `instalments[${index}].dueDate`;

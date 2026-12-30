@@ -79,6 +79,10 @@ function Fees({ institutionId }: { institutionId: string }) {
   const [yearChosen, setYear] = useUrlState('year', '');
   const [classChosen, setClass] = useUrlState('class', '');
   const [sectionChosen, setSection] = useUrlState('section', '');
+  // In the address with the page number, so that coming back shows the same students.
+  const [tab, setTab] = useUrlState('status', '', (value) => STATUS_TABS.some((one) => one.value === value));
+  // What Try again reads takes its button away with it.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const years = useAcademicYears(institutionId);
   const options = useSectionOptions(institutionId);
   const scope: FeeScope = {
@@ -90,6 +94,8 @@ function Fees({ institutionId }: { institutionId: string }) {
 
   const changeFilter = (change: (value: string) => void) => (value: string) => {
     change(value);
+    // Another class's list starts at everyone.
+    setTab('');
     controls.resetPage();
   };
   const named = (list: { id: string; name: string }[]) =>
@@ -98,7 +104,7 @@ function Fees({ institutionId }: { institutionId: string }) {
     (section) => !scope.classId || section.classId === scope.classId,
   );
   return (
-    <>
+    <div ref={box} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
       <div className="flex flex-wrap gap-2">
         <LinkButton href={newFeeStructureHref(institutionId, listQuery)}>{t('feesAdd')}</LinkButton>
       </div>
@@ -147,24 +153,26 @@ function Fees({ institutionId }: { institutionId: string }) {
       {(years.isError && !years.data) || options.error ? (
         <ReadFailed
           error={options.error ?? years.error}
-          onRetry={() => {
-            if (years.isError) void years.refetch();
-            void options.retry();
-          }}
+          onRetry={() => void Promise.all([retryFailed([years]), options.retry()]).then(rescue)}
         />
       ) : null}
       {scope.classId ? (
-        // Another class has other students: the list starts again at everyone.
+        // Nothing of one class, such as a delete being asked about, is carried to another.
         <OfClass
           key={`${scope.academicYearId} ${scope.classId} ${scope.sectionId}`}
           scope={scope}
+          tab={tab}
+          onTab={(value) => {
+            setTab(value);
+            controls.resetPage();
+          }}
           controls={controls}
           listQuery={listQuery}
         />
       ) : (
         <EmptyState title={t('feesChooseClassTitle')} description={t('feesChooseClassMessage')} />
       )}
-    </>
+    </div>
   );
 }
 
@@ -178,10 +186,15 @@ const STATUS_TABS: { value: string; word: WordKey; status?: PaymentStatus }[] = 
 
 function OfClass({
   scope,
+  tab,
+  onTab,
   controls,
   listQuery,
 }: {
   scope: FeeScope;
+  /** The payment status the list is narrowed to, as in the address. */
+  tab: string;
+  onTab: (value: string) => void;
   controls: ListControls;
   listQuery: string;
 }) {
@@ -189,7 +202,6 @@ function OfClass({
   const router = useRouter();
   const toast = useSchoolToast();
   const attempt = useGuardedWrite();
-  const [tab, setTab] = useState('');
   const status = STATUS_TABS.find((one) => one.value === tab)?.status;
   const structure = useApplyingStructure(scope);
   const summary = useFeeSummary(scope, PAGE_SIZE);
@@ -234,7 +246,10 @@ function OfClass({
     );
     return (
       <>
-        {reads.some((read) => read.isError) ? <RefreshFailed /> : null}
+        {/* Said once: the list says it itself when it is what could not be read again. */}
+        {reads.some((read) => read.isError) && !(students.isError && students.data) ? (
+          <RefreshFailed />
+        ) : null}
         <FeeTotals
           collected={paidAmount}
           pending={pendingAmount}
@@ -263,10 +278,7 @@ function OfClass({
               label={t('feesTitle')}
               items={STATUS_TABS.map((one) => ({ value: one.value, label: t(one.word as 'errorGeneric') }))}
               value={tab}
-              onChange={(value) => {
-                setTab(value);
-                controls.resetPage();
-              }}
+              onChange={onTab}
             />
             {STATUS_TABS.map((one) => (
               <TabPanel key={one.value} idPrefix="fee-status" value={one.value} active={one.value === tab}>

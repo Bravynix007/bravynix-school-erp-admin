@@ -1,15 +1,17 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useOneAtATime } from '@/lib/hooks/use-one-at-a-time';
 import { useWords } from '@/words/words';
 import { useAcademicYears } from '../academic-years/use-academic-years';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { useInstitutionGone } from '../institutions/institution-switcher';
-import { ReadFailed } from '../read-failed';
+import { ReadFailed, retryFailed } from '../read-failed';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { useSchoolToast } from '../toast';
@@ -55,21 +57,25 @@ function AddStructure({ institutionId }: { institutionId: string }) {
   const gone = useInstitutionGone(years.error);
   const save = useSaveStructure(institutionId);
   const oneAtATime = useOneAtATime();
+  // What Try again reads takes its button away with it.
+  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
+  const framed = (body: ReactNode) => (
+    <div ref={box} tabIndex={-1} className="rounded-md">
+      {body}
+    </div>
+  );
 
   const error = gone ? years.error : (options.error ?? (years.data ? null : years.error));
   if (error) {
-    return (
+    return framed(
       <ReadFailed
         error={error}
         notFound={t('errorInstitutionNotFound')}
-        onRetry={() => {
-          void years.refetch();
-          void options.retry();
-        }}
-      />
+        onRetry={() => void Promise.all([retryFailed([years]), options.retry()]).then(rescue)}
+      />,
     );
   }
-  if (!years.data || !options.ready) return <CardsSkeleton />;
+  if (!years.data || !options.ready) return framed(<CardsSkeleton />);
 
   // The form starts on what the list was narrowed to, else on the current year.
   const asked = (key: string, list: { id: string }[]) =>
@@ -105,7 +111,7 @@ function AddStructure({ institutionId }: { institutionId: string }) {
       ),
     );
 
-  return (
+  return framed(
     <StructureForm
       start={start}
       years={years.data}
@@ -114,6 +120,6 @@ function AddStructure({ institutionId }: { institutionId: string }) {
       error={save.error}
       cancelHref={back}
       onSave={add}
-    />
+    />,
   );
 }
