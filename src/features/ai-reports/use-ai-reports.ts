@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { keepAnswer } from '@/features/school/keep-answer';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { aiReportsApi } from './ai-reports-api';
 import type { AiReportQuery, ChangeStatusBody } from './types';
 

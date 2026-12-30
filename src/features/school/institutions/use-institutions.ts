@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { uploadLogo } from '@/lib/files/upload-picture';
-import { keepAnswer } from '../keep-answer';
 import { schoolInstitutionsApi } from './institutions-api';
 import type { InstitutionChange, InstitutionSummary, NewInstitution } from './types';
 

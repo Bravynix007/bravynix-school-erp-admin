@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/api-error';
-import { keepAnswer } from '../keep-answer';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { feeReceiptApi } from './fee-receipt-api';
 import type { ReceiptChoice, ReceiptSettings } from './types';
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { rethrowUnlessGone } from '../gone';
-import { keepAnswer } from '../keep-answer';
 import { checklistsApi } from './checklists-api';
 import type { Checklist } from './types';
 

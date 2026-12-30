@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { keepAnswer } from '../keep-answer';
+import { keepAnswer } from '@/lib/api/keep-answer';
 import { marksApi } from './marks-api';
 import type { MarksLine } from './types';
 
