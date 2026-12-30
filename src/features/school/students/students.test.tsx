@@ -207,6 +207,9 @@ beforeEach(() => {
   api.get.mockResolvedValue(student());
 });
 
+const announcements = vi.hoisted(() => ({ audiences: vi.fn(), send: vi.fn() }));
+vi.mock('../announcements/announcements-api', () => ({ announcementsApi: announcements }));
+
 describe('the list', () => {
   it('shows each student with their place, roll number and ID', async () => {
     show();
@@ -594,6 +597,21 @@ describe('one student', () => {
     );
   });
 
+  it('writes to them alone from their profile', async () => {
+    announcements.send.mockResolvedValue({ id: 'an1', recipientCount: 1 });
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'Notify Asha Rao' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Notify Asha Rao' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Title/ }), 'Hello');
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Description/ }), 'Please call.');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Sent to 1 person.')).toBeInTheDocument();
+    expect(announcements.send).toHaveBeenCalledExactlyOnceWith(
+      { audienceType: 5, targetStudentId: 'st1', title: 'Hello', body: 'Please call.' },
+      expect.any(String),
+    );
+  });
+
   it('says when a student is deactivated, blocked and without contact details', async () => {
     api.get.mockResolvedValue(
       student({
@@ -621,6 +639,8 @@ describe('one student', () => {
     expect(screen.getByText(/No contact details are recorded/)).toBeInTheDocument();
     expect(screen.queryByText(/Roll/)).toBeNull();
     expect(masters).not.toHaveBeenCalled();
+    // Nothing can be sent to one who is deactivated (ANN-01 is 404).
+    expect(screen.queryByRole('button', { name: 'Notify Asha Rao' })).toBeNull();
   });
 
   it('shows the other gender and a guardian’s second number', async () => {

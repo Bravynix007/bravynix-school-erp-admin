@@ -12,8 +12,14 @@ export const INSTITUTIONS_KEY = ['school', 'institutions'] as const;
 /** FIL-01 purpose 2, an Institution's logo (API design 15.2). */
 const INSTITUTION_LOGO = 2;
 
-export function useInstitutions() {
-  return useQuery({ queryKey: INSTITUTIONS_KEY, queryFn: () => schoolInstitutionsApi.list() });
+/** `wanted` false reads nothing, for a screen that may have no use for them. */
+export function useInstitutions({ wanted = true } = {}) {
+  return useQuery({
+    queryKey: INSTITUTIONS_KEY,
+    queryFn: () => schoolInstitutionsApi.list(),
+    // Not `skipToken`: screens share this key, and the query keeps the last reader's function.
+    enabled: wanted,
+  });
 }
 
 const oneKey = (id: string) => [...INSTITUTIONS_KEY, id] as const;

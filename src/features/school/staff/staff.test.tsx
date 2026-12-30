@@ -158,6 +158,9 @@ beforeEach(() => {
   years.list.mockResolvedValue([]);
 });
 
+const announcements = vi.hoisted(() => ({ audiences: vi.fn(), send: vi.fn() }));
+vi.mock('../announcements/announcements-api', () => ({ announcementsApi: announcements }));
+
 describe('the staff list', () => {
   it('lists the staff with their designation and category', async () => {
     api.list.mockResolvedValue(
@@ -321,6 +324,28 @@ describe('a staff profile', () => {
     expect(screen.getAllByText('Primary')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Teachers / Staff' })).toHaveAttribute('href', '/school/staff');
     expect(api.get).toHaveBeenCalledWith('m1');
+  });
+
+  it('writes to them alone from their profile', async () => {
+    announcements.send.mockResolvedValue({ id: 'an1', recipientCount: 1 });
+    show('one');
+    await userEvent.click(await screen.findByRole('button', { name: 'Notify Meera Nair' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Notify Meera Nair' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Title/ }), 'Hello');
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Description/ }), 'Please call.');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Sent to 1 person.')).toBeInTheDocument();
+    expect(announcements.send).toHaveBeenCalledExactlyOnceWith(
+      { audienceType: 6, targetStaffMemberId: 'm1', title: 'Hello', body: 'Please call.' },
+      expect.any(String),
+    );
+  });
+
+  it('offers no notice to a deactivated member', async () => {
+    api.get.mockResolvedValue(member({ status: 0 }));
+    show('one');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Meera Nair' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Notify Meera Nair' })).toBeNull();
   });
 
   it('leaves out what is not given', async () => {

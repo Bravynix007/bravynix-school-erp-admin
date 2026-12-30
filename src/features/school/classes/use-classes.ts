@@ -12,10 +12,12 @@ export const CLASSES_KEY = ['school', 'classes'] as const;
 /** Everything read for an Institution's classes starts with this, so one change reads it all again. */
 export const classesKey = (institutionId: string) => [...CLASSES_KEY, institutionId] as const;
 
+/** An empty `institutionId` reads nothing. */
 export function useClasses(institutionId: string) {
   return useQuery({
     queryKey: classesKey(institutionId),
     queryFn: () => classesApi.list(institutionId),
+    enabled: institutionId !== '',
   });
 }
 

@@ -13,6 +13,8 @@ import { formatSchoolDate } from '@/lib/format/date';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
 import { AccessCard } from '../access-card';
+import { NotifyButton } from '../announcements/notify-button';
+import { AUDIENCE } from '../announcements/types';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { DetailCard, given, personalFacts, phoneText } from '../details';
@@ -118,10 +120,13 @@ function Profile({
   return (
     <>
       <PageHeader
-        // A deactivated student cannot be edited (STU-04 is 404).
+        // A deactivated student cannot be edited or told anything (STU-04 and ANN-01 are 404).
         actions={
           active ? (
-            <LinkButton href={editStudentHref(student.id)}>{t('studentEditTitle')}</LinkButton>
+            <>
+              <NotifyButton target={{ audience: AUDIENCE.student, id: student.id, name }} />
+              <LinkButton href={editStudentHref(student.id)}>{t('studentEditTitle')}</LinkButton>
+            </>
           ) : undefined
         }
         // An active student's photo has a card of its own below, where it is changed.

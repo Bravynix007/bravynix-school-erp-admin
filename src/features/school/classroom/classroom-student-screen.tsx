@@ -8,6 +8,8 @@ import { ApiError } from '@/lib/api/api-error';
 import { useMe } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
 import { StarsSection } from '../achievements/stars-section';
+import { NotifyButton } from '../announcements/notify-button';
+import { AUDIENCE } from '../announcements/types';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { DetailCard, given, personalFacts } from '../details';
@@ -87,6 +89,7 @@ function Profile({
       <PageHeader
         // The teacher sees the photo and does not change it: that is the Admin's (STU-04).
         leading={<PersonAvatar name={name} photoFileId={student.photoFileId} size="lg" />}
+        actions={<NotifyButton target={{ audience: AUDIENCE.student, id: student.id, name }} />}
         title={name}
         breadcrumb={<ClassroomTrail name={name} />}
       />

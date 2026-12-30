@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type { ApiClient } from '@/lib/api/client';
 import { setLanguage } from '@/words/language';
@@ -26,6 +27,9 @@ vi.mock('./notifications-api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   notificationsApi,
 }));
+
+const announcements = vi.hoisted(() => ({ audiences: vi.fn(), send: vi.fn() }));
+vi.mock('../announcements/announcements-api', () => ({ announcementsApi: announcements }));
 
 const OWNER = 2;
 const ADMIN = 3;
@@ -178,6 +182,30 @@ describe('the inbox', () => {
     expect(notificationsApi.inbox).toHaveBeenCalledWith(1, undefined);
     expect(button('Mark all as read')).toHaveAttribute('aria-disabled', 'true');
     expect(button('Clear all')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it.each([OWNER, ADMIN, TEACHER])('lets role %i write a notice', async (roleCode) => {
+    notificationsApi.inbox.mockResolvedValue(page([]));
+    announcements.audiences.mockReturnValue(new Promise(() => {}));
+    // The send form says when a notice has gone, so it needs where to say it.
+    renderWith(
+      <ToastProvider>
+        <InboxScreen roleCode={roleCode} />
+      </ToastProvider>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(announcements.audiences).not.toHaveBeenCalled();
+    await userEvent.click(button('Send notification'));
+    const dialog = screen.getByRole('dialog', { name: 'Send notification' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('gives a parent nothing to write with', async () => {
+    notificationsApi.inbox.mockResolvedValue(page([]));
+    renderWith(<InboxScreen roleCode={PARENT} />);
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send notification' })).not.toBeInTheDocument();
   });
 
   it('lists a notice with who sent it and when', async () => {

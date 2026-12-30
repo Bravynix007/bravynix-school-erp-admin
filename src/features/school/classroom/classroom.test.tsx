@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api/api-error';
 import type * as ClientModule from '@/lib/api/client';
 import type { ApiClient } from '@/lib/api/client';
@@ -117,10 +119,16 @@ const refused = (status: number, code: string) => new ApiError(status, code, 're
 function show(
   screenOf: 'list' | 'one' = 'list',
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  /** Around the screen, where a test needs what the app has above it. */
+  Around: (props: { children: ReactNode }) => ReactNode = ({ children }) => children,
 ) {
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <WordsProvider>{screenOf === 'list' ? <ClassroomScreen /> : <ClassroomStudentScreen />}</WordsProvider>
+      <Around>
+        <WordsProvider>
+          {screenOf === 'list' ? <ClassroomScreen /> : <ClassroomStudentScreen />}
+        </WordsProvider>
+      </Around>
     </QueryClientProvider>,
   );
   return {
@@ -130,9 +138,9 @@ function show(
   };
 }
 
-const openProfile = () => {
+const openProfile = (...rest: [QueryClient?, ((props: { children: ReactNode }) => ReactNode)?]) => {
   window.history.replaceState(null, '', '/school/my-students/view?id=st1');
-  return show('one');
+  return show('one', ...rest);
 };
 
 const table = () => screen.findByRole('table', { name: 'My students' });
@@ -163,6 +171,9 @@ beforeEach(() => {
   api.getInClassroom.mockResolvedValue(profile);
   stars.list.mockResolvedValue(earned());
 });
+
+const announcements = vi.hoisted(() => ({ audiences: vi.fn(), send: vi.fn() }));
+vi.mock('../announcements/announcements-api', () => ({ announcementsApi: announcements }));
 
 describe('My students', () => {
   it('lists the students of the teacher’s sections with their place and roll number', async () => {
@@ -235,6 +246,21 @@ describe('My students', () => {
 });
 
 describe('a student in my sections', () => {
+  it('writes to them alone from their profile', async () => {
+    announcements.send.mockResolvedValue({ id: 'an1', recipientCount: 1 });
+    openProfile(undefined, ToastProvider);
+    await userEvent.click(await screen.findByRole('button', { name: 'Notify Asha Rao' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Notify Asha Rao' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Title/ }), 'Hello');
+    await userEvent.type(dialog.getByRole('textbox', { name: /^Description/ }), 'Please call.');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Sent to 1 person.')).toBeInTheDocument();
+    expect(announcements.send).toHaveBeenCalledExactlyOnceWith(
+      { audienceType: 5, targetStudentId: 'st1', title: 'Hello', body: 'Please call.' },
+      expect.any(String),
+    );
+  });
+
   it('shows who they are and where they sit, and nothing of their family or admission', async () => {
     openProfile();
     expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument();

@@ -9,6 +9,8 @@ import { ApiError } from '@/lib/api/api-error';
 import { ROLE } from '@/lib/auth/me';
 import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
 import { useWords } from '@/words/words';
+import { NotifyButton } from '../announcements/notify-button';
+import { AUDIENCE } from '../announcements/types';
 import { CardsSkeleton } from '../cards-skeleton';
 import { ChosenRecord } from '../chosen-record';
 import { fullName } from '../display-name';
@@ -107,9 +109,14 @@ function Profile({
   return (
     <>
       <PageHeader
-        // A deactivated record cannot be edited (STF-04 is 404).
+        // A deactivated record cannot be edited or told anything (STF-04 and ANN-01 are 404).
         actions={
-          active ? <LinkButton href={editStaffHref(member.id)}>{t('staffEditTitle')}</LinkButton> : undefined
+          active ? (
+            <>
+              <NotifyButton target={{ audience: AUDIENCE.staffMember, id: member.id, name }} />
+              <LinkButton href={editStaffHref(member.id)}>{t('staffEditTitle')}</LinkButton>
+            </>
+          ) : undefined
         }
         // An active member's photo has a card of its own below, where it is changed.
         leading={active ? undefined : <PersonAvatar name={name} photoFileId={member.photoFileId} size="lg" />}

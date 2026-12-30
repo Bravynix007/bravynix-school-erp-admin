@@ -1,6 +1,6 @@
 'use client';
 
-import { IconChecks, IconSettings, IconTrash } from '@tabler/icons-react';
+import { IconChecks, IconSettings, IconSpeakerphone, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/shell/page-header';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,9 @@ import { ErrorBanner } from '@/components/ui/error-banner';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { LinkButton } from '@/components/ui/link-button';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
+import { ROLE } from '@/lib/auth/me';
 import { useWords } from '@/words/words';
+import { SendNoticeDialog } from '../announcements/send-notice-dialog';
 import { CardsSkeleton } from '../cards-skeleton';
 import { schoolErrorMessage } from '../errors';
 import { ReadFailed } from '../read-failed';
@@ -24,6 +26,7 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
   const tabs = inboxTabs(roleCode);
   const [tab, setTab] = useState<InboxTab>(tabs[0]!);
   const [confirming, setConfirming] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [arrived, setArrived] = useState<string | null>(null);
   const inbox = useInbox(tab);
   const markRead = useMarkRead();
@@ -87,6 +90,16 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
             >
               {t('inboxClear')}
             </Button>
+            {/* Students and parents only read; everyone else may send (PRD 7.17). */}
+            {roleCode === ROLE.studentParent ? null : (
+              <Button
+                size="sm"
+                icon={<IconSpeakerphone size={16} aria-hidden="true" />}
+                onClick={() => setWriting(true)}
+              >
+                {t('inboxSend')}
+              </Button>
+            )}
           </>
         }
       />
@@ -142,6 +155,7 @@ export function InboxScreen({ roleCode }: { roleCode: number }) {
           </TabPanel>
         ))}
       </div>
+      {writing ? <SendNoticeDialog onClose={() => setWriting(false)} /> : null}
       <ConfirmDialog
         open={confirming}
         tone="danger"
