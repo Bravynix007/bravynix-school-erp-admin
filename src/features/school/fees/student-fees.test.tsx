@@ -270,6 +270,14 @@ describe('a student’s fees', () => {
     expect(await screen.findByText(inEnglish('feesTabNotAuthorized'))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: inEnglish('retry') })).not.toBeInTheDocument();
   });
+
+  it('keeps the keyboard on the page when the student is read on Try again', async () => {
+    students.get.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: inEnglish('retry') })).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
 });
 
 describe('the requests for a student’s fees', () => {
