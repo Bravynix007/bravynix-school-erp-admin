@@ -199,6 +199,10 @@ describe('a student’s exam results', () => {
     ).toBeInTheDocument();
     expect(only.getByText(inEnglish('resultsFailed'))).toHaveClass('text-error');
     expect(only.queryByText(/^Grade/)).not.toBeInTheDocument();
+    // Nobody is named as the checker of a mark nobody has checked.
+    expect(
+      only.queryByText(inEnglish('studentResultsVerifiedBy', { name: '' }).trim(), { exact: false }),
+    ).not.toBeInTheDocument();
     // Absent, whatever the mark beside it says.
     expect(only.getByText(inEnglish('studentResultsAbsent'))).toBeInTheDocument();
     expect(
