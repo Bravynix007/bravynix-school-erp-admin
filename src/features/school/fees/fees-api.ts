@@ -8,6 +8,9 @@ import type {
   FeeStructureChange,
   FeeStudent,
   FeeSummary,
+  FeeAccount,
+  FeeTab,
+  FeeYear,
   NewFeeStructure,
   PaymentStatus,
 } from './types';
@@ -32,7 +35,7 @@ const scopeQuery = ({ institutionId, academicYearId, classId, sectionId }: FeeSc
   sectionId: sectionId || undefined,
 });
 
-/** FEE-01 to FEE-06. */
+/** FEE-01 to FEE-07 and FEE-15. */
 export function createFeesApi(client: ApiClient = api) {
   const one = (id: string) => `fee-structures/${encodeURIComponent(id)}`;
   return {
@@ -44,6 +47,18 @@ export function createFeesApi(client: ApiClient = api) {
     change: (id: string, body: FeeStructureChange) =>
       client.data<FeeStructure>(one(id), { method: 'PATCH', body }),
     deactivate: (id: string) => client.data<unknown>(one(id), { method: 'DELETE' }),
+    /** FEE-07: one year's account and the years to choose among; an empty year is the current one. */
+    async account(studentId: string, academicYearId: string): Promise<FeeTab> {
+      const envelope = await client.request<FeeAccount | null>(
+        `students/${encodeURIComponent(studentId)}/fee-account`,
+        { query: { academicYearId: academicYearId || undefined } },
+      );
+      const years = (envelope.meta as { years?: FeeYear[] } | null)?.years ?? [];
+      return { account: envelope.data, years };
+    },
+    /** FEE-15: a link of five minutes to the receipt's PDF, which the browser saves. */
+    receiptLink: (receiptId: string) =>
+      client.data<{ url: string }>(`fee-receipts/${encodeURIComponent(receiptId)}/download`),
     async summary({ page, limit, paymentStatus, ...scope }: FeeSummaryQuery): Promise<FeeSummaryPage> {
       const envelope = await client.request<{ summary: FeeSummary; students: FeeStudent[] }>('fees/summary', {
         query: { ...scopeQuery(scope), page, limit, paymentStatus },

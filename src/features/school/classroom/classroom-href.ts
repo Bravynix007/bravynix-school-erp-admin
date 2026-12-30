@@ -8,3 +8,6 @@ export const classroomResultsHref = (id: string) =>
 
 export const classroomAttendanceHref = (id: string) =>
   `/school/my-students/attendance?id=${encodeURIComponent(id)}` as Route;
+
+export const classroomFeesHref = (id: string) =>
+  `/school/my-students/fees?id=${encodeURIComponent(id)}` as Route;

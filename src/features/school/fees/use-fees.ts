@@ -30,6 +30,20 @@ export function useFeeStructure(institutionId: string, id: string) {
   });
 }
 
+/** FEE-07. */
+export function useFeeAccount(institutionId: string, studentId: string, academicYearId: string) {
+  return useQuery({
+    queryKey: [...feesKey(institutionId), 'account', studentId, academicYearId],
+    queryFn: () => feesApi.account(studentId, academicYearId),
+    ...fresh,
+  });
+}
+
+/** FEE-15, asked for when a receipt is downloaded, as the link lasts minutes. */
+export function useReceiptLink() {
+  return useMutation({ mutationFn: feesApi.receiptLink });
+}
+
 /** FEE-06. The page before stays on screen, dimmed, while the next one or another status is read. */
 const summaryQuery = (query: FeeSummaryQuery) => ({
   queryKey: [...feesKey(query.institutionId), 'summary', query],

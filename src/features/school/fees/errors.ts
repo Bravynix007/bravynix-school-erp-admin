@@ -13,3 +13,10 @@ export const FEE_ERRORS: ErrorWords = {
   CURRENT_YEAR_REQUIRED: 'errorCurrentYearRequired',
   NOT_FOUND: 'errorFeeNotFound',
 };
+
+/** A student's fees and their receipts (FEE-07, FEE-15). A teacher is told the page is not theirs (PRD 8.3). */
+export const STUDENT_FEE_ERRORS: ErrorWords = {
+  FORBIDDEN: 'feesTabNotAuthorized',
+  NOT_FOUND: 'errorFeeStudentNotFound',
+  FILE_NOT_READY: 'errorFeeReceiptNotReady',
+};

@@ -830,6 +830,73 @@ const FEE_SUMMARY = {
   meta: { page: 1, limit: 20, totalItems: 2, totalPages: 1 },
 };
 
+const FEE_ACCOUNT = {
+  ...envelope({
+    id: 'a1',
+    version: 1,
+    academicYearId: 'y26',
+    summary: {
+      totalPayableAmount: '999999999.99',
+      paidAmount: '1000.00',
+      balanceAmount: '999998999.99',
+      paymentStatus: 2,
+    },
+    breakdown: {
+      lines: [
+        {
+          categoryId: 'cat1',
+          categoryName: FEE_STRUCTURE.categories[0]!.categoryName,
+          baseAmount: '999999999.99',
+          structureDiscountAmount: '2000.00',
+          studentDiscountAmount: '500.00',
+          netAmount: '999997499.99',
+        },
+      ],
+      baseAmount: '999999999.99',
+      categoryDiscountAmount: '2500.00',
+      additionalConcessionAmount: '5000.00',
+      // As long as a note may be, with nowhere to break it.
+      concessionNote: 'Sibling'.repeat(80).slice(0, 500),
+    },
+    instalments: [
+      {
+        instalmentNo: 1,
+        dueDate: '2026-07-01',
+        amountDue: '499999999.99',
+        amountPaid: '1000.00',
+        status: 'partially_paid',
+      },
+      {
+        instalmentNo: 2,
+        dueDate: '2026-11-01',
+        amountDue: '500000000.00',
+        amountPaid: '0.00',
+        status: 'due',
+      },
+    ],
+    receipts: [
+      {
+        id: 'r1',
+        receiptNo: `${'SVHPHS'.repeat(8)}/2026-27/000001`,
+        amount: '1000.00',
+        paidDate: '2026-06-10',
+        paymentMode: 2,
+        referenceNo: 'REF'.repeat(33),
+        receiptStatus: 0,
+        isPdfReady: true,
+        note: 'Note'.repeat(125),
+        cancelReason: 'Reason'.repeat(83),
+      },
+    ],
+  }),
+  meta: {
+    years: [
+      { id: 'y27', name: '2027-2028 (provisional)', isCurrent: false },
+      { id: 'y26', name: '2026-2027', isCurrent: true },
+    ],
+  },
+};
+
 async function schoolApi(page: Page) {
   const account = { userType: null as number | null, activeContext: null as object | null, language: 'en' };
   const me = () =>
@@ -905,6 +972,8 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'fee-structures?*', () => envelope(FEE_STRUCTURE));
   await mockApi(page, 'fee-structures/fs1', () => envelope(FEE_STRUCTURE));
   await mockApi(page, 'fees/summary?*', () => FEE_SUMMARY);
+  await mockApi(page, 'students/st1/fee-account', () => FEE_ACCOUNT);
+  await mockApi(page, 'students/st1/fee-account?*', () => FEE_ACCOUNT);
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
   await mockApi(page, 'classes/c6/sections', () => envelope([{ ...SECTIONS[0], id: 's6', classId: 'c6' }]));
   await mockApi(page, 'attendance/sections?*', () =>
@@ -1560,6 +1629,7 @@ const SCHOOL_PAGES = {
     'students/view/?id=st1',
     'students/attendance/?id=st1&month=2026-10',
     'students/results/?id=st1',
+    'students/fees/?id=st1',
     'students/new?institution=i1',
     'students/import?institution=i1',
     'students/edit/?id=st1',
@@ -1576,6 +1646,7 @@ const SCHOOL_PAGES = {
     'my-students/view/?id=st1',
     'my-students/attendance/?id=st1&month=2026-10',
     'my-students/results/?id=st1',
+    'my-students/fees/?id=st1',
     'my-details',
     'timetable',
     'exam-schedule',
@@ -1695,6 +1766,10 @@ for (const [width, height] of [
           // Sheets to verify are measured with their cards.
           if (path === 'marks-verify') {
             await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
+          // A student's fees are measured with their receipts; a teacher's page only says they are not theirs.
+          if (path.startsWith('students/fees')) {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(4);
           }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
@@ -2723,6 +2798,26 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
   await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
 });
 
+test('an Admin opens a student’s fees from the profile and downloads a receipt', async ({ page }) => {
+  const account = await schoolApi(page);
+  account.userType = 3;
+  account.activeContext = admin;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await mockApi(page, 'fee-receipts/r1/download', () =>
+    envelope({ url: 'http://localhost:3001/school/profile/', expiresAt: '2026-10-01T00:05:00.000Z' }),
+  );
+
+  await page.goto('/school/students/view/?id=st1');
+  await page.getByRole('link', { name: 'Fees', exact: true }).click();
+  await expect(page).toHaveTitle('Fees · Bravynix ERP');
+  await expect(page.getByRole('heading', { name: 'Paid receipts' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  // The link forces a download; here it stands for a page, which the browser then goes to.
+  await page.getByRole('button', { name: /^Download receipt/ }).click();
+  await expect(page).toHaveURL(/\/school\/profile\//);
+});
+
 test('an Admin adds classes one at a time and several at once', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -3305,15 +3400,17 @@ test('a teacher opens one of their students, gives a star and takes it back', as
   // Nothing of the family: a teacher's view ends at who the student is.
   await expect(page.getByText('12 Temple Road')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Give star' })).not.toBeFocused();
-  // The card of who they are, their attendance and their stars keep the cards' usual distance.
+  // The card of who they are, the pages about them and their stars keep the cards' usual distance.
   const facts = page.getByText('Gender').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const attendance = page.getByRole('main').getByRole('link', { name: 'Attendance' });
   const results = page.getByRole('main').getByRole('link', { name: 'Exam results' });
+  const fees = page.getByRole('main').getByRole('link', { name: 'Fees' });
   const stars = page.getByText('2 stars').locator('xpath=ancestor::div[contains(@class, "rounded-xl")]');
   const boxes = [
     await facts.boundingBox(),
     await attendance.boundingBox(),
     await results.boundingBox(),
+    await fees.boundingBox(),
     await stars.boundingBox(),
   ];
   for (const [index, box] of boxes.slice(1).entries()) {
