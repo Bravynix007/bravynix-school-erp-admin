@@ -8,6 +8,7 @@ import {
   IconChalkboard,
   IconChartBar,
   IconReceipt,
+  IconRosetteDiscountCheck,
   IconClock,
   IconFileCertificate,
   IconHome,
@@ -54,7 +55,14 @@ export function schoolNavigation(t: Translate, roleCode: number | undefined): Na
       ...own,
     );
   } else if (roleCode === ROLE.societyOwner || roleCode === ROLE.institutionAdmin) {
-    everyone.splice(1, 0, ...daily, ...own);
+    everyone.splice(
+      1,
+      0,
+      ...daily,
+      // An Owner or an Admin checks and locks the marks teachers have submitted.
+      { label: t('marksVerifyTitle'), href: '/school/marks-verify', icon: IconRosetteDiscountCheck },
+      ...own,
+    );
   } else {
     everyone.splice(1, 0, ...own);
   }

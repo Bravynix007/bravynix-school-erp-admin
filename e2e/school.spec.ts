@@ -615,6 +615,26 @@ const marksSheet = (paperId: string, sheetStatus: number) => ({
   ],
 });
 
+/** Two sheets to check, one with the longest names there may be. */
+const SHEETS = ['pp1', 'pp2'].map((paperId, index) => ({
+  id: `ms-${paperId}`,
+  institutionId: 'i1',
+  sheetStatus: 2,
+  exam: { id: 'x2', name: index ? 'Unit test 1' : 'Halfyearlyexamination'.repeat(4) },
+  paper: {
+    id: paperId,
+    subject: PAPERS[index]!.subject,
+    sectionName: PAPERS[index]!.sectionName,
+    className: PAPERS[index]!.className,
+    examDate: PAPERS[index]!.examDate,
+  },
+  enteredBy: { displayName: 'Venkatanarasimha'.repeat(3) },
+  submittedAt: '2026-07-22T04:30:00.000Z',
+  submittedBy: { displayName: 'Venkatanarasimha'.repeat(3) },
+  studentCount: 40,
+  absentCount: 2,
+}));
+
 /** October 2026 of a student: a day of each kind, and a holiday with a long name. */
 const OCTOBER = {
   month: '2026-10',
@@ -757,6 +777,7 @@ async function schoolApi(page: Page) {
   await mockApi(page, 'exam-papers?*', () => envelope(MY_PAPERS));
   await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(marksSheet('pp1', 2)));
   await mockApi(page, 'exam-papers/pp2/marks-sheet', () => envelope(marksSheet('pp2', 3)));
+  await mockApi(page, 'marks-sheets?*', () => envelope(SHEETS));
   await mockApi(page, 'classes?*', () => envelope(CLASSES));
   await mockApi(page, 'institutions/i1/fee-receipt', () => envelope(RECEIPT));
   await mockApi(page, 'classes/c11/sections', () => envelope(SECTIONS));
@@ -1318,6 +1339,7 @@ test('each kind of person is sent from the other’s pages to their own', async 
     'Attendance',
     'Diary',
     'Events',
+    'Marks to verify',
     'My Notes',
     'My Checklists',
     'Notifications',
@@ -1389,12 +1411,19 @@ const SCHOOL_PAGES = {
     'period-timings',
     'subjects',
     'grade-bands',
-    'exams',
-    'exams/datesheet?institution=i1&year=y26&exam=x2',
     'fee-receipt',
     'classes',
     'classes/sections?institution=i1&class=c11',
     'classes/timetable?institution=i1&class=c11&section=s1',
+  ],
+  // A list of their own, so that no list takes longer than a test may.
+  exams: [
+    'exams',
+    'exams/datesheet?institution=i1&year=y26&exam=x2',
+    'marks-verify',
+    // An Owner's view of a sheet to verify, and of a locked one.
+    'exam-schedule/marks?institution=i1&year=y26&exam=x2&paper=pp1',
+    'exam-schedule/marks?institution=i1&exam=x2&paper=pp2',
   ],
   students: [
     'students',
@@ -1518,6 +1547,10 @@ for (const [width, height] of [
           if (path.startsWith('exam-schedule/marks')) {
             await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(5);
           }
+          // Sheets to verify are measured with their cards.
+          if (path === 'marks-verify') {
+            await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(2);
+          }
           // A week is measured with its lessons.
           if (path.includes('timetable')) {
             await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible();
@@ -1575,7 +1608,7 @@ for (const [width, height] of [
       }
       if (area === 'account' && width < 1024) {
         await page.getByRole('banner').getByRole('button').first().click();
-        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(17);
+        await expect(page.getByRole('dialog').getByRole('link')).toHaveCount(18);
         expect(await axeViolations(page)).toEqual([]);
       }
     });
@@ -2329,6 +2362,69 @@ test('a teacher enters the marks of a paper with the keyboard and submits them',
   ]);
 });
 
+test('an Owner verifies a submitted sheet, locks it and unlocks it', async ({ page }) => {
+  // What a phone on its side shows: the dialogs and the bar of actions have to fit.
+  await page.setViewportSize({ width: 640, height: 360 });
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  const sent: { url: string; body: unknown }[] = [];
+  let held = marksSheet('pp1', 2);
+  await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+  await mockApi(page, 'exam-papers/pp1/marks-sheet', () => envelope(held));
+  for (const [step, status] of [
+    ['lock', 3],
+    ['unlock', 2],
+  ] as const) {
+    await mockApi(page, `marks-sheets/ms-pp1/${step}`, (route) => {
+      sent.push({ url: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+      held = marksSheet('pp1', status);
+      return envelope(held);
+    });
+  }
+
+  await page.goto('/school/home/');
+  await page.getByRole('banner').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Marks to verify' }).click();
+  await expect(page).toHaveTitle('Marks to verify · Bravynix ERP');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(2);
+  expect(await axeViolations(page)).toEqual([]);
+  // The whole card opens the sheet, not its title alone.
+  await main
+    .getByRole('listitem')
+    .first()
+    .click({ position: { x: 5, y: 5 } });
+
+  await expect(main.getByRole('button', { name: 'Verify and lock' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await main.getByRole('button', { name: 'Verify and lock' }).click();
+  const dialog = page.getByRole('dialog');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Verify and lock' }).click();
+  await expect(page.getByText('Sheet locked')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await main.getByRole('button', { name: 'Unlock sheet' }).click();
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await dialog.getByRole('textbox').fill('A mark was wrong');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await expect(page.getByText('Sheet unlocked')).toBeVisible();
+  await expect(page.locator('body')).not.toBeFocused();
+
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Marks to verify' })
+    .click();
+  await expect(page).toHaveURL(/\/school\/marks-verify\/$/);
+  expect(sent).toEqual([
+    { url: '/v1/marks-sheets/ms-pp1/lock', body: { version: 2 } },
+    { url: '/v1/marks-sheets/ms-pp1/unlock', body: { version: 2, reason: 'A mark was wrong' } },
+  ]);
+});
+
 test('an Admin adds classes one at a time and several at once', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 3;
@@ -2586,6 +2682,36 @@ for (const [width, height] of [
     await expect(message).toBeVisible();
   });
 }
+
+test('on a narrow phone, the bar that grows while marks are changed leaves the box clear', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const account = await schoolApi(page);
+  account.userType = 2;
+  account.activeContext = owner;
+  await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+  await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+  // Telugu has the longest words here.
+  await page.getByRole('banner').getByRole('combobox').selectOption('te');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'te');
+  const boxes = page.getByRole('main').getByRole('textbox');
+  await expect(boxes).toHaveCount(5);
+  const bar = page.locator('[data-foot-bar]');
+  const before = (await bar.boundingBox())!.height;
+
+  // A box that was brought into sight just above the bar, and is then typed in.
+  await boxes.nth(3).evaluate((box) => box.scrollIntoView({ block: 'end' }));
+  await boxes.nth(3).focus();
+  await boxes.nth(3).press('7');
+
+  await expect.poll(async () => (await bar.boundingBox())!.height).toBeGreaterThan(before);
+  await expect.poll(() => uncovered(boxes.nth(3))).toBe(true);
+  // And the next one that the keyboard reaches.
+  await boxes.nth(3).press('Enter');
+  await expect(boxes.nth(4)).toBeFocused();
+  await expect.poll(() => uncovered(boxes.nth(4))).toBe(true);
+});
 
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);

@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { LinkButton } from '@/components/ui/link-button';
 import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
 import { WholeDates } from '@/components/ui/whole-dates';
@@ -21,7 +22,7 @@ import { RecordList } from '../record-list';
 import { useSectionOptions } from '../section-options';
 import { SetupOnly } from '../setup-only';
 import { EXAM_ERRORS, PAPER_ERRORS } from './errors';
-import { examsHref } from './exam-href';
+import { examsHref, marksHref } from './exam-href';
 import { PaperDialog } from './paper-dialog';
 import { paperSectionName } from './paper-section';
 import { PublishDatesheetDialog } from './publish-datesheet';
@@ -244,6 +245,16 @@ function PapersOfSection({
           )
         }
         editLabel={t('paperEdit')}
+        actions={(paper, named) => (
+          <LinkButton
+            href={marksHref(exam.institutionId, exam.id, paper.id, exam.academicYearId)}
+            variant="secondary"
+            size="sm"
+            aria-describedby={named['aria-describedby']}
+          >
+            {t('paperMarksOpen')}
+          </LinkButton>
+        )}
         form={(paper, onClose) => (
           <PaperDialog exam={exam} paper={paper} sectionId={sectionId} onClose={onClose} />
         )}

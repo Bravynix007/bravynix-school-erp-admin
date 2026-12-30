@@ -254,6 +254,17 @@ describe('the datesheet', () => {
     expect(row('Science')).not.toHaveTextContent(inEnglish('paperInvigilator', { name: '' }));
   });
 
+  it('leads to each paper’s marks', async () => {
+    show();
+    await listed();
+    const marks = within(row('Science')).getByRole('link', { name: inEnglish('paperMarksOpen') });
+    expect(marks).toHaveAttribute(
+      'href',
+      '/school/exam-schedule/marks?institution=i1&exam=x1&paper=p2&year=y2',
+    );
+    expect(marks).toHaveAccessibleDescription('Science · Class 5 · A');
+  });
+
   it('says it is published, and offers no publishing', async () => {
     examsApi.list.mockResolvedValue([PUBLISHED]);
     show();

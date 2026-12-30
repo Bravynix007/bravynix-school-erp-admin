@@ -7,6 +7,18 @@ import type { MarksLine } from './types';
 
 const sheetKey = (paperId: string) => ['school', 'marks-sheet', paperId] as const;
 
+/** Every list of sheets to check, which any write of a sheet may change. */
+const SHEETS_KEY = ['school', 'marks-sheets'] as const;
+
+/** EXM-17. A list of work that several admins share: read whenever it is opened. */
+export function useSheets(institutionId: string, status: number) {
+  return useQuery({
+    queryKey: [...SHEETS_KEY, institutionId, status],
+    queryFn: () => marksApi.sheets(institutionId, status),
+    staleTime: 0,
+  });
+}
+
 /** EXM-10. */
 export function useMyPapers(institutionId: string) {
   return useQuery({
@@ -53,5 +65,29 @@ export function useSaveMarks(paperId: string) {
       await keepAnswer(queryClient, sheetKey(paperId), submitted);
       return submitted;
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SHEETS_KEY }),
+  });
+}
+
+/** An admin's step on a sheet: verify and lock it, cancel it, or the Owner's unlock. */
+export type MarksStep = { sheetId: string; version: number } & (
+  { step: 'lock' } | { step: 'cancel' | 'unlock'; reason: string }
+);
+
+/** EXM-15, EXM-16 and EXM-24. */
+export function useMarksStep(paperId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (asked: MarksStep) => {
+      const answer =
+        asked.step === 'lock'
+          ? await marksApi.lock(asked.sheetId, asked.version)
+          : await marksApi[asked.step](asked.sheetId, asked.version, asked.reason);
+      // A cancelled sheet leaves its paper with none, as reading the paper again would say.
+      const now = asked.step === 'cancel' ? { ...answer, sheet: null, lines: [] } : answer;
+      await keepAnswer(queryClient, sheetKey(paperId), now);
+      return now;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SHEETS_KEY }),
   });
 }
