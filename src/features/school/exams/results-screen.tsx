@@ -8,7 +8,7 @@ import { InlineAlert } from '@/components/ui/inline-alert';
 import { Select } from '@/components/ui/select';
 import { StatusChip } from '@/components/ui/status-chip';
 import { formatInstant } from '@/lib/format/date';
-import { useFocusIfLost } from '@/lib/hooks/use-focus-if-lost';
+import { useFocusIfLost, useFocusWhenGone } from '@/lib/hooks/use-focus-if-lost';
 import { useGuardedWrite } from '@/lib/hooks/use-one-at-a-time';
 import { useUrlState } from '@/lib/hooks/use-url-state';
 import { useWords, type WordKey } from '@/words/words';
@@ -30,6 +30,7 @@ import {
   SHEET_STATUS,
   type Blocker,
   type Exam,
+  type ResultPaper,
   type ResultPreview,
   type ResultStudent,
   type SectionResult,
@@ -95,12 +96,20 @@ function OfSection({ examId, sectionId }: { examId: string; sectionId: string })
   const results = useResults(examId, sectionId);
   const preview = useResultPreview(examId, sectionId);
   const reads = [results, preview];
-  // Try again, and a button that the next read takes away, leave the keyboard here.
-  const [box, rescue] = useFocusIfLost<HTMLDivElement>();
   const failed = reads.find((read) => read.isError);
+  const gone = reads.some((read) => shut(read.error));
+  const read = results.data && preview.data && !gone;
+  const listed = Boolean(read && results.data!.papers.length > 0 && results.data!.students.length > 0);
+  // Try again, and a list that a read takes away with what was open over it, leave the keyboard here.
+  const [box, rescue] = useFocusWhenGone<HTMLDivElement>(listed);
+  // Whose marks are being corrected, held as it was opened: a read may show the student gone from the section while
+  // the refusal of their save is still to be seen.
+  const [editing, setEditing] = useState<{ student: ResultStudent; papers: ResultPaper[] }>();
+  // With the exam or the section gone there is nothing to hold it over, and the page says so.
+  if (editing && gone) setEditing(undefined);
   return (
     <div ref={box} tabIndex={-1} className="flex flex-col gap-4 rounded-md">
-      {!results.data || !preview.data || reads.some((read) => shut(read.error)) ? (
+      {!results.data || !preview.data || gone ? (
         failed ? (
           <ReadFailed
             error={failed.error}
@@ -119,63 +128,47 @@ function OfSection({ examId, sectionId }: { examId: string; sectionId: string })
           ) : results.data.students.length === 0 ? (
             <EmptyState title={t('resultsEmptyTitle')} description={t('resultsEmptyMessage')} />
           ) : (
-            <Results
-              examId={examId}
-              sectionId={sectionId}
-              result={results.data}
-              preview={preview.data}
-              keepFocus={rescue}
-            />
+            <>
+              <Summary examId={examId} sectionId={sectionId} preview={preview.data} keepFocus={rescue} />
+              <Students
+                result={results.data}
+                onEdit={(student) => setEditing({ student, papers: results.data!.papers })}
+              />
+            </>
           )}
         </>
       )}
+      {editing && !gone ? (
+        <StudentMarksDialog
+          examId={examId}
+          papers={results.data?.papers.length ? results.data.papers : editing.papers}
+          student={
+            results.data?.students.find((one) => one.studentId === editing.student.studentId) ??
+            editing.student
+          }
+          onClose={() => {
+            setEditing(undefined);
+            rescue();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function Results({
-  examId,
-  sectionId,
-  result,
-  preview,
-  keepFocus,
-}: {
-  examId: string;
-  sectionId: string;
-  result: SectionResult;
-  preview: ResultPreview;
-  /** For when what had the keyboard is gone. */
-  keepFocus: () => void;
-}) {
-  // Whose marks are being corrected.
-  const [editing, setEditing] = useState<string>();
-  const student = result.students.find((one) => one.studentId === editing);
+function Students({ result, onEdit }: { result: SectionResult; onEdit: (student: ResultStudent) => void }) {
   // A paper not yet Locked can still be corrected; once every one is, the marks are final.
   const open = result.papers.some((paper) => paper.sheetStatus !== SHEET_STATUS.locked);
   return (
-    <>
-      <Summary examId={examId} sectionId={sectionId} preview={preview} keepFocus={keepFocus} />
-      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-        {result.students.map((one) => (
-          <Student
-            key={one.studentId}
-            student={one}
-            onEdit={open ? () => setEditing(one.studentId) : undefined}
-          />
-        ))}
-      </ul>
-      {student ? (
-        <StudentMarksDialog
-          examId={examId}
-          papers={result.papers}
+    <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+      {result.students.map((student) => (
+        <Student
+          key={student.studentId}
           student={student}
-          onClose={() => {
-            setEditing(undefined);
-            keepFocus();
-          }}
+          onEdit={open ? () => onEdit(student) : undefined}
         />
-      ) : null}
-    </>
+      ))}
+    </ul>
   );
 }
 
@@ -206,9 +199,13 @@ function Summary({
     withdraw.reset();
     setAsking(what);
   };
-  const done = (message: string) => () => {
+  // What the question was asked from may be gone by now, such as Publish once another person has published.
+  const closeQuestion = () => {
     setAsking(undefined);
     keepFocus();
+  };
+  const done = (message: string) => () => {
+    closeQuestion();
     toast(message);
   };
 
@@ -259,7 +256,7 @@ function Summary({
           confirmLabel={t('resultsPublish')}
           cancelLabel={t('cancel')}
           loading={publish.isPending}
-          onCancel={() => setAsking(undefined)}
+          onCancel={closeQuestion}
           onConfirm={() =>
             attempt((settled) => publish.mutate(undefined, settled), done(t('resultsPublishedDone')))
           }
@@ -283,7 +280,7 @@ function Summary({
               done(t('resultsWithdrawnDone')),
             )
           }
-          onClose={() => setAsking(undefined)}
+          onClose={closeQuestion}
         />
       ) : null}
     </>

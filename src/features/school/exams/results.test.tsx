@@ -366,6 +366,54 @@ describe('the results of an exam', () => {
     expect(dialog().getByRole('textbox')).toHaveValue('A wrong mark');
   });
 
+  it('keeps the keyboard on the page when the button that asked has given way to another', async () => {
+    ready();
+    api.publish.mockImplementation(async () => {
+      preview = { ...preview, publication: PUBLICATION, blockers: [{ code: 'ALREADY_PUBLISHED' }] };
+      throw refused(409, 'ALREADY_PUBLISHED');
+    });
+    show();
+    await shown();
+    await userEvent.click(button('resultsPublish'));
+    await userEvent.click(inDialog('resultsPublish'));
+    expect(await dialog().findByText(inEnglish('errorResultsAlreadyPublished'))).toBeInTheDocument();
+    await userEvent.click(inDialog('cancel'));
+    await keptFocus();
+
+    api.withdraw.mockImplementation(async () => {
+      preview = { ...preview, publication: null, blockers: [] };
+      throw refused(409, 'INVALID_STATE');
+    });
+    await userEvent.click(button('resultsWithdraw'));
+    await userEvent.type(dialog().getByRole('textbox'), 'A wrong mark');
+    await userEvent.click(inDialog('resultsWithdraw'));
+    expect(await dialog().findByText(inEnglish('errorResultsWithdrawn'))).toBeInTheDocument();
+    await userEvent.click(inDialog('cancel'));
+    await keptFocus();
+  });
+
+  it.each([
+    ['its papers are gone', 422, 'NO_PAPERS', 'resultsNoPapersMessage'],
+    ['the section is gone', 404, 'NOT_FOUND', 'errorResultsNotFound'],
+  ] as const)(
+    'keeps the keyboard on the page when the question goes with the list because %s',
+    async (_why, status, code, said) => {
+      ready();
+      api.publish.mockImplementation(async () => {
+        if (status === 404) api.preview.mockRejectedValue(refused(status, code));
+        else result = { papers: [], students: [] };
+        throw refused(status, code);
+      });
+      show();
+      await shown();
+      await userEvent.click(button('resultsPublish'));
+      await userEvent.click(inDialog('resultsPublish'));
+      expect(await screen.findByText(inEnglish(said))).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await keptFocus();
+    },
+  );
+
   it('says a section has no paper before an empty roll would be', async () => {
     result = { papers: [], students: [] };
     show();
@@ -523,6 +571,38 @@ describe('correcting one student’s marks', () => {
     await waitFor(() => expect(boxes()[0]).toBeDisabled());
     expect(boxes()[0]).toHaveValue('71.5');
     expect(inDialog('studentMarksSave')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps the marks typed, and why they were refused, when the student has left the section', async () => {
+    api.saveStudentMarks.mockImplementation(async () => {
+      result = { ...result, students: [] };
+      throw refused(422, 'STUDENT_NOT_IN_SECTION');
+    });
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+    await saveMarks();
+
+    expect(await dialog().findByText(inEnglish('errorMarksNotInSection'))).toBeInTheDocument();
+    expect(await screen.findByText(inEnglish('resultsEmptyTitle'))).toBeInTheDocument();
+    expect(boxes()[0]).toHaveValue('40');
+    expect(dialog().getByText('Asha Rao')).toBeInTheDocument();
+    await userEvent.click(inDialog('cancel'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await keptFocus();
+  });
+
+  it('closes when the exam or the section is gone, which the page says', async () => {
+    api.saveStudentMarks.mockImplementation(async () => {
+      api.results.mockRejectedValue(refused(404, 'NOT_FOUND'));
+      throw refused(404, 'NOT_FOUND');
+    });
+    await openMarks();
+    await retype(boxes()[0]!, '40');
+    await saveMarks();
+
+    expect(await screen.findByText(inEnglish('errorResultsNotFound'))).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await keptFocus();
   });
 
   it('closes without saving, and starts again from what is held', async () => {
