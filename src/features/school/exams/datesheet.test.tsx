@@ -612,6 +612,30 @@ describe('adding a paper', () => {
     expect(field('paperSection')).toHaveAccessibleDescription(inEnglish('errorFieldRequired'));
   });
 
+  it('takes the exam’s new days once a day is refused as outside it', async () => {
+    api.add.mockRejectedValue(refused(400, 'VALIDATION_FAILED', 'examDate'));
+    await openAdd();
+    await fill();
+    examsApi.list.mockResolvedValue([exam({ startDate: '2026-10-05', endDate: '2026-10-09' })]);
+
+    await save();
+
+    const moved = inEnglish('paperExamNote', { exam: 'Term 1', start: '05-10-2026', end: '09-10-2026' });
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleDescription(moved));
+  });
+
+  it('keeps the keyboard on the page when the exam is gone', async () => {
+    api.add.mockRejectedValue(refused(404, 'NOT_FOUND'));
+    await openAdd();
+    await fill();
+    examsApi.list.mockResolvedValue([]);
+
+    await save();
+
+    await screen.findByText(inEnglish('errorExamNotFound'));
+    await keptFocus();
+  });
+
   it('says the exam is not found when it was taken out meanwhile', async () => {
     api.add.mockRejectedValue(refused(404, 'NOT_FOUND'));
     examsApi.list.mockResolvedValueOnce([exam()]).mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
