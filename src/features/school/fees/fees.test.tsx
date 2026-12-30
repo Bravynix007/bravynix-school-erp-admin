@@ -8,8 +8,10 @@ import type { ApiClient } from '@/lib/api/client';
 import type * as MeModule from '@/lib/auth/me';
 import { formatMoney } from '@/lib/format/money';
 import { inEnglish, WordsProvider } from '@/words/words';
+import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
 import { createFeesApi } from './fees-api';
 import { FeesScreen } from './fees-screen';
+import { feesKey } from './use-fees';
 import type { FeeStructure, FeeStudent, FeeSummary } from './types';
 
 const api = vi.hoisted(() => ({
@@ -104,10 +106,11 @@ beforeEach(() => {
   api.summary.mockResolvedValue(page([student()]));
 });
 
-function show(address = 'class=c5') {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+function show(address = 'class=c5', client = newClient()) {
   window.history.replaceState(null, '', `/school/fees?${address}`);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <WordsProvider>
@@ -234,6 +237,232 @@ describe('Manage Fees', () => {
     show();
     await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
     expect(await card()).toBeTruthy();
+  });
+});
+
+const filter = (word: 'feesFilterYear' | 'feesFilterClass' | 'feesFilterSection') =>
+  screen.getByRole('combobox', { name: inEnglish(word) });
+const tabOf = (word: 'feesStatusFilterAll' | 'feesStatusFilterDue') =>
+  screen.getByRole('tab', { name: inEnglish(word) });
+/** Enough students for three pages. */
+const many = () => ({
+  summary,
+  students: { items: [student()], meta: { page: 1, limit: 20, totalItems: 45 } },
+});
+const twoClasses = () => {
+  classes.list.mockResolvedValue([
+    { id: 'c5', displayName: 'Class 5', sectionCount: 1 },
+    { id: 'c6', displayName: 'Class 6', sectionCount: 1 },
+  ]);
+  sections.list.mockImplementation((classId: string) =>
+    Promise.resolve([{ id: `s${classId}`, displayName: classId === 'c5' ? 'A' : 'B' }]),
+  );
+};
+const offeredSections = () =>
+  within(filter('feesFilterSection'))
+    .getAllByRole('option')
+    .map((option) => option.textContent);
+const addressed = () => new URLSearchParams(window.location.search);
+
+describe('the filters of Manage Fees', () => {
+  beforeEach(twoClasses);
+
+  it('offers the sections of the class chosen, and chooses the class of a section picked', async () => {
+    show('');
+    await waitFor(() => expect(filter('feesFilterSection')).toHaveTextContent('Class 6 · B'));
+    await userEvent.selectOptions(filter('feesFilterSection'), 'sc6');
+    expect(filter('feesFilterClass')).toHaveValue('c6');
+    expect(offeredSections().join()).not.toContain('Class 5 · A');
+    await waitFor(() =>
+      expect(api.applying).toHaveBeenLastCalledWith(
+        expect.objectContaining({ classId: 'c6', sectionId: 'sc6' }),
+      ),
+    );
+    // A section of the class left behind does not come along.
+    await userEvent.selectOptions(filter('feesFilterClass'), 'c5');
+    expect(filter('feesFilterSection')).toHaveValue('');
+    await waitFor(() =>
+      expect(api.applying).toHaveBeenLastCalledWith(
+        expect.objectContaining({ classId: 'c5', sectionId: '' }),
+      ),
+    );
+  });
+
+  it('keeps the section when its own class is chosen again', async () => {
+    show('class=c5&section=sc5');
+    await card();
+    await userEvent.selectOptions(filter('feesFilterClass'), 'c5');
+    expect(filter('feesFilterSection')).toHaveValue('sc5');
+  });
+
+  it('starts another class at its first page and at everyone', async () => {
+    api.summary.mockResolvedValue(many());
+    show('class=c5&status=due&page=2');
+    await card();
+    expect(tabOf('feesStatusFilterDue')).toHaveAttribute('aria-selected', 'true');
+    await userEvent.selectOptions(filter('feesFilterClass'), 'c6');
+    await waitFor(() =>
+      expect(api.summary).toHaveBeenLastCalledWith(expect.objectContaining({ classId: 'c6', page: 1 })),
+    );
+    expect(api.summary.mock.calls.at(-1)![0].paymentStatus).toBeUndefined();
+    await waitFor(() => expect(tabOf('feesStatusFilterAll')).toHaveAttribute('aria-selected', 'true'));
+    expect(addressed().get('status')).toBeNull();
+    expect(addressed().get('page')).toBeNull();
+  });
+
+  it('keeps the status and the page in the address, to come back to', async () => {
+    api.summary.mockResolvedValue(many());
+    const client = newClient();
+    const first = show('class=c5', client);
+    await card();
+    await userEvent.click(tabOf('feesStatusFilterDue'));
+    await press(inEnglish('webNextPage'));
+    await waitFor(() => expect(addressed().get('page')).toBe('2'));
+    expect(addressed().get('status')).toBe('due');
+    const address = addressed().toString();
+    first.unmount();
+    api.summary.mockClear();
+    show(address, client);
+    await card();
+    expect(tabOf('feesStatusFilterDue')).toHaveAttribute('aria-selected', 'true');
+    expect(api.summary).toHaveBeenCalledWith(expect.objectContaining({ page: 2, paymentStatus: 1 }));
+  });
+
+  it('shows each class its own fees, never the one left behind', async () => {
+    const tuitionOf = (classId: string) =>
+      structure({
+        id: `fs-${classId}`,
+        classId,
+        categories: [
+          {
+            id: 'cat1',
+            categoryName: `Tuition of ${classId}`,
+            amount: '1.00',
+            discountAmount: '0.00',
+            displayOrder: 1,
+          },
+        ],
+      });
+    let answer = () => {};
+    api.applying.mockImplementation((scope: { classId: string }) =>
+      scope.classId === 'c5'
+        ? Promise.resolve(tuitionOf('c5'))
+        : new Promise((resolve) => {
+            answer = () => resolve(tuitionOf('c6'));
+          }),
+    );
+    show('class=c5');
+    await screen.findByText('Tuition of c5');
+    await userEvent.selectOptions(filter('feesFilterClass'), 'c6');
+    // Its students have been read, its structure not yet.
+    await waitFor(() =>
+      expect(api.summary).toHaveBeenLastCalledWith(expect.objectContaining({ classId: 'c6' })),
+    );
+    await act(async () => {});
+    expect(screen.queryByText('Tuition of c5')).not.toBeInTheDocument();
+    act(() => answer());
+    expect(await screen.findByText('Tuition of c6')).toBeInTheDocument();
+  });
+
+  it('drops a delete being asked about when the year it was asked in is taken away', async () => {
+    const current = {
+      id: 'y1',
+      name: '2026-2027',
+      startDate: '2026-06-01',
+      endDate: '2027-03-31',
+      isCurrent: true,
+    };
+    years.list.mockResolvedValue([
+      current,
+      { id: 'y2', name: '2027-2028', startDate: '2027-06-01', endDate: '2028-03-31', isCurrent: false },
+    ]);
+    const client = newClient();
+    show('class=c5&year=y2', client);
+    await card();
+    await press(inEnglish('feesDelete'));
+    years.list.mockResolvedValue([current]);
+    await act(() => client.invalidateQueries({ queryKey: yearsKey('i1') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('goes back to the first page when the status changes', async () => {
+    api.summary.mockResolvedValue(many());
+    show('class=c5&page=2');
+    await card();
+    await userEvent.click(tabOf('feesStatusFilterDue'));
+    await waitFor(() =>
+      expect(api.summary).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, paymentStatus: 1 })),
+    );
+  });
+});
+
+describe('the reads of Manage Fees', () => {
+  it('says the share collected and what was paid', async () => {
+    show();
+    await card();
+    expect(screen.getByText(inEnglish('feeTotalsPercent', { percent: 25 }))).toBeInTheDocument();
+    expect(screen.getByText(formatMoney('21000.00'))).toBeInTheDocument();
+    expect(screen.getByText(formatMoney('63000.00'))).toBeInTheDocument();
+  });
+
+  it('reads the fees again on every visit', async () => {
+    const client = newClient();
+    const first = show('class=c5', client);
+    await card();
+    first.unmount();
+    show('class=c5', client);
+    await card();
+    await waitFor(() => expect(api.applying).toHaveBeenCalledTimes(2));
+    expect(api.summary).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps everything of fees under the current year, which a change of years throws away', () => {
+    expect(feesKey('i1').slice(0, currentYearKey('i1').length)).toEqual(currentYearKey('i1'));
+  });
+
+  it('reads again after a delete that was refused, and says over what is kept when that fails', async () => {
+    api.deactivate.mockRejectedValue(refused(409, 'FEE_STRUCTURE_IN_USE'));
+    show();
+    await card();
+    api.summary.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await press(inEnglish('feesDelete'));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: inEnglish('feesDeleteConfirm') }),
+    );
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(api.applying).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Tuition')).toBeInTheDocument();
+  });
+
+  it('says that the structure could not be read again, over what is kept', async () => {
+    api.deactivate.mockRejectedValue(refused(409, 'FEE_STRUCTURE_IN_USE'));
+    show();
+    await card();
+    api.applying.mockRejectedValue(refused(500, 'INTERNAL_ERROR'));
+    await press(inEnglish('feesDelete'));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: inEnglish('feesDeleteConfirm') }),
+    );
+    expect(await screen.findByText(inEnglish('homeRefreshFailed'))).toBeInTheDocument();
+    expect(screen.getByText('Tuition')).toBeInTheDocument();
+  });
+
+  it('keeps the keyboard on the page when the classes are read on Try again', async () => {
+    classes.list.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    show('');
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(screen.queryByRole('button', { name: inEnglish('retry') })).not.toBeInTheDocument();
+  });
+
+  it('keeps the keyboard with the students when a status that failed is read on Try again', async () => {
+    show();
+    await card();
+    api.summary.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await userEvent.click(tabOf('feesStatusFilterDue'));
+    await userEvent.click(await screen.findByRole('button', { name: inEnglish('retry') }));
+    await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });
 

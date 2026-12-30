@@ -1,7 +1,9 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { currentYearKey } from '../academic-years/use-academic-years';
+import { ApiError } from '@/lib/api/api-error';
+import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
+import { classesKey } from '../classes/use-classes';
 import { feesApi, type FeeSummaryQuery } from './fees-api';
 import type { FeeScope, FeeStructureChange, NewFeeStructure } from './types';
 
@@ -62,11 +64,20 @@ export function useFeeStudents(query: FeeSummaryQuery) {
   return useQuery({ ...summaryQuery(query), select: (answer) => answer.students });
 }
 
+/** The refusals that say a year, class or section on screen is not there any more. */
+const CHOICE_GONE = new Set(['NOT_FOUND', 'REFERENCE_INACTIVE', 'SECTION_NOT_IN_CLASS']);
+
 /** A change to the structures. Everything is read again however it ends: the accounts follow the structure. */
 function useStructureWrite<V, R>(institutionId: string, write: (input: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
+    // What is gone is not offered again: the years, classes and sections are read anew.
+    onError: (error) => {
+      if (!(error instanceof ApiError && CHOICE_GONE.has(error.code))) return;
+      void queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) });
+      void queryClient.invalidateQueries({ queryKey: classesKey(institutionId) });
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: feesKey(institutionId) }),
   });
 }

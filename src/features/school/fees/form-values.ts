@@ -62,6 +62,29 @@ export function startValues(
 /** A typed amount in paise, a point with no digit before or after it read as one would read it. */
 export const typedPaise = (text: string) => toPaise(text.replace(/^\./, '0.').replace(/\.$/, ''));
 
+/**
+ * The values without a year, class or section that is no longer offered: closed or removed while the form was open,
+ * it is to be chosen again.
+ */
+export function offeredValues(
+  values: FeeFormValues,
+  years: { id: string }[],
+  classes: { id: string }[],
+  sections: { id: string; classId: string }[],
+): FeeFormValues {
+  const kept = (id: string, list: { id: string }[]) => (list.some((one) => one.id === id) ? id : '');
+  const classId = kept(values.classId, classes);
+  return {
+    ...values,
+    academicYearId: kept(values.academicYearId, years),
+    classId,
+    sectionId: kept(
+      values.sectionId,
+      sections.filter((section) => section.classId === classId),
+    ),
+  };
+}
+
 /** The categories less their discounts; what is not an amount counts as nothing. */
 export function totalOf(categories: CategoryRow[]): string {
   return fromPaise(
@@ -156,5 +179,13 @@ export function feeFieldWords(field: string): ErrorWords {
     dueDate: 'feesProblemDate',
   };
   const word = words[name];
-  return { REQUIRED: word, OUT_OF_RANGE: word, INVALID_FORMAT: word, INVALID_VALUE: word };
+  return {
+    REQUIRED: word,
+    OUT_OF_RANGE: word,
+    INVALID_FORMAT: word,
+    INVALID_VALUE: word,
+    // Said under a choice that was closed or removed while the form was open.
+    REFERENCE_INACTIVE: 'errorReferenceInactive',
+    SECTION_NOT_IN_CLASS: 'errorSectionNotInClass',
+  };
 }

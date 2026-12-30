@@ -2755,6 +2755,13 @@ test('an Admin adds the fees of a class, changes them after a warning and delete
   await expect(page.getByRole('main').getByText('No fees structure yet')).toBeVisible();
   await page.getByRole('link', { name: 'Add Fees' }).click();
 
+  // At the narrowest width the number of instalments stays between its minus and its plus.
+  const full = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: full.height });
+  const minus = (await page.getByRole('button', { name: 'Fewer instalments' }).boundingBox())!;
+  const plus = (await page.getByRole('button', { name: 'More instalments' }).boundingBox())!;
+  expect(plus.y).toBe(minus.y);
+  await page.setViewportSize(full);
   await page.getByRole('textbox', { name: /^Category name/ }).fill('Tuition');
   await page.getByRole('textbox', { name: /^Amount/ }).fill('40000');
   await page.locator('input[type="date"]').fill('2026-07-01');
