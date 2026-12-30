@@ -49,7 +49,7 @@ export function AdjustDialog({ adjustment, ...props }: DialogProps & { adjustmen
 function useAdjustment({ institutionId, onSaved, onOutdated }: DialogProps) {
   const write = useAdjustAccount(institutionId);
   const attempt = useGuardedWrite();
-  const send = (change: () => Promise<unknown>) =>
+  const send = (change: () => Promise<FeeAccount>) =>
     attempt(
       (settled) =>
         write.mutate(change, {

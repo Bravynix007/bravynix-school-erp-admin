@@ -128,6 +128,9 @@ beforeEach(() => {
   api.account.mockResolvedValue(tab());
   api.pay.mockResolvedValue({ receipt: { receiptNo: 'GVS/2026-27/000002' } });
   api.cancel.mockResolvedValue({});
+  for (const change of [api.setConcession, api.revertConcession, api.setLineDiscount, api.setInstalments]) {
+    change.mockResolvedValue(account({ version: 5 }));
+  }
   uploadDocument.mockResolvedValue('file-1');
 });
 
@@ -790,11 +793,12 @@ describe('cancelling a receipt', () => {
     });
   });
 
-  it('sends nothing when the receipt is kept', async () => {
+  it('sends nothing when the receipt is kept, and keeps the keyboard on the page', async () => {
     await startCancel();
     await userEvent.click(button('feesCancelKeep'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.cancel).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });
 
@@ -1054,6 +1058,116 @@ describe('changing a student’s fees', () => {
     await cardOf('feesBreakdownFullTitle');
     expect(screen.getByRole('button', { name: inEnglish('feesModify') })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: inEnglish('feesRevert') })).not.toBeInTheDocument();
+  });
+
+  it('shows the account a change answers when reading again fails, and sends its version next', async () => {
+    const plain = account();
+    api.setConcession.mockResolvedValue(
+      account({
+        version: 5,
+        breakdown: { ...plain.breakdown, additionalConcessionAmount: '1234.00' },
+      }),
+    );
+    await startChange();
+    api.account.mockRejectedValue(ApiError.network(new Error('offline')));
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustSaved'))).toBeInTheDocument();
+    await press(inEnglish('feesModify'));
+    expect(discountBox()).toHaveValue('1234.00');
+    await saveChange();
+    await waitFor(() => expect(api.setConcession).toHaveBeenCalledTimes(2));
+    expect(api.setConcession.mock.calls[1]![1]).toMatchObject({ version: 5 });
+  });
+
+  it('saves on a second try after a refusal', async () => {
+    api.setConcession.mockRejectedValueOnce(refused(500, 'INTERNAL_ERROR'));
+    await startChange();
+    await saveChange();
+    await waitFor(() => expect(api.setConcession).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(dialog().getByRole('button', { name: inEnglish('feesAdjustSave') })).not.toHaveAttribute(
+        'aria-busy',
+      ),
+    );
+    await saveChange();
+    expect(await screen.findByText(inEnglish('feesAdjustSaved'))).toBeInTheDocument();
+    expect(api.setConcession).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what each change does, and takes a note of 500 letters at the most', async () => {
+    await startChange();
+    expect(dialog().getByText(inEnglish('feesModifyHint'))).toBeInTheDocument();
+    expect(noteBox()).toHaveAttribute('maxLength', '500');
+    await inDialog(inEnglish('cancel'));
+    await press(inEnglish('feesInstalmentsEdit'));
+    expect(dialog().getByText(inEnglish('feesInstalmentsEditMessage'))).toBeInTheDocument();
+  });
+
+  it('drops the problem with a discount once the discount is changed', async () => {
+    await startChange();
+    await userEvent.clear(discountBox());
+    await userEvent.type(discountBox(), '40001');
+    await saveChange();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsTotal'))).toBeInTheDocument();
+    await userEvent.type(discountBox(), '{Backspace}');
+    expect(dialog().queryByText(inEnglish('feesProblemExceedsTotal'))).not.toBeInTheDocument();
+    await inDialog(inEnglish('cancel'));
+    await press(editLine('Tuition'));
+    const amount = box(/^Discount for this student/);
+    await userEvent.type(amount, '28001');
+    await saveChange();
+    expect(dialog().getByText(inEnglish('feesProblemExceedsTotal'))).toBeInTheDocument();
+    await userEvent.type(amount, '{Backspace}');
+    expect(dialog().queryByText(inEnglish('feesProblemExceedsTotal'))).not.toBeInTheDocument();
+  });
+
+  it('says a category discount the server refuses under its field', async () => {
+    api.setLineDiscount.mockRejectedValue(
+      refused(422, 'DISCOUNT_EXCEEDS_TOTAL', [{ field: 'discountAmount', code: 'DISCOUNT_EXCEEDS_TOTAL' }]),
+    );
+    await startChange(editLine('Tuition'));
+    await saveChange();
+    await waitFor(() =>
+      expect(box(/^Discount for this student/)).toHaveAccessibleDescription(
+        expect.stringContaining(inEnglish('errorFeeDiscountExceedsTotal')),
+      ),
+    );
+  });
+
+  it.each([
+    ['feesInstalmentsEdit', 'setInstalments'],
+    [undefined, 'setLineDiscount'],
+  ] as const)('says why a change made with %s was refused', async (word, change) => {
+    api[change].mockRejectedValue(refused(422, 'WOULD_OVERPAY'));
+    await startChange(word ? inEnglish(word) : editLine('Tuition'));
+    await saveChange();
+    expect(await dialog().findByText(inEnglish('errorFeeAccountWouldOverpay'))).toBeInTheDocument();
+  });
+
+  it('saves no instalments while one amount is empty, even when the rest add up', async () => {
+    await startChange(inEnglish('feesInstalmentsEdit'));
+    await userEvent.clear(box(/^Instalment 2 amount/));
+    await userEvent.clear(box(/^Instalment 1 amount/));
+    await userEvent.type(box(/^Instalment 1 amount/), '35000');
+    expect(dialog().getByRole('button', { name: inEnglish('feesAdjustSave') })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('says nothing of a category discount there is none of', async () => {
+    await startChange(editLine('Transport'));
+    expect(dialog().queryByText(/^Category discount/)).not.toBeInTheDocument();
+  });
+
+  it('asks once while a discount is being taken off', async () => {
+    api.revertConcession.mockReturnValue(new Promise(() => {}));
+    await startChange(inEnglish('feesRevert'));
+    await inDialog(inEnglish('feesRevertConfirm'));
+    const confirm = dialog().getByRole('button', { name: inEnglish('feesRevertConfirm') });
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'));
+    await userEvent.click(confirm);
+    expect(api.revertConcession).toHaveBeenCalledTimes(1);
   });
 
   it('opens Modify Fees empty where there is no discount yet', async () => {

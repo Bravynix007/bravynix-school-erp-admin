@@ -7,7 +7,7 @@ import { uploadDocument } from '@/lib/files/upload-picture';
 import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
 import { classesKey } from '../classes/use-classes';
 import { feesApi, type FeeSummaryQuery } from './fees-api';
-import type { FeeScope, FeeStructureChange, NewFeeStructure, NewPayment } from './types';
+import type { FeeAccount, FeeScope, FeeStructureChange, FeeTab, NewFeeStructure, NewPayment } from './types';
 
 /**
  * Everything read of an Institution's fees. A list is of the current year unless a year is chosen, and money changes
@@ -60,9 +60,24 @@ export function useRecordPayment(institutionId: string) {
   );
 }
 
-/** FEE-08 to FEE-11: `change` is the request to make. */
+/**
+ * FEE-08 to FEE-11: `change` is the request to make. It answers the whole account, which is kept as read, so the page
+ * shows it with its new version even when reading again fails.
+ */
 export function useAdjustAccount(institutionId: string) {
-  return useMoneyWrite(institutionId, (change: () => Promise<unknown>) => change());
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: () => Promise<FeeAccount>) => change(),
+    onSuccess: async (changed) => {
+      const accounts = { queryKey: [...feesKey(institutionId), 'account'] };
+      // A read on its way started before the change, and would put the old account back.
+      await queryClient.cancelQueries(accounts);
+      queryClient.setQueriesData<FeeTab>(accounts, (held) =>
+        held?.account?.id === changed.id ? { ...held, account: changed } : held,
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: feesKey(institutionId) }),
+  });
 }
 
 /** FEE-14. */

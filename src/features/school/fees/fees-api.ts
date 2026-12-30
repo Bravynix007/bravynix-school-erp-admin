@@ -69,17 +69,17 @@ export function createFeesApi(client: ApiClient = api) {
     setConcession: (
       accountId: string,
       body: { version: number; additionalConcessionAmount: string; concessionNote?: string },
-    ) => client.data<unknown>(`${accountOf(accountId)}/concession`, { method: 'PUT', body }),
+    ) => client.data<FeeAccount>(`${accountOf(accountId)}/concession`, { method: 'PUT', body }),
     /** FEE-09. */
     revertConcession: (accountId: string, version: number) =>
-      client.data<unknown>(`${accountOf(accountId)}/concession`, { method: 'DELETE', query: { version } }),
+      client.data<FeeAccount>(`${accountOf(accountId)}/concession`, { method: 'DELETE', query: { version } }),
     /** FEE-10: what this student is given off one category. */
     setLineDiscount: (
       accountId: string,
       categoryId: string,
       body: { version: number; discountAmount: string },
     ) =>
-      client.data<unknown>(`${accountOf(accountId)}/lines/${encodeURIComponent(categoryId)}/discount`, {
+      client.data<FeeAccount>(`${accountOf(accountId)}/lines/${encodeURIComponent(categoryId)}/discount`, {
         method: 'PUT',
         body,
       }),
@@ -87,7 +87,7 @@ export function createFeesApi(client: ApiClient = api) {
     setInstalments: (
       accountId: string,
       body: { version: number; instalments: { instalmentNo: number; amountDue: string }[] },
-    ) => client.data<unknown>(`${accountOf(accountId)}/instalments`, { method: 'PUT', body }),
+    ) => client.data<FeeAccount>(`${accountOf(accountId)}/instalments`, { method: 'PUT', body }),
     /** FEE-14: the receipt stays, marked, and the balance goes back up. */
     cancel: (receiptId: string, reason: string) =>
       client.data<unknown>(`fee-receipts/${encodeURIComponent(receiptId)}/cancel`, {
