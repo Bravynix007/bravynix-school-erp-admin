@@ -34,5 +34,6 @@
   "webStaffBlocked": "They are blocked. Unblock them first.",
   "webClose": "Close",
   "webDateOutOfRange": "Choose a date from {from} to {to}.",
-  "webMarksCheckAbove": "{count, plural, =1{{count} mark needs} other{{count} marks need}} a look. They are marked above."
+  "webMarksCheckAbove": "{count, plural, =1{{count} mark needs} other{{count} marks need}} a look. They are marked above.",
+  "webFeeKeyReused": "Your first try reached the server with other details. Close this form and check the receipts before recording again."
 }

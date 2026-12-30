@@ -127,7 +127,8 @@ function Fees({ student, canManage }: { student: SubpageStudent; canManage: bool
       )}
       {paying ? (
         <PaymentDialog
-          account={paying}
+          // What is left to pay is as last read: someone else may have taken money since the dialog opened.
+          account={account?.id === paying.id ? account : paying}
           institutionId={student.institutionId}
           onRecorded={(number) => {
             setPaying(undefined);

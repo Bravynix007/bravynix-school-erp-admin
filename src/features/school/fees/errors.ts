@@ -29,7 +29,8 @@ export const FEE_PAYMENT_ERRORS: ErrorWords = {
   DATE_IN_FUTURE: 'errorFeeDateInFuture',
   DATE_OUTSIDE_CURRENT_YEAR: 'errorFeeDateBeforeYear',
   INVALID_VALUE: 'errorFeeProofInvalid',
-  IDEMPOTENCY_KEY_REUSED: 'errorFeeKeyReused',
+  // The key is kept while a payment may have landed, so the app's "record it again" would be refused for ever.
+  IDEMPOTENCY_KEY_REUSED: 'webFeeKeyReused',
   IDEMPOTENCY_KEY_REQUIRED: 'errorFeeKeyRequired',
   IDEMPOTENCY_IN_PROGRESS: 'errorFeePaymentInProgress',
   ALREADY_CANCELLED: 'errorFeeAlreadyCancelled',

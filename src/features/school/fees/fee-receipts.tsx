@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/components/ui/status-chip';
 import { formatSchoolDate } from '@/lib/format/date';
@@ -35,6 +35,7 @@ export function Receipts({
   onCancel?: (receipt: FeeReceipt) => void;
 }) {
   const t = useWords();
+  const ids = useId();
   return (
     <DetailCard title={t('feesReceiptsTitle')}>
       <div className="flex flex-col gap-3">
@@ -46,7 +47,9 @@ export function Receipts({
             {receipts.map((receipt) => (
               <li key={receipt.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <h3 className="min-w-0 text-body font-semibold wrap-anywhere">{receipt.receiptNo}</h3>
+                  <h3 id={`${ids}${receipt.id}`} className="min-w-0 text-body font-semibold wrap-anywhere">
+                    {receipt.receiptNo}
+                  </h3>
                   {receipt.receiptStatus === 0 ? (
                     <StatusChip tone="error" label={t('feesReceiptCancelled')} />
                   ) : null}
@@ -75,7 +78,9 @@ export function Receipts({
                     <Button
                       variant="tertiary"
                       size="sm"
-                      aria-label={t('feesReceiptCancelLabel', { number: receipt.receiptNo })}
+                      // The button's own words and then the number: in some languages a sentence would split them.
+                      id={`${ids}${receipt.id}-cancel`}
+                      aria-labelledby={`${ids}${receipt.id}-cancel ${ids}${receipt.id}`}
                       onClick={() => onCancel(receipt)}
                     >
                       {t('feesReceiptCancel')}

@@ -34,5 +34,6 @@
   "webStaffBlocked": "वे ब्लॉक हैं। पहले उन्हें अनब्लॉक करें।",
   "webClose": "बंद करें",
   "webDateOutOfRange": "{from} से {to} तक की कोई तारीख चुनें।",
-  "webMarksCheckAbove": "{count, plural, =1{{count} अंक को} other{{count} अंकों को}} दोबारा देखना होगा। वे ऊपर दिखाए गए हैं।"
+  "webMarksCheckAbove": "{count, plural, =1{{count} अंक को} other{{count} अंकों को}} दोबारा देखना होगा। वे ऊपर दिखाए गए हैं।",
+  "webFeeKeyReused": "आपकी पहली कोशिश दूसरे विवरण के साथ सर्वर तक पहुँच गई थी। इस फ़ॉर्म को बंद करें और दोबारा दर्ज करने से पहले रसीदें देखें।"
 }
