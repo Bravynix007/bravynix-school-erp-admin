@@ -71,20 +71,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const next = useRef(1);
   const viewport = useRef<HTMLDivElement>(null);
 
-  // The stack sits over the page's bottom edge. Tell the browser, so a focused control is scrolled clear of it
+  // The stack sits over the page's bottom edge, or above a bar of actions there (`data-foot-bar`), which it must
+  // not cover. The browser is told how much of the foot that takes, so a focused control is scrolled clear of it
   // instead of under it (WCAG 2.4.11).
   useEffect(() => {
     const element = viewport.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => {
-      const height = element.getBoundingClientRect().height;
+    const place = () => {
+      const { height } = element.getBoundingClientRect();
       // The empty regions and their gap measure a few pixels: that is no stack.
-      root.style.scrollPaddingBottom = height > 16 ? `${Math.ceil(height) + 32}px` : '';
-    });
+      const stack = height > 16;
+      const bar = stack ? document.querySelector('[data-foot-bar]')?.getBoundingClientRect() : undefined;
+      // Where the stack ends when nothing is in its way.
+      const foot = window.innerHeight - 16;
+      // A bar that is higher up, as on a short page, is not covered, and the stack stays where it is.
+      const above = bar && bar.top < foot && bar.bottom > foot - height;
+      const lift = above ? Math.ceil(window.innerHeight - bar.top) + 8 : 16;
+      element.style.bottom = above ? `${lift}px` : '';
+      root.style.scrollPaddingBottom = stack ? `${Math.ceil(height) + lift + 16}px` : '';
+    };
+    // The page's own height moves a bar that is not yet at the foot, and so does scrolling.
+    const observer = new ResizeObserver(place);
     observer.observe(element);
+    observer.observe(document.body);
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
     return () => {
       observer.disconnect();
+      window.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
       root.style.scrollPaddingBottom = '';
     };
   }, []);

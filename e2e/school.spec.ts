@@ -2546,6 +2546,47 @@ test('the marks wait while a student is looked at, and Back brings them', async 
   await expect(main.getByText('4 of 5 present').first()).toBeVisible();
 });
 
+/** Whether what a press in the middle of `control` reaches is that control. */
+const uncovered = (control: Locator) =>
+  control.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
+for (const [width, height] of [
+  [1280, 700],
+  [320, 640],
+] as const) {
+  test(`at ${width} px the saved message leaves the buttons of a marks sheet to be pressed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const account = await schoolApi(page);
+    account.userType = 4;
+    account.activeContext = teacher;
+    await mockApi(page, 'auth/refresh', () => envelope({ accessToken: 'school-1' }));
+    const open = { ...marksSheet('pp1', 1), sheet: null, lines: [] };
+    let held: object = open;
+    await page.unroute('http://localhost:3000/v1/exam-papers/pp1/marks-sheet');
+    await mockApi(page, 'exam-papers/pp1/marks-sheet', (route) => {
+      if (route.request().method() === 'PUT') held = marksSheet('pp1', 1);
+      return envelope(held);
+    });
+    await page.goto('/school/exam-schedule/marks/?institution=i1&exam=x2&paper=pp1');
+    const main = page.getByRole('main');
+    await main.getByRole('textbox', { name: 'Marks' }).first().fill('12');
+    await main.getByRole('button', { name: 'Save draft' }).click();
+
+    const message = page.getByText('Marks saved');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    for (const name of ['Submit', 'Save draft']) {
+      // Looked at while the message is there: it leaves by itself, which would uncover anything.
+      expect(await uncovered(main.getByRole('button', { name })), name).toBe(true);
+    }
+    await expect(message).toBeVisible();
+  });
+}
+
 test('a teacher takes the register of a section, then corrects a mark', async ({ page }) => {
   const account = await schoolApi(page);
   account.userType = 4;
@@ -2588,6 +2629,9 @@ test('a teacher takes the register of a section, then corrects a mark', async ({
 
   await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await expect(main.getByText('Taken by')).toBeVisible();
+  // The message stands above the bar, not over its button, and is looked at before it leaves by itself.
+  expect(await uncovered(main.getByRole('button', { name: 'Save corrections' }))).toBe(true);
+  await expect(page.getByText('Attendance submitted for 5 students')).toBeVisible();
   await marks.getByRole('button', { name: 'Late' }).click();
   await main.getByRole('button', { name: 'Save corrections' }).click();
   await expect(page.getByText('Attendance corrected')).toBeVisible();

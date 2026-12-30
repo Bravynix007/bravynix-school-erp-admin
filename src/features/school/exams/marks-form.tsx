@@ -199,7 +199,7 @@ export function MarksForm({
       ) : null}
       {editable ? (
         // Stays at the foot of the screen, so that a long roll can be saved from anywhere in it.
-        <div ref={actions} className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
+        <div ref={actions} data-foot-bar className="sticky bottom-0 z-10 border-t border-line bg-canvas py-3">
           <div className="flex flex-wrap gap-2">
             {submitted ? (
               // Keyed, so that the button that submitted does not turn into this one under a second press.
