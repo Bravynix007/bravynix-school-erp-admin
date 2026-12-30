@@ -1,4 +1,5 @@
-import { fromPaise, sumDue, toPaise } from './due-math';
+import { fromPaise, toPaise } from '@/lib/format/money';
+import { sumDue } from './due-math';
 import { twoDecimals } from './rate-form';
 import type { Due, EditDueBody, RaiseDueBody } from './types';
 import { formatCount } from '@/lib/format/count';

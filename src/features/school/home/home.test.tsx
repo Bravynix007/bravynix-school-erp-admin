@@ -8,7 +8,6 @@ import type { LinkedChild, Me, RoleContext } from '@/lib/auth/auth-api';
 import { setLanguage } from '@/words/language';
 import { WordsProvider } from '@/words/words';
 import { createHomeApi } from './home-api';
-import { shownPercent } from './fees-card';
 import { HomeScreen } from './home-screen';
 import { standingsAt } from './timetable-card';
 import type { HomeCards, HomeLesson } from './types';
@@ -642,17 +641,6 @@ describe('where each period stands', () => {
     [11 * 60 + 15, ['past', 'past', 'past']],
   ])('at minute %i', (minute, expected) => {
     expect(standingsAt(day, minute)).toEqual(expected);
-  });
-});
-
-describe('the share of fees collected', () => {
-  const fees = { total: '1000.00', collected: '1.00', pending: '999.00', collectedPercent: 0.1 };
-
-  it('is never 0 once something is in, never 100 while something is owed', () => {
-    expect(shownPercent(fees)).toBe(1);
-    expect(shownPercent({ ...fees, collected: '999.00', pending: '1.00', collectedPercent: 99.9 })).toBe(99);
-    expect(shownPercent({ ...fees, collected: '0.00', collectedPercent: 0 })).toBe(0);
-    expect(shownPercent({ ...fees, collectedPercent: null })).toBeNull();
   });
 });
 

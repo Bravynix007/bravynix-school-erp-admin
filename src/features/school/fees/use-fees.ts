@@ -1,0 +1,104 @@
+'use client';
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { ApiError } from '@/lib/api/api-error';
+import { currentYearKey, yearsKey } from '../academic-years/use-academic-years';
+import { classesKey } from '../classes/use-classes';
+import { feesApi, type FeeSummaryQuery } from './fees-api';
+import type { FeeScope, FeeStructureChange, NewFeeStructure } from './types';
+
+/**
+ * Everything read of an Institution's fees. A list is of the current year unless a year is chosen, and money changes
+ * under other screens too (an admission, a move), so each is read again on every visit.
+ */
+export const feesKey = (institutionId: string) => [...currentYearKey(institutionId), 'fees'] as const;
+const fresh = { staleTime: 0, refetchOnMount: 'always' } as const;
+
+/** FEE-01. */
+export function useApplyingStructure(scope: FeeScope) {
+  return useQuery({
+    queryKey: [...feesKey(scope.institutionId), 'applying', scope],
+    queryFn: () => feesApi.applying(scope),
+    ...fresh,
+  });
+}
+
+/** FEE-03, for the form that changes it. */
+export function useFeeStructure(institutionId: string, id: string) {
+  return useQuery({
+    queryKey: [...feesKey(institutionId), 'structure', id],
+    queryFn: () => feesApi.structure(id),
+    ...fresh,
+  });
+}
+
+/** FEE-06. The page before stays on screen, dimmed, while the next one or another status is read. */
+const summaryQuery = (query: FeeSummaryQuery) => ({
+  queryKey: [...feesKey(query.institutionId), 'summary', query],
+  queryFn: () => feesApi.summary(query),
+  placeholderData: keepPreviousData,
+  ...fresh,
+});
+
+/** The tiles of a class or section: the first page of everyone, which the list itself starts from. */
+export function useFeeSummary(scope: FeeScope, limit: number) {
+  return useQuery({ ...summaryQuery({ ...scope, page: 1, limit }), select: (answer) => answer.summary });
+}
+
+/** One page of the students, of everyone or of one payment status. */
+export function useFeeStudents(query: FeeSummaryQuery) {
+  return useQuery({ ...summaryQuery(query), select: (answer) => answer.students });
+}
+
+/** The refusals that say a year, class or section on screen is not there any more. */
+const CHOICE_GONE = new Set(['NOT_FOUND', 'REFERENCE_INACTIVE', 'SECTION_NOT_IN_CLASS']);
+
+/** After such a refusal the years, classes and sections are read anew, so that what is gone is not offered again. */
+export function useRereadChoices(institutionId: string) {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (error: unknown) => {
+      if (!(error instanceof ApiError && CHOICE_GONE.has(error.code))) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: yearsKey(institutionId) }),
+        queryClient.invalidateQueries({ queryKey: classesKey(institutionId) }),
+      ]);
+    },
+    [queryClient, institutionId],
+  );
+}
+
+/** A change to the structures. Everything is read again however it ends: the accounts follow the structure. */
+function useStructureWrite<V, R>(
+  institutionId: string,
+  write: (input: V) => Promise<R>,
+  onError?: (error: unknown) => void,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: feesKey(institutionId) }),
+  });
+}
+
+/** FEE-02, or FEE-04 when a structure's `id` is given. */
+export function useSaveStructure(institutionId: string) {
+  const reread = useRereadChoices(institutionId);
+  return useStructureWrite(
+    institutionId,
+    (input: { body: NewFeeStructure } | { id: string; change: FeeStructureChange }) =>
+      'body' in input ? feesApi.add(input.body) : feesApi.change(input.id, input.change),
+    // The form stays open over its choices.
+    (error) => void reread(error),
+  );
+}
+
+/**
+ * FEE-05. The choices are not read again here: one of them gone would take the question and its words with it, so
+ * that waits until the question is closed.
+ */
+export function useDeleteStructure(institutionId: string) {
+  return useStructureWrite(institutionId, (id: string) => feesApi.deactivate(id));
+}
